@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import java.security.MessageDigest
 
@@ -54,6 +55,24 @@ internal object BuiltinLayoutCatalog {
             layouts += preset("builtin-editor", "文本编辑", KeyboardRole.FUNCTION, it)
         }
         return KeyboardLayoutCatalog(KeyboardLayoutLibrary(layouts))
+    }
+
+    private val oldFixedHeightLayouts = setOf("builtin-zh-14", "builtin-zh-17", "builtin-zh-18")
+    private val oldFixedHeight = mapOf(
+        "keyboard_height_percent" to JsonPrimitive(28),
+        "keyboard_height_percent_landscape" to JsonPrimitive(28),
+    )
+
+    fun refreshPresetHeight(
+        saved: KeyboardLayoutDefinition,
+        preset: KeyboardLayoutDefinition,
+    ): KeyboardLayoutDefinition {
+        if (saved.id !in oldFixedHeightLayouts) return saved
+        val content = preset.content as? JsonObject ?: return saved
+        val metadata = (content["__meta__"] as? JsonObject).orEmpty()
+        val oldContent = JsonObject(content + ("__meta__" to JsonObject(metadata + oldFixedHeight)))
+        // Only the shipped content identifies the legacy default without erasing custom heights.
+        return if (saved.content == oldContent) saved.copy(content = preset.content) else saved
     }
 
     // Upgrade saved built-in rows only when the user has left them as shipped.

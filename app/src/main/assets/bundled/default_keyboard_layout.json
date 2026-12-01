@@ -1316,10 +1316,6 @@
       ]
     },
     "wanxiang_zrm_18keys": {
-      "__meta__": {
-        "keyboard_height_percent": 28,
-        "keyboard_height_percent_landscape": 28
-      },
       "default": [
         [
           {
@@ -2146,8 +2142,6 @@
     ],
     "wanxiang_14key": {
       "__meta__": {
-        "keyboard_height_percent": 28,
-        "keyboard_height_percent_landscape": 28,
         "aux_bar": {
           "position": "left",
           "size_percent": 12,
@@ -2446,10 +2440,6 @@
       ]
     },
     "wanxiang_17key": {
-      "__meta__": {
-        "keyboard_height_percent": 28,
-        "keyboard_height_percent_landscape": 28
-      },
       "default": [
         [
           {

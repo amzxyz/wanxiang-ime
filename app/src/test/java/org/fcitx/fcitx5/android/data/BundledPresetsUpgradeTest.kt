@@ -5,6 +5,7 @@ import java.io.File
 import kotlinx.serialization.json.*
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.config.BuiltinKeyboardLayout
+import org.fcitx.fcitx5.android.input.config.BuiltinLayoutCatalog
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.data.LayoutDataManager
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -71,6 +72,29 @@ class BundledPresetsUpgradeTest {
         val destination = File(temp.root, "deleted-theme.json")
         assertEquals(1, install(destination))
         assertArrayEquals(current, destination.readBytes())
+    }
+
+    @Test fun bundledKeyboardsShareHeightAndUneditedSavesDropTheOldFixedHeight() {
+        val layouts = requireNotNull(BuiltinKeyboardLayout.catalog).layouts
+        val portrait = "keyboard_height_percent"
+        val landscape = "keyboard_height_percent_landscape"
+        for (layout in layouts.values) {
+            val metadata = (layout.content as? JsonObject)?.get("__meta__") as? JsonObject
+            assertNull(layout.id, metadata?.get(portrait))
+            assertNull(layout.id, metadata?.get(landscape))
+        }
+        for (id in listOf("builtin-zh-14", "builtin-zh-17", "builtin-zh-18")) {
+            val preset = layouts.getValue(id)
+            val content = preset.content.jsonObject
+            val metadata = (content["__meta__"] as? JsonObject).orEmpty()
+            val oldHeight = metadata + mapOf(portrait to JsonPrimitive(28), landscape to JsonPrimitive(28))
+            val previous = preset.copy(content = JsonObject(content + ("__meta__" to JsonObject(oldHeight))))
+            assertEquals(preset, BuiltinLayoutCatalog.refreshPresetHeight(previous, preset))
+
+            val customMetadata = JsonObject(oldHeight + (portrait to JsonPrimitive(31)))
+            val custom = previous.copy(content = JsonObject(content + ("__meta__" to customMetadata)))
+            assertSame(custom, BuiltinLayoutCatalog.refreshPresetHeight(custom, preset))
+        }
     }
 
     @Test fun defaultLayoutIsTheOnlyBundledProfile() {
