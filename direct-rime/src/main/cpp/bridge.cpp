@@ -323,8 +323,8 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(schemaEntries)(JNIEnv* env,
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(options)(JNIEnv* env, jobject) {
     try { return strings(env, instance().options()); } catch (const std::exception& e) { error(env, e); return nullptr; }
 }
-extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(prewarmAssets)(JNIEnv* env, jobject) {
-    try { return strings(env, instance().prewarmAssets()); } catch (const std::exception& e) { error(env, e); return nullptr; }
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(prewarmAssets)(JNIEnv* env, jobject, jboolean codeChoices) {
+    try { return strings(env, instance().prewarmAssets(codeChoices)); } catch (const std::exception& e) { error(env, e); return nullptr; }
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(releasePrewarm)(JNIEnv* env, jobject) {
     try { instance().releasePrewarm(); } catch (const std::exception& e) { error(env, e); }

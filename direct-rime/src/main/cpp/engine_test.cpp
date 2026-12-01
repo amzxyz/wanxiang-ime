@@ -1012,6 +1012,21 @@ void testNativePrewarm() {
     CHECK(engine.currentSchema() == "native-choice");
     CHECK(engine.prewarmAssets() == f.warmPaths);
     CHECK(f.warmCalls == 1 && f.freedWarm == 1 && f.created == 0);
+    CHECK(engine.prewarmAssets(true) == f.warmPaths); // Old cores use ordinary prewarm.
+#ifdef RIME_EVO_CODE_CHOICE_PREWARM
+    static int codeChoicePrewarms;
+    codeChoicePrewarms = 0;
+    a.prewarm_schema_with_code_choices = [](const char* schema, RimeStringList* result) -> Bool {
+        CHECK(schema == nullptr);
+        ++codeChoicePrewarms;
+        *result = {};
+        return true;
+    };
+    CHECK(engine.prewarmAssets() == f.warmPaths && codeChoicePrewarms == 0);
+    CHECK(engine.prewarmAssets(true).empty() && codeChoicePrewarms == 1);
+    CHECK(f.warmCalls == 3 && f.freedWarm == 4 && f.created == 0);
+    a.prewarm_schema_with_code_choices = nullptr;
+#endif
     engine.releasePrewarm();
     CHECK(f.releasedWarm == 1);
     a.prewarm_schema = nullptr;

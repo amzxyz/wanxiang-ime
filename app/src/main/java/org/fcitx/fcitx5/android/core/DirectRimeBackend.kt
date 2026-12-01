@@ -541,7 +541,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
             if (!started || maintenance || binding?.needsRime == true ||
                 snapshot?.ready == true ||
                 flags.flags and CapabilityFlag.PasswordOrSensitive.flag != 0UL) null
-            else DirectRimeAssetPrewarmer.Assets(config.user, shared, Native.prewarmAssets())
+            else DirectRimeAssetPrewarmer.Assets(config.user, shared, Native.prewarmAssets(codeChoices = true))
         }, release = {
             if (started && !maintenance) Native.releasePrewarm()
         })

@@ -689,15 +689,19 @@ std::vector<std::string> Engine::schemaEntries() {
     }
     return result;
 }
-std::vector<std::string> Engine::prewarmAssets() {
+std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices) {
     owner();
     std::vector<std::string> result;
 #ifdef RIME_SCHEMA_PREWARM
     if (!started_ || api_->is_maintenance_mode() || deployFailed_.load() ||
-        !RIME_API_AVAILABLE(api_, prewarm_schema) ||
         !RIME_API_AVAILABLE(api_, free_string_list)) return result;
+    auto prewarm = RIME_API_AVAILABLE(api_, prewarm_schema) ? api_->prewarm_schema : nullptr;
+#ifdef RIME_EVO_CODE_CHOICE_PREWARM
+    if (codeChoices && RIME_API_AVAILABLE(api_, prewarm_schema_with_code_choices))
+        prewarm = api_->prewarm_schema_with_code_choices;
+#endif
     RimeStringList paths{};
-    if (!api_->prewarm_schema(nullptr, &paths)) return result;
+    if (!prewarm || !prewarm(nullptr, &paths)) return result;
     ScopeExit cleanup([&] { api_->free_string_list(&paths); });
     for (size_t i = 0; i < paths.size; ++i) result.push_back(safe(paths.list[i]));
 #endif
