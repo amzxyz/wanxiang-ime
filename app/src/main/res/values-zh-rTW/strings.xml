@@ -336,6 +336,9 @@
     <string name="space_bar_password_hint">（密碼輸入）</string>
     <string name="show_lang_switch_key">顯示方案切換鍵</string>
     <string name="horizontal_candidate_style">橫向候選詞樣式</string>
+    <string name="code_choice_display">篩選器編碼顯示</string>
+    <string name="code_choice_display_original">原始編碼</string>
+    <string name="code_choice_display_converted">轉換後的編碼</string>
     <string name="horizontal_candidate_never_fill">從不填充寬度</string>
     <string name="horizontal_candidate_auto_fill">按需填充寬度</string>
     <string name="horizontal_candidate_always_fill">總是填充寬度</string>

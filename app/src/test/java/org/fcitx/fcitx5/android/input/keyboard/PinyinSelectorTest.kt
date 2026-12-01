@@ -59,6 +59,71 @@ class PinyinSelectorTest {
         assertTrue(pinyinSelectorItems(symbols, emptyArray(), session, session).isEmpty())
     }
 
+    @Test fun firstLevelUsesBareSpellingsAndKeepsCaseSensitiveTargets() {
+        val view = PinyinSelectorPresentation(symbols)
+        val raw = tabs(13, "bU", "bU0", "bi", "bi9", "bu0", "ni", "ni9", "nu", "nu8")
+        val first = view.items(raw, session, session, pinyinToneLabels = true)
+        assertEquals(listOf("bu", "bi", "ni", "nu"), first.map { it.label })
+        assertEquals(listOf("bU", "bi", "ni", "nu"), first.map { it.rawToneStem })
+        assertEquals(listOf(0, 2, 5, 7), first.map { it.target!!.id })
+        view.onSelect(first[0])
+        assertEquals(first, view.items(raw, session, session, pinyinToneLabels = true))
+        val nextRaw = tabs(14, "bU0", "bU7", "bU8", "bU9")
+        val tones = view.items(nextRaw, session, session, pinyinToneLabels = true)
+        assertEquals(listOf("bù", "bū", "bú", "bǔ"), tones.map { it.label })
+        assertEquals(nextRaw.map { it.tabTarget }, tones.map { it.target })
+    }
+
+    @Test fun displayPreferenceChangesLabelsWithoutChangingLevelsOrTargets() {
+        val view = PinyinSelectorPresentation(symbols)
+        val raw = tabs(13, "bU", "bU0", "bU9", "ni", "ni0", "ni9")
+        val firstOriginal = view.items(raw, session, session, pinyinToneLabels = true, showOriginalCodes = true)
+        val firstConverted = view.items(raw, session, session, pinyinToneLabels = true)
+        assertEquals(listOf("bU", "ni"), firstOriginal.map { it.label })
+        assertEquals(listOf("bu", "ni"), firstConverted.map { it.label })
+        assertEquals(firstConverted.map { it.target }, firstOriginal.map { it.target })
+
+        view.onSelect(firstOriginal[1])
+        val narrowed = tabs(14, "ni0", "ni9")
+        val original = view.items(narrowed, session, session, pinyinToneLabels = true, showOriginalCodes = true)
+        val converted = view.items(narrowed, session, session, pinyinToneLabels = true)
+        assertEquals(listOf("ni0", "ni9"), original.map { it.label })
+        assertEquals(listOf("nì", "nǐ"), converted.map { it.label })
+        assertEquals(narrowed.map { it.tabTarget }, original.map { it.target })
+        assertEquals(original.map { it.target }, converted.map { it.target })
+    }
+
+    @Test fun toneLabelsHandlePinyinVowelsAndLeaveTheEngineActionsIntact() {
+        for ((stem, expected) in listOf(
+            "ni" to "nǐ", "gui" to "guǐ", "lve" to "lüě", "ng" to "ňg", "ou" to "ǒu",
+        )) {
+            val view = PinyinSelectorPresentation(symbols)
+            val first = view.items(tabs(5, stem, "${stem}9"), session, session, pinyinToneLabels = true)
+            view.onSelect(first.single())
+            val target = tabs(6, "${stem}9")
+            val tone = view.items(target, session, session, pinyinToneLabels = true).single()
+            assertEquals(expected, tone.label)
+            assertEquals(target.single().tabTarget, tone.target)
+        }
+    }
+
+    @Test fun unrelatedUpdatesAndOtherProjectionsCannotActivateTonePresentation() {
+        val view = PinyinSelectorPresentation(symbols)
+        val raw = tabs(11, "ni", "ni7", "ni9")
+        assertEquals(raw.map { it.text }, view.items(raw, session, session, pinyinToneLabels = false).map { it.label })
+        view.onSelect(view.items(raw, session, session, pinyinToneLabels = true).single())
+        val unrelated = tabs(12, "bi7", "bi9")
+        assertEquals(unrelated.map { it.text }, view.items(unrelated, session, session, pinyinToneLabels = true).map { it.label })
+        assertEquals(listOf("ni9"), view.items(tabs(13, "ni9"), session, session, pinyinToneLabels = true).map { it.label })
+        val legacy = tabs(14, "bu0", "bu7", "bu8", "bu9")
+        assertEquals(legacy.map { it.text }, view.items(legacy, session, session, pinyinToneLabels = true).map { it.label })
+        view.onSelect(view.items(raw, session, session, pinyinToneLabels = true).single())
+        assertEquals(symbols, view.items(emptyArray(), null, session + 1, pinyinToneLabels = true).map { it.label })
+    }
+
+    private fun tabs(version: Long, vararg labels: String): Array<CandidateAction> =
+        Array(labels.size) { id -> choice(labels[id], CandidateTabActionTarget(CandidateTabActionContext(session, version), id)) }
+
     private fun choice(text: String, target: CandidateTabActionTarget?, separator: Boolean = false) =
         CandidateAction(target?.id ?: -1, text, separator, "", false, false, target)
 }

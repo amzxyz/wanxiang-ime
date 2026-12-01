@@ -12,7 +12,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceEnum
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
@@ -20,16 +24,27 @@ import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
 import splitties.dimensions.dp
 
+enum class CodeChoiceDisplay(override val stringRes: Int) : ManagedPreferenceEnum {
+    Original(R.string.code_choice_display_original),
+    Converted(R.string.code_choice_display_converted),
+}
+
 /** One key-shaped surface with four visible rows and independent vertical scrolling. */
 internal class PinyinSelectorView(
     context: Context,
     theme: Theme,
     private val horizontalMargin: Int,
     private val verticalMargin: Int,
-    private val symbols: List<String>,
+    symbols: List<String>,
     private val onSelect: (PinyinSelectorItem) -> Unit,
 ) : FrameLayout(context) {
     private val prefs = ThemeManager.prefs
+    private val presentation = PinyinSelectorPresentation(symbols)
+    private val displayPreference = AppPrefs.getInstance().keyboard.codeChoiceDisplay
+    private var codeDisplay = displayPreference.getValue()
+    private val displayListener = ManagedPreference.OnChangeListener<CodeChoiceDisplay> { _, value ->
+        setCodeDisplay(value)
+    }
     private var ink = theme.altKeyTextColor
     private var highlight = theme.keyPressHighlightColor
     private var rowHeight = context.dp(40)
@@ -64,7 +79,10 @@ internal class PinyinSelectorView(
                     RippleDrawable(ColorStateList.valueOf(highlight), null, ColorDrawable(Color.WHITE))
                 } else pressHighlightDrawable(highlight)
                 setOnClickListener {
-                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) onSelect(item)
+                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                        presentation.onSelect(item)
+                        onSelect(item)
+                    }
                 }
             }
         }
@@ -89,7 +107,35 @@ internal class PinyinSelectorView(
         if (lastPanel === panel && lastSession == inputSession) return
         lastPanel = panel
         lastSession = inputSession
-        val next = pinyinSelectorItems(symbols, panel?.tabs ?: emptyArray(), panel?.codeChoiceInputSession, inputSession)
+        renderItems(inputSession)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        displayPreference.registerOnChangeListener(displayListener)
+        setCodeDisplay(displayPreference.getValue())
+    }
+
+    override fun onDetachedFromWindow() {
+        displayPreference.unregisterOnChangeListener(displayListener)
+        super.onDetachedFromWindow()
+    }
+
+    private fun setCodeDisplay(value: CodeChoiceDisplay) {
+        if (codeDisplay == value) return
+        codeDisplay = value
+        lastSession?.let(::renderItems)
+    }
+
+    private fun renderItems(inputSession: Long) {
+        val panel = lastPanel
+        val next = presentation.items(
+            panel?.tabs ?: emptyArray(),
+            panel?.codeChoiceInputSession,
+            inputSession,
+            pinyinToneLabels = panel?.pinyinToneLabels == true,
+            showOriginalCodes = codeDisplay == CodeChoiceDisplay.Original,
+        )
         if (items == next) return
         val resetScroll = items.size != next.size || items.indices.any { items[it].label != next[it].label } ||
             items.firstOrNull()?.inputSession != next.firstOrNull()?.inputSession

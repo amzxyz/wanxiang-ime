@@ -159,6 +159,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     @Volatile private var schemas = emptyList<RimeSchema>()
     override val rimeSchemasCached get() = if (started && !maintenance) schemas else emptyList()
     private var optionRows = emptyList<List<String>>()
+    private var pinyinToneLabels = false
     private var optionsRevision = Long.MIN_VALUE
     override val candidateActionContext get() = CandidateActionContext(inputSession, publicationState.candidateVersion)
     override val candidateTabActionContext get() = snapshot?.let {
@@ -506,6 +507,9 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 optionRows = Native.options().toList().chunked(4)
                 optionsRevision = value.optionsRevision
             }
+            if (optionsChanged || previous?.schema != value.schema || previous?.ready != true) {
+                pinyinToneLabels = readPinyinToneLabels(value.schema)
+            }
         }
         val client = DirectRimePresentation.clientPreedit(value, config.preeditMode)
         val panel = DirectRimePresentation.inputPanel(
@@ -516,12 +520,27 @@ class DirectRimeBackend(context: Context) : InputEngine {
             statusHints.text,
             startupError,
             statusHints.id,
+            pinyinToneLabels,
         )
         val batch = publicationState.buildBatch(
             value, previous, client, panel, entry(value), pagingMode, optionsChanged,
             forceCandidates, statistics, statisticsKey,
         )
         if (batch.isNotEmpty()) events.offer(batch)
+    }
+
+    private fun readPinyinToneLabels(schema: String): Boolean {
+        if (directBootMode) return false
+        val fullPinyin = when (schema) {
+            "wanxiang_14key" -> "pinyin_14key"
+            "wanxiang_18key" -> "pinyin_18key"
+            else -> return false
+        }
+        return runCatching {
+            Native.runtimeSetting(schema, "input_types").drop(3).chunked(3)
+                .singleOrNull { it.getOrNull(2) == "1" }
+                ?.firstOrNull()?.removePrefix("\$") == fullPinyin
+        }.getOrDefault(false)
     }
 
     // Non-blocking feedback: partial deployment must not hide usable candidates
@@ -844,6 +863,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     /** Native option revisions are local to an Engine slot and can collide across identities. */
     private fun resetEngineSlotPresentationCaches() {
         optionRows = emptyList()
+        pinyinToneLabels = false
         optionsRevision = Long.MIN_VALUE
         inputMethodEntryCache.clear()
         publicationState.clearStatusActions()

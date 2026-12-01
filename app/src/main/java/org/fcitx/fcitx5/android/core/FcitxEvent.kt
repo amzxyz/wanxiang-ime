@@ -94,6 +94,7 @@ sealed class FcitxEvent<T>(open val data: T) {
             val statusHintId: Long = 0,
             /** The current editor generation while Rime has input for the layout selector. */
             val codeChoiceInputSession: Long? = null,
+            val pinyinToneLabels: Boolean = false,
         ) {
             constructor() : this(
                 FormattedText.Empty,
@@ -115,6 +116,7 @@ sealed class FcitxEvent<T>(open val data: T) {
                 if (!auxBarActions.contentEquals(other.auxBarActions)) return false
                 if (statusHintId != other.statusHintId) return false
                 if (codeChoiceInputSession != other.codeChoiceInputSession) return false
+                if (pinyinToneLabels != other.pinyinToneLabels) return false
 
                 return true
             }
@@ -127,6 +129,7 @@ sealed class FcitxEvent<T>(open val data: T) {
                 result = 31 * result + auxBarActions.contentHashCode()
                 result = 31 * result + statusHintId.hashCode()
                 result = 31 * result + codeChoiceInputSession.hashCode()
+                result = 31 * result + pinyinToneLabels.hashCode()
                 return result
             }
         }

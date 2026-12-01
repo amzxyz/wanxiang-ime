@@ -21,6 +21,7 @@ internal object DirectRimePresentation {
         statusHint: String,
         startupError: String,
         statusHintId: Long,
+        pinyinToneLabels: Boolean = false,
     ): FcitxEvent.InputPanelEvent.Data {
         val tabs = if (snapshot.tabs.isEmpty()) EMPTY_TABS else {
             val context = CandidateTabActionContext(snapshot.generation, snapshot.tabsRevision)
@@ -50,6 +51,7 @@ internal object DirectRimePresentation {
             codeChoiceInputSession = snapshot.generation.takeIf {
                 snapshot.ready && !snapshot.ascii && (snapshot.preedit.isNotEmpty() || tabs.isNotEmpty())
             },
+            pinyinToneLabels = pinyinToneLabels && snapshot.ready && !snapshot.ascii,
         )
     }
 

@@ -390,6 +390,9 @@
     <string name="space_bar_password_hint">（密码输入）</string>
     <string name="show_lang_switch_key">显示方案切换键</string>
     <string name="horizontal_candidate_style">横向候选词样式</string>
+    <string name="code_choice_display">筛选器编码显示</string>
+    <string name="code_choice_display_original">原始编码</string>
+    <string name="code_choice_display_converted">转换后的编码</string>
     <string name="horizontal_candidate_never_fill">从不填充宽度</string>
     <string name="horizontal_candidate_auto_fill">按需填充宽度</string>
     <string name="horizontal_candidate_always_fill">总是填充宽度</string>

@@ -31,4 +31,8 @@ JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值�
 
 无输入时显示可滚动的符号列表，前四项默认为 `，`、`。`、`？`、`！`。符号列表可按布局编辑。组字时以引擎快照为准，显示返回的标签和顺序。没有返回选项时该列留空。点选共用下拉的 `postCandidateTabAction`，按原快照的会话、选项版本和编号校验。
 
+万象 14／18 键的全拼投影可在左侧先选不带声调的音节，再按需选择声调。前端只在引擎返回同组编码时分层；其他方案和投影继续显示引擎返回的选项。
+
+「输入与候选 → 候选栏样式 → 筛选器编码显示」可选「原始编码」或「转换后的编码」（默认）。原始编码使用内核返回的 `label`，例如 `ni9`；转换后的编码优先使用前端可生成的显示标签，例如 `nǐ`，没有转换时仍使用原始编码。显示方式不影响分层、选项顺序或实际提交的 `replacement`，下拉仍显示内核原有选项。
+
 布局 JSON 在 `__meta__.aux_bar` 中保存 `position: "left"`、`size_percent` 以及 `code_choices: { "symbols": [...], "full_width_bottom_row": true }`。启用 `full_width_bottom_row` 时，选择器只占用底行上方的空间。外框使用按键主题的圆角、描边或阴影。颜色默认跟随符号功能键，可在主题的 `keyRoleColors` 中用 `role.code_choices.altKeyBackgroundColor`、`role.code_choices.altKeyTextColor` 和 `role.code_choices.keyShadowColor` 单独覆盖。

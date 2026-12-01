@@ -19,6 +19,7 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesMode
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrientation
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesPosition
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode
+import org.fcitx.fcitx5.android.input.keyboard.CodeChoiceDisplay
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase
 import org.fcitx.fcitx5.android.input.keyboard.SpaceLongPressBehavior
 import org.fcitx.fcitx5.android.input.keyboard.SwipeSymbolDirection
@@ -422,6 +423,11 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "horizontal_candidate_overflow_scroll",
             true,
             R.string.horizontal_candidate_overflow_scroll_summary
+        )
+        val codeChoiceDisplay = enumList(
+            R.string.code_choice_display,
+            "code_choice_display",
+            CodeChoiceDisplay.Converted
         )
         val highlightFirstCandidate = switch(
             R.string.highlight_first_candidate,
