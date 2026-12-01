@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
 import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.navigation.fragment.FragmentNavigator
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
 import androidx.preference.Preference
@@ -16,11 +17,16 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestDelegate
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestShadow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.AdvancedSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.CodeChoiceSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.RimeSchemeUpdatesFragment
+import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupAction
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupFragment
+import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
@@ -110,22 +116,26 @@ class SettingsEntryNavigationTest {
         assertEquals(listOf(R.string.settings_search_group_android, R.string.settings_group_convenience), indexed.pathRes)
     }
 
-    @Test fun codeSelectorIsTheThirdInputEntryAndSearchOpensItsSettings() = page { activity, current ->
+    @Test fun codeSelectorIsTheThirdInputEntryAndHasItsOwnSettingsRoute() = page { activity, current ->
         current().preferenceScreen.find(activity.getString(R.string.settings_group_input)).performClick()
-        val input = current()
-        val entries = input.preferenceScreen.entries()
-        assertEquals(activity.getString(R.string.code_choice_settings), entries[2].title)
-        entries[2].performClick()
-        val selector = current()
-        assertEquals("code_choice_display", selector.preferenceScreen.entries().single().key)
+        val input = current() as SettingsGroupFragment
+        val title = activity.getString(R.string.code_choice_settings)
+        assertEquals(title, input.preferenceScreen.entries()[2].title)
+
+        val group = requireNotNull(SettingsGroupSpecs.find(SettingsGroupSpecs.ID_INPUT))
+        assertEquals(SettingsGroupAction.Route(SettingsRoute.CodeChoices), group.entries(activity)[2].action)
+        val destinations = input.findNavController().graph.filterIsInstance<FragmentNavigator.Destination>()
+        val selector = destinations.single { it.className == CodeChoiceSettingsFragment::class.java.name }
+        assertEquals(title, selector.label)
+
+        val displayKey = AppPrefs.getInstance().codeChoices.display.key
+        assertEquals("code_choice_display", displayKey)
+        assertFalse(displayKey in KeyboardGroupFragment.KEYS_BY_GROUP.getValue(KeyboardGroupFragment.GROUP_CANDIDATE))
 
         val indexed = SettingsSearchIndex.entries(activity).single { it.titleRes == R.string.code_choice_display }
         assertEquals(SettingsRoute.CodeChoices, indexed.route)
         assertEquals(R.string.code_choice_settings, indexed.pathRes.last())
-
-        assertTrue(selector.findNavController().popBackStack())
-        current().preferenceScreen.find(activity.getString(R.string.keyboard_category_candidate)).performClick()
-        assertNull(current().findPreference<Preference>("code_choice_display"))
+        assertEquals(displayKey, indexed.preferenceKey)
     }
 
     @Test fun developerOpensFromAdvanced() = page { activity, current ->
