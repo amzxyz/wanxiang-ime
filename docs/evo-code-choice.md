@@ -10,7 +10,9 @@ Android 构建适配及依赖来源。通过真实最终链接探针后，交给
 正式 Release 使用 `native/evo-release.lock.json` 锁定的 EVO 提交及两个插件提交；四 ABI 分别从源码编译并通过 `-PreleaseEvoSdkDir` 接入。CI 核对 SDK 来源、哈希、最终 APK 内的 EVO manifest 与实际链接输入，不允许旧内核回退。
 
 JNI 优先通过 `get_code_choice_details` 读取当前层的原始编码、区间、替换文本及可选显示别名。
-旧引擎沿用 `get_code_choices`。返回的数据在复制后通过对应的 free 接口释放。
+建立原生会话时，JNI 使用 `prepare_code_choice_layers` 显式启用预备缓存。引擎为当前方案准备可用层级，
+方案或运行时设置切换时同步更新。普通按键只按当前输入范围读缓存。旧引擎按其已提供的查询接口回退。
+返回的数据在复制后通过对应的 free 接口释放。
 点击候选编码以当前快照的区间调用 select_code_choice，不创建影子输入；
 所有选择由 EVO 自己验证。旧外部引擎缺少接口时不显示选项。
 EVO Debug 和 Release 源码构建均要求头文件提供 `RIME_EVO_CODE_CHOICES`。

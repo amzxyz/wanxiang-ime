@@ -331,6 +331,15 @@ void testCodeChoiceDetails() {
         *choices = &item; *count = 1; return true;
     };
     a.free_code_choice_details = [](RimeCodeChoiceDetail*, size_t) { ++f.freedTabs; };
+#ifdef RIME_EVO_CODE_CHOICE_PREPARE
+    static int preparations;
+    preparations = 0;
+    a.prepare_code_choice_layers = [](RimeSessionId) -> Bool {
+        ++preparations;
+        CHECK(f.freedTabs == 0);
+        return true;
+    };
+#endif
     Engine engine(&a); engine.start("shared", "user");
     const auto first = engine.begin(1, "editor");
     CHECK(first.tabs == std::vector<std::string>{original});
@@ -341,6 +350,9 @@ void testCodeChoiceDetails() {
     const auto selected = engine.action(1, next.revision, 4, 0, "");
     CHECK(selected.handled && f.selectedStart == 1 && f.selectedSpan == 2 &&
           f.selectedReplacement == replacement && f.freedTabs > 0);
+#ifdef RIME_EVO_CODE_CHOICE_PREPARE
+    CHECK(preparations == 1);
+#endif
     engine.stop();
 #endif
 }

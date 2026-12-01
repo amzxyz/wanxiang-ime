@@ -336,6 +336,10 @@ Snapshot Engine::begin(int64_t generation, const std::string& program, bool noLe
             sessionNoLearning_ = noLearning;
             api_->set_option(session_, "_no_learning", noLearning);
             api_->set_property(session_, "client_app", program.c_str());
+#ifdef RIME_EVO_CODE_CHOICE_PREPARE
+            if (RIME_API_AVAILABLE(api_, prepare_code_choice_layers))
+                api_->prepare_code_choice_layers(session_);
+#endif
             active_ = true;
         }
       } }
