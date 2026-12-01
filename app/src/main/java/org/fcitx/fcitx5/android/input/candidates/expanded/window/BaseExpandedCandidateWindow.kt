@@ -334,7 +334,11 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
         val hadChoices = hasCodeChoices
         updateTabs(data.tabs)
-        if (hadChoices && !hasCodeChoices && horizontalCandidate.expandedContentEmpty(adapter.offset)) {
+        // The new candidate page is published after the input panel. During composition
+        // the paging refresh will see that page; the current horizontal list can be stale.
+        if (hadChoices && !hasCodeChoices && data.codeChoiceInputSession == null &&
+            horizontalCandidate.expandedContentEmpty(adapter.offset)
+        ) {
             windowManager.attachWindow(KeyboardWindow)
         }
     }
