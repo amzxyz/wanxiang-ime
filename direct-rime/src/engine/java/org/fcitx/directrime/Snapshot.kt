@@ -130,6 +130,8 @@ internal object Native {
     external fun end(generation: Long): Snapshot
     external fun key(generation: Long, sym: Int, mask: Int, release: Boolean, statistics: Boolean = false): Snapshot
     external fun action(generation: Long, revision: Long, action: Int, index: Int, value: String, statistics: Boolean = false): Snapshot
+    /** Controls further filtering of a code selected through the frontend. */
+    external fun setCodeChoiceSecondLayer(enabled: Boolean): Boolean
     external fun rawInput(generation: Long, revision: Long): RawInputState?
     external fun deploy(): Boolean
     external fun deploymentDegraded(): Boolean

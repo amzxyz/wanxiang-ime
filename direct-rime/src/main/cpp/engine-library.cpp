@@ -229,9 +229,9 @@ EngineLibraryInfo validate(RimeApi* api) {
     capability(RIME_API_AVAILABLE(api, user_config_open) && RIME_API_AVAILABLE(api, config_set_bool),
                "user-config");
     capability(RIME_API_AVAILABLE(api, find_module), "modules");
-#ifdef RIME_EVO_CODE_CHOICES
-    capability(RIME_API_AVAILABLE(api, get_code_choices) &&
-                   RIME_API_AVAILABLE(api, free_code_choices) &&
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+    capability(RIME_API_AVAILABLE(api, get_code_choice_details) &&
+                   RIME_API_AVAILABLE(api, free_code_choice_details) &&
                    RIME_API_AVAILABLE(api, select_code_choice), "input-tabs");
 #endif
     return result;

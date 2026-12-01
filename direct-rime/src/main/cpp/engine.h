@@ -53,6 +53,7 @@ public:
     // Candidate/tab indices belong to a particular snapshot, never a later composition.
     Snapshot action(int64_t generation, int64_t revision, int action, int index,
                     const std::string& value, bool statistics = false);
+    bool setCodeChoiceSecondLayer(bool enabled);
     std::optional<RawInput> rawInput(int64_t generation, int64_t revision);
     bool deploy();
     // True when the last forced deployment reported failures but left a usable workspace.
@@ -96,6 +97,7 @@ private:
     void invalidateStatusCache();
     void readStatus(Snapshot& snapshot);
     int64_t captureInputStatistics(bool requested) const;
+    void rememberCodeChoice(const Tab& choice);
     void clearSession();
     void initialize(bool fullCheck);
     std::vector<std::string> runtimeSettingGroups(const std::string& schema);
@@ -126,6 +128,12 @@ private:
     std::string shared_, user_, version_;
     int minLogLevel_ = 2;
     std::vector<Tab> tabs_;
+    struct SelectedCode {
+        size_t start;
+        std::string inputPrefix;
+    };
+    std::optional<SelectedCode> selectedCode_;
+    bool codeChoiceSecondLayer_ = true;
     std::optional<StatusCache> statusCache_;
     bool saveOptionsLoaded_ = false;
     std::set<std::string> saveOptions_;

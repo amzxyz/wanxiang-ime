@@ -9,6 +9,7 @@
 #include <sstream>
 #include <rime_levers_api.h>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #if INPUT_DIAGNOSTICS
 #include <sys/resource.h>
@@ -280,6 +281,7 @@ void Engine::stop() {
     api_->join_maintenance_thread();
     if (session_) api_->destroy_session(session_);
     session_ = 0; active_ = false; sessionProgram_.clear(); tabs_.clear();
+    selectedCode_.reset();
     api_->set_notification_handler(nullptr, nullptr);
     api_->finalize(); started_ = false;
 }
@@ -293,6 +295,7 @@ Gate Engine::gate(int64_t generation) const {
 }
 void Engine::clearSession() {
     invalidateStatusCache();
+    selectedCode_.reset();
     if (!session_) return;
     // Never learn or deliver unfinished input from the previous editor.
     api_->set_option(session_, "_no_learning", true);
@@ -369,6 +372,24 @@ Snapshot Engine::key(int64_t generation, int sym, int mask, bool release, bool s
     { CoreTrace trace("rime.direct.process_key", timing_); handled = api_->process_key(session_, sym, states); }
     return snapshot(generation, handled, inputStatistics);
 }
+bool Engine::setCodeChoiceSecondLayer(bool enabled) {
+    owner();
+    return std::exchange(codeChoiceSecondLayer_, enabled) != enabled;
+}
+void Engine::rememberCodeChoice(const Tab& choice) {
+    selectedCode_.reset();
+    if (!RIME_API_AVAILABLE(api_, get_input)) return;
+    const char* input = api_->get_input(session_);
+    if (!input) return;
+    const std::string_view raw(input);
+    if (choice.start <= raw.size() &&
+        raw.substr(choice.start, choice.replacement.size()) == choice.replacement) {
+        // Include any delimiter inserted by Rime. The selection survives edits after it.
+        selectedCode_ = SelectedCode{
+            choice.start, std::string(raw.substr(0, choice.start + choice.replacement.size())),
+        };
+    }
+}
 Snapshot Engine::action(int64_t generation, int64_t revision, int action, int index, const std::string& value, bool statistics) {
     Trace trace(action == 1 || action == 11 ? "rime.direct.select_candidate" : "rime.direct.action");
     owner();
@@ -379,20 +400,24 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
     bool handled = action != 13;
     { CoreTrace core("rime.direct.action_core", timing_);
       switch (action) {
-    case 0: api_->clear_composition(session_); break;
+    case 0: api_->clear_composition(session_); selectedCode_.reset(); break;
     case 1: if (index >= 0) api_->select_candidate_on_current_page(session_, index); break;
     case 2: if (RIME_API_AVAILABLE(api_, change_page)) api_->change_page(session_, index < 0); break;
     case 3:
         handled = api_->select_schema(session_, value.c_str());
-        if (handled) api_->set_option(session_, "ascii_mode", false);
+        if (handled) {
+            selectedCode_.reset();
+            api_->set_option(session_, "ascii_mode", false);
+        }
         break;
     case 4:
         handled = false;
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
         if (index >= 0 && static_cast<size_t>(index) < tabs_.size() &&
             RIME_API_AVAILABLE(api_, select_code_choice)) {
             const auto& choice = tabs_[index];
             handled = api_->select_code_choice(session_, choice.start, choice.end, choice.replacement.c_str());
+            if (handled) rememberCodeChoice(choice);
         }
 #endif
         break;
@@ -400,9 +425,9 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
         if (index >= 0 && RIME_API_AVAILABLE(api_, delete_candidate_on_current_page))
             api_->delete_candidate_on_current_page(session_, index);
         break;
-    case 6: setOption("ascii_mode", !api_->get_option(session_, "ascii_mode")); break;
-    case 7: // Reserved former clear-tabs action; never report success.
-        handled = false;
+    case 6:
+        selectedCode_.reset();
+        setOption("ascii_mode", !api_->get_option(session_, "ascii_mode"));
         break;
     case 8: setOption(value, index != 0); break;
     case 9: if (index >= 0 && RIME_API_AVAILABLE(api_, set_caret_pos)) api_->set_caret_pos(session_, index); break;
@@ -535,6 +560,7 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
     s.revision = ++revision_;
     if (s.gate != Ready) {
         invalidateStatusCache();
+        selectedCode_.reset();
         return s; // Gated keys are always swallowed, including release.
     }
     s.inputStatistics = inputStatistics;
@@ -568,44 +594,39 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
       } }
     std::vector<Tab> nextTabs;
     { TimedTrace tabsTrace("rime.direct.read_code_choices", timing_[4]);
-#ifdef RIME_EVO_CODE_CHOICES
-      if (RIME_API_AVAILABLE(api_, select_code_choice)) {
-          std::u16string decoded;
-          auto addTab = [&](const RimeCodeChoice& choice, std::string alias, bool detailed) {
-              auto label = safe(choice.label);
-              auto replacement = safe(choice.replacement);
-              if (choice.start >= choice.end || label.empty() || replacement.empty() ||
-                  !utf16(label, decoded) || !utf16(replacement, decoded)) return;
-              if (alias == label || !utf16(alias, decoded)) alias.clear();
-              s.tabs.push_back(label);
-              if (detailed) s.tabAliases.push_back(alias);
-              nextTabs.push_back({std::move(label), std::move(replacement),
-                                  choice.start, choice.end, std::move(alias)});
-          };
-          bool readDetails = false;
 #ifdef RIME_EVO_CODE_CHOICE_DETAILS
-          if (RIME_API_AVAILABLE(api_, get_code_choice_details) &&
-              RIME_API_AVAILABLE(api_, free_code_choice_details)) {
-              RimeCodeChoiceDetail* choices = nullptr;
-              size_t count = 0;
-              readDetails = api_->get_code_choice_details(session_, &choices, &count);
-              if (readDetails) {
-                  ScopeExit cleanup([&] { api_->free_code_choice_details(choices, count); });
-                  for (size_t i = 0; choices && i < count; ++i) {
-                      addTab(choices[i].choice, safe(choices[i].display_code), true);
-                  }
+      if (RIME_API_AVAILABLE(api_, select_code_choice) &&
+          RIME_API_AVAILABLE(api_, get_code_choice_details) &&
+          RIME_API_AVAILABLE(api_, free_code_choice_details)) {
+          if (selectedCode_) {
+              const char* input = api_->get_input(session_);
+              const auto& prefix = selectedCode_->inputPrefix;
+              if (!input || !s.commit.empty() ||
+                  std::strncmp(input, prefix.c_str(), prefix.size()) != 0) {
+                  selectedCode_.reset();
               }
           }
-#endif
-          if (!readDetails && RIME_API_AVAILABLE(api_, get_code_choices) &&
-              RIME_API_AVAILABLE(api_, free_code_choices)) {
-              RimeCodeChoice* choices = nullptr;
-              size_t count = 0;
-              if (api_->get_code_choices(session_, &choices, &count)) {
-                  ScopeExit cleanup([&] { api_->free_code_choices(choices, count); });
-                  for (size_t i = 0; choices && i < count; ++i) {
-                      addTab(choices[i], "", false);
-                  }
+          RimeCodeChoiceDetail* choices = nullptr;
+          size_t count = 0;
+          if (api_->get_code_choice_details(session_, &choices, &count)) {
+              ScopeExit cleanup([&] { api_->free_code_choice_details(choices, count); });
+              std::u16string decoded;
+              for (size_t i = 0; choices && i < count; ++i) {
+                  const auto& detail = choices[i];
+                  const auto& choice = detail.choice;
+                  if (!codeChoiceSecondLayer_ && selectedCode_ &&
+                      choice.start >= selectedCode_->start &&
+                      choice.end <= selectedCode_->inputPrefix.size()) continue;
+                  auto label = safe(choice.label);
+                  auto replacement = safe(choice.replacement);
+                  if (choice.start >= choice.end || label.empty() || replacement.empty() ||
+                      !utf16(label, decoded) || !utf16(replacement, decoded)) continue;
+                  auto alias = safe(detail.display_code);
+                  if (alias == label || !utf16(alias, decoded)) alias.clear();
+                  s.tabs.push_back(label);
+                  s.tabAliases.push_back(alias);
+                  nextTabs.push_back({std::move(label), std::move(replacement),
+                                      choice.start, choice.end, std::move(alias)});
               }
           }
       }
@@ -695,22 +716,13 @@ std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices
     owner();
     std::vector<std::string> result;
     if (cancelled && cancelled(userdata)) return result;
-#ifdef RIME_SCHEMA_PREWARM
-    if (!started_ || api_->is_maintenance_mode() || deployFailed_.load() ||
-        !RIME_API_AVAILABLE(api_, free_string_list)) return result;
-    auto prewarm = RIME_API_AVAILABLE(api_, prewarm_schema) ? api_->prewarm_schema : nullptr;
-#ifdef RIME_EVO_CODE_CHOICE_PREWARM
-    if (codeChoices && RIME_API_AVAILABLE(api_, prewarm_schema_with_code_choices))
-        prewarm = api_->prewarm_schema_with_code_choices;
-#endif
-    RimeStringList paths{};
 #ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
-    if (cancelled && RIME_API_AVAILABLE(api_, prewarm_schema_interruptible)) {
-        if (!api_->prewarm_schema_interruptible(nullptr, &paths, codeChoices, cancelled, userdata))
-            return result;
-    } else
-#endif
-    if (!prewarm || !prewarm(nullptr, &paths)) return result;
+    if (!started_ || api_->is_maintenance_mode() || deployFailed_.load() ||
+        !RIME_API_AVAILABLE(api_, free_string_list) ||
+        !RIME_API_AVAILABLE(api_, prewarm_schema_interruptible)) return result;
+    RimeStringList paths{};
+    if (!api_->prewarm_schema_interruptible(nullptr, &paths, codeChoices, cancelled, userdata))
+        return result;
     ScopeExit cleanup([&] { api_->free_string_list(&paths); });
     for (size_t i = 0; i < paths.size; ++i) result.push_back(safe(paths.list[i]));
 #endif

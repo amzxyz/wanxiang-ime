@@ -188,12 +188,15 @@ object SettingsSearchIndex {
         R.string.horizontal_candidate_style to "horizontal_candidate_style",
         R.string.horizontal_candidate_overflow_scroll to
             "horizontal_candidate_overflow_scroll",
-        R.string.code_choice_display to "code_choice_display",
         R.string.highlight_first_candidate to "highlight_first_candidate",
         R.string.show_candidate_index_badge to "show_candidate_index_badge",
         R.string.candidate_index_badge_position to "candidate_index_badge_position",
         R.string.candidate_index_badge_content to "candidate_index_badge_content",
         R.string.expanded_candidate_style to "expanded_candidate_style",
+
+        /* 输入与候选 · 编码筛选器 */
+        R.string.code_choice_display to "code_choice_display",
+        R.string.code_choice_second_layer to "code_choice_second_layer",
 
         /* 键盘 · 语音 */
         R.string.show_voice_input_button to "show_voice_input_button",
@@ -765,6 +768,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.code_choice_display, P_INPUT + R.string.code_choice_settings,
             listOf("code choice", "code selector", "original code", "编码筛选器", "编码选择", "原始编码", "转换后编码"),
+            route = SettingsRoute.CodeChoices
+        ),
+        SettingsSearchEntry(
+            R.string.code_choice_second_layer, P_INPUT + R.string.code_choice_settings,
+            listOf("second-level filtering", "编码筛选器", "二次筛选", "二级筛选", "声调筛选"),
             route = SettingsRoute.CodeChoices
         ),
         SettingsSearchEntry(

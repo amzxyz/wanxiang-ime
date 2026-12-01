@@ -9,14 +9,14 @@ OpenCC 数据仍作为原有资源保留。SDK manifest 记录核心 commit/tree
 Android 构建适配及依赖来源。通过真实最终链接探针后，交给 Gradle localRimeSdkDir。
 正式 Release 使用 `native/evo-release.lock.json` 锁定的 EVO 提交及两个插件提交；四 ABI 分别从源码编译并通过 `-PreleaseEvoSdkDir` 接入。CI 核对 SDK 来源、哈希、最终 APK 内的 EVO manifest 与实际链接输入，不允许旧内核回退。
 
-JNI 优先通过 `get_code_choice_details` 读取当前层的原始编码、区间、替换文本及可选显示别名。
-空闲资源预热时，Android 显式请求 `prewarm_schema_interruptible`，以内核保存的方案和设置准备编码筛选缓存。输入开始时取消进行中的可选预热，旧内核沿用它支持的预热接口。
+JNI 通过 `get_code_choice_details` 读取当前层的原始编码、区间、替换文本及可选显示别名。
+空闲资源预热时，Android 显式请求 `prewarm_schema_interruptible`，以内核保存的方案和设置准备编码筛选缓存。输入开始时取消进行中的可选预热。
 建立会话时仍调用 `prepare_code_choice_layers`，接手尚在预热中的资源，或在预热跳过时准备当前方案。
-方案或运行时设置切换时同步更新。普通按键只按当前输入范围读缓存。旧引擎沿用它支持的预热及查询接口。
+方案或运行时设置切换时同步更新。普通按键只按当前输入范围读缓存。
 返回的数据在复制后通过对应的 free 接口释放。
 点击候选编码以当前快照的区间调用 select_code_choice，不创建影子输入；
 所有选择由 EVO 自己验证。旧外部引擎缺少接口时不显示选项。
-EVO Debug 和 Release 源码构建均要求头文件提供 `RIME_EVO_CODE_CHOICES`。
+EVO Debug 和 Release 源码构建均要求头文件提供 `RIME_EVO_CODE_CHOICE_DETAILS` 和 `RIME_EVO_INTERRUPTIBLE_PREWARM`。
 
 OrderedSpellingTabSdkTest 使用 build/dictionaries 下的 algebra，
 覆盖严格子集收窄、非数字异长编码、相等集合不产生选项。
@@ -27,7 +27,7 @@ Android LuaJIT 交叉编译只构建 `libluajit.a` 及 VM 对象，不构建独�
 
 ## 选择动作与界面边界
 
-JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值。无接口、越界或内核拒绝时返回 handled=false，仍读取并发布当前有效快照。Kotlin 的受保护选择入口仅在 ready && handled 时返回成功。负数标签 ID 不进入 JNI；原清除 action 7 的编号保留为拒绝操作，不再作为业务接口调用。
+JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值。无接口、越界或内核拒绝时返回 handled=false，仍读取并发布当前有效快照。Kotlin 的受保护选择入口仅在 ready && handled 时返回成功。负数标签 ID 不进入 JNI。
 
 ## 左侧拼音选择器
 
@@ -36,6 +36,8 @@ JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值�
 无输入时显示可滚动的符号列表，前四项默认为 `，`、`。`、`？`、`！`。符号列表可按布局编辑。组字时以引擎快照为准，显示返回的标签和顺序。没有返回选项时该列留空。点选共用下拉的 `postCandidateTabAction`，按原快照的会话、选项版本和编号校验。
 
 编码筛选从引擎返回的当前层开始。一次点选收窄实际输入，下一次刷新才显示该编码下的更小子集。所有方案使用同一个规则。方案仅在 Prism 中存在对应的真实编码时提供下一层。
+
+「输入与候选 → 编码筛选器 → 第二层筛选」默认开启。关闭后，左侧和候选下拉仍可选第一层编码，点选后可直接选字词。输入发生编辑并改变所选编码时，可重新筛选。
 
 「输入与候选 → 编码筛选器 → 筛选项显示」可选「可读标签」（默认）或「输入编码」。可读标签使用内核返回的 `display_code`，例如词库码 `nǐ`。引擎未提供标签时显示输入编码，例如 `vf`。左侧、候选下拉和其他布局的辅助栏共用该设置，两种显示方式提交相同的 `replacement`。
 

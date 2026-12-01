@@ -83,6 +83,7 @@ struct Fake {
     bool hasDeploymentResult = false, otherTaskFailed = false;
     std::vector<std::string> deployed, failed;
     int warmCalls = 0, freedWarm = 0, releasedWarm = 0;
+    bool warmedCodeChoices = false;
     std::vector<std::string> warmPaths;
 } f;
 void notifyOptionIfRequested(int& count) {
@@ -234,9 +235,14 @@ RimeApi api() {
 #ifdef RIME_DEPLOYMENT_FAILURE_SCOPE
     a.deployment_has_other_failure = []() -> Bool { return f.otherTaskFailed; };
 #endif
-    a.prewarm_schema = [](const char* schema, RimeStringList* result) -> Bool {
+#ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
+    a.prewarm_schema_interruptible = [](const char* schema, RimeStringList* result,
+                                        Bool codeChoices, Bool (*cancelled)(void*),
+                                        void* userdata) -> Bool {
         CHECK(schema == nullptr);
         ++f.warmCalls;
+        f.warmedCodeChoices = codeChoices;
+        if (cancelled && cancelled(userdata)) return false;
         static std::vector<char*> paths;
         paths.clear();
         for (auto& path : f.warmPaths) paths.push_back(path.data());
@@ -244,6 +250,7 @@ RimeApi api() {
         return true;
     };
     a.free_string_list = [](RimeStringList*) { ++f.freedWarm; };
+#endif
     a.release_prewarm = [] { ++f.releasedWarm; };
 #endif
 #ifdef RIME_EVO_SETTINGS
@@ -298,16 +305,19 @@ RimeApi api() {
         return true;
     };
 #endif
-#ifdef RIME_EVO_CODE_CHOICES
-    a.get_code_choices = [](RimeSessionId, RimeCodeChoice** choices, size_t* count) -> Bool {
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+    a.get_code_choice_details = [](RimeSessionId, RimeCodeChoiceDetail** choices, size_t* count) -> Bool {
         notifyOptionIfRequested(f.tabsNotifications);
-        static RimeCodeChoice items[3];
-        items[0] = {0, 1, const_cast<char*>(""), const_cast<char*>("x")};
-        items[1] = {0, 2, const_cast<char*>("\x81"), const_cast<char*>("x")};
-        items[2] = {f.tabStart, f.tabStart + f.tabSpan, f.tabLabel.data(), f.tabReplacement.data()};
-        *choices = items; *count = f.preedit.empty() ? 0 : 3; return true;
+        if (f.preedit.empty()) return false;
+        static RimeCodeChoiceDetail items[3];
+        items[0] = {{0, 1, const_cast<char*>(""), const_cast<char*>("x")}, nullptr};
+        items[1] = {{0, 2, const_cast<char*>("\x81"), const_cast<char*>("x")}, nullptr};
+        items[2] = {{f.tabStart, f.tabStart + f.tabSpan, f.tabLabel.data(), f.tabReplacement.data()}, nullptr};
+        *choices = items;
+        *count = 3;
+        return true;
     };
-    a.free_code_choices = [](RimeCodeChoice*, size_t) { ++f.freedTabs; };
+    a.free_code_choice_details = [](RimeCodeChoiceDetail*, size_t) { ++f.freedTabs; };
     a.select_code_choice = [](RimeSessionId, size_t start, size_t end, const char* replacement) -> Bool {
         if (f.rejectCodeChoice) return false;
         f.selectedStart = start; f.selectedSpan = end - start; f.selectedReplacement = replacement; return true;
@@ -323,10 +333,6 @@ void testCodeChoiceDetails() {
     static char alias[] = "nǐ";
     static RimeCodeChoiceDetail item;
     item = {{1, 3, original, replacement}, alias};
-    // The details API supersedes the legacy read when both are available.
-    a.get_code_choices = [](RimeSessionId, RimeCodeChoice**, size_t*) -> Bool {
-        throw std::logic_error("unexpected legacy code choice read");
-    };
     a.get_code_choice_details = [](RimeSessionId, RimeCodeChoiceDetail** choices, size_t* count) -> Bool {
         *choices = &item; *count = 1; return true;
     };
@@ -357,6 +363,67 @@ void testCodeChoiceDetails() {
 #endif
 }
 
+void testCodeChoiceSecondLayer() {
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+    f = {};
+    auto a = api();
+    a.get_code_choice_details = [](RimeSessionId, RimeCodeChoiceDetail** choices, size_t* count) -> Bool {
+        static char ni[] = "ni", selectedNi[] = "ni'";
+        static char tone[] = "ni9", selectedTone[] = "ni9'";
+        static char hao[] = "hao", selectedHao[] = "hao'";
+        static RimeCodeChoiceDetail first[] = {{{0, 2, ni, selectedNi}, nullptr}};
+        static RimeCodeChoiceDetail afterSelection[] = {
+            {{0, 2, tone, selectedTone}, nullptr},
+            {{3, 6, hao, selectedHao}, nullptr},
+        };
+        const bool primed = f.rawInput.compare(0, 3, selectedNi) == 0;
+        *choices = primed ? afterSelection : first;
+        *count = f.rawInput.empty() ? 0 : primed ? 2 : 1;
+        return true;
+    };
+    a.free_code_choice_details = [](RimeCodeChoiceDetail*, size_t) {};
+    a.select_code_choice = [](RimeSessionId, size_t start, size_t end, const char* replacement) -> Bool {
+        if (f.rejectCodeChoice) return false;
+        f.rawInput.replace(start, end - start, replacement);
+        return true;
+    };
+    Engine engine(&a);
+    engine.start("shared", "user");
+    auto state = engine.begin(1, "editor");
+    f.rawInput = "64426";
+    state = engine.key(1, '6', 0, false);
+    CHECK(state.tabs == std::vector<std::string>{"ni"});
+    CHECK(f.rawReads == 0);
+
+    state = engine.action(1, state.revision, 4, 0, "");
+    CHECK(state.handled && state.tabs.size() == 2 && state.tabs[0] == "ni9");
+    CHECK(engine.setCodeChoiceSecondLayer(false));
+    state = engine.action(1, state.revision, 13, 0, "");
+    CHECK(state.tabs == std::vector<std::string>{"hao"});
+    CHECK(f.rawInput == "ni'426");
+    CHECK(engine.setCodeChoiceSecondLayer(true));
+    state = engine.action(1, state.revision, 13, 0, "");
+    CHECK(state.tabs.size() == 2 && state.tabs[0] == "ni9");
+
+    CHECK(engine.setCodeChoiceSecondLayer(false));
+    f.rawInput = "64426";
+    state = engine.key(1, '6', 0, false);
+    CHECK(state.tabs == std::vector<std::string>{"ni"});
+    f.rejectCodeChoice = true;
+    state = engine.action(1, state.revision, 4, 0, "");
+    CHECK(!state.handled && state.tabs == std::vector<std::string>{"ni"});
+    f.rejectCodeChoice = false;
+    state = engine.action(1, state.revision, 4, 0, "");
+    CHECK(state.handled && state.tabs == std::vector<std::string>{"hao"});
+    f.rawInput += "8";
+    state = engine.key(1, '8', 0, false);
+    CHECK(state.tabs == std::vector<std::string>{"hao"});
+    state = engine.action(1, state.revision, 4, 0, "");
+    CHECK(state.handled && f.rawInput == "ni'hao'8");
+    engine.stop();
+#endif
+}
+
 void testInputContract() {
     f = {}; auto a = api(); Engine engine(&a); engine.start("shared", "user");
     auto initial = engine.begin(1, "editor.one"); CHECK(initial.gate == Ready);
@@ -366,14 +433,14 @@ void testInputContract() {
     CHECK(f.keys == 1 && f.mask == (1 | 2 | 4 | 8 | 64 | (1 << 26) | (1 << 30)));
     CHECK(f.freedCommit == 1 && result.candidates[0] == "你😀" && f.freedCodes == 0);
     CHECK(result.labels[0] == "a ");
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
     CHECK(result.tabs.size() == 1 && result.tabs[0] == "ni" && f.freedTabs > 0);
 #else
     CHECK(result.tabs.empty() && f.freedTabs == 0);
 #endif
     CHECK(result.optionsRevision == initial.optionsRevision);
     auto selected = engine.action(1, result.revision, 4, 0, "");
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
     CHECK(f.selectedStart == 1 && f.selectedReplacement == "ni'" && f.selectedSpan == 3 && selected.commit.empty() && selected.handled);
     f.rejectCodeChoice = true;
     selected = engine.action(1, selected.revision, 4, 0, "");
@@ -386,13 +453,11 @@ void testInputContract() {
     CHECK(selected.gate == Ready && !selected.handled);
     selected = engine.action(1, selected.revision, 4, 999, "");
     CHECK(selected.gate == Ready && !selected.handled);
-    selected = engine.action(1, selected.revision, 7, -1, "");
-    CHECK(selected.gate == Ready && !selected.handled && selected.commit.empty());
     CHECK(engine.action(1, result.revision, 1, 0, "").gate == Stale && f.selected == -1);
     auto candidateSelected = engine.action(1, selected.revision, 1, 0, ""); CHECK(f.selected == 0);
     auto unchangedTabs = engine.key(1, 'x', 0, true);
     CHECK(unchangedTabs.tabsRevision == candidateSelected.tabsRevision);
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
     f.tabSpan = 4;
     auto changedTabs = engine.key(1, 'x', 0, true);
     CHECK(changedTabs.tabs[0] == "ni" && changedTabs.tabsRevision > unchangedTabs.tabsRevision);
@@ -436,8 +501,8 @@ void testEngineLogLevel() {
 void testMaintenanceAndAbi() {
     f = {}; auto a = api();
     // A shorter historical API has none of the custom ABI. Never dereference beyond it.
-#ifdef RIME_EVO_CODE_CHOICES
-    a.data_size = offsetof(RimeApi, get_code_choices) - sizeof(a.data_size);
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+    a.data_size = offsetof(RimeApi, select_code_choice) - sizeof(a.data_size);
 #else
     a.data_size = offsetof(RimeApi, change_page) - sizeof(a.data_size);
 #endif
@@ -728,7 +793,7 @@ void testStatusCache() {
         auto dynamic = engine.key(1, 'n', 0, false);
         CHECK(dynamic.revision > initial.revision && dynamic.preedit == "ni");
         CHECK(dynamic.selStart == 0 && dynamic.selEnd == 2);
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
         CHECK(dynamic.tabs[0] == "ni");
 #endif
         CHECK(f.statusReads == 1); // Dynamic context/tabs never come from the status cache.
@@ -741,7 +806,7 @@ void testStatusCache() {
 
         f.contextNotifications = 1;
         engine.key(1, 'x', 0, false); CHECK(f.statusReads == 3);
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
         f.tabsNotifications = 1;
 #else
         f.contextNotifications = 1;
@@ -893,7 +958,7 @@ void testSessionReuseAndEditorIsolation() {
     CHECK(engine.begin(1, "editor.one").gate == Ready && !f.noLearning);
     auto typed = engine.key(1, 'n', 0, false);
     CHECK(!typed.preedit.empty());
-#ifdef RIME_EVO_CODE_CHOICES
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
     CHECK(!typed.tabs.empty());
 #endif
     // A new field in the same app reuses only the native session, never old input.
@@ -1006,48 +1071,22 @@ void testNativePrewarm() {
     f = {}; auto a = api(); Engine engine(&a);
     CHECK(engine.prewarmAssets().empty());
     engine.start("shared", "user");
-#ifdef RIME_SCHEMA_PREWARM
+#ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
     f.initialSchema = "native-choice";
     f.warmPaths = {"/user/build/dict.table.bin", "/shared/model.dlm"};
     CHECK(engine.currentSchema() == "native-choice");
-    CHECK(engine.prewarmAssets() == f.warmPaths);
-    CHECK(f.warmCalls == 1 && f.freedWarm == 1 && f.created == 0);
-    CHECK(engine.prewarmAssets(true) == f.warmPaths); // Old cores use ordinary prewarm.
-#ifdef RIME_EVO_CODE_CHOICE_PREWARM
-    static int codeChoicePrewarms;
-    codeChoicePrewarms = 0;
-    a.prewarm_schema_with_code_choices = [](const char* schema, RimeStringList* result) -> Bool {
-        CHECK(schema == nullptr);
-        ++codeChoicePrewarms;
-        *result = {};
-        return true;
-    };
-    CHECK(engine.prewarmAssets() == f.warmPaths && codeChoicePrewarms == 0);
-    CHECK(engine.prewarmAssets(true).empty() && codeChoicePrewarms == 1);
-    CHECK(f.warmCalls == 3 && f.freedWarm == 4 && f.created == 0);
-    a.prewarm_schema_with_code_choices = nullptr;
-#endif
-#ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
-    static int interruptiblePrewarms;
-    interruptiblePrewarms = 0;
-    a.prewarm_schema_interruptible = [](
-        const char*, RimeStringList*, Bool layers, Bool (*cancelled)(void*), void* data
-    ) -> Bool {
-        CHECK(layers);
-        ++interruptiblePrewarms;
-        return !cancelled(data);
-    };
+    CHECK(engine.prewarmAssets() == f.warmPaths && !f.warmedCodeChoices);
+    CHECK(engine.prewarmAssets(true) == f.warmPaths && f.warmedCodeChoices);
+    CHECK(f.warmCalls == 2 && f.freedWarm == 2 && f.created == 0);
     int polls = 0;
     auto cancelled = [](void* data) -> Bool { return ++*static_cast<int*>(data) > 1; };
     CHECK(engine.prewarmAssets(true, cancelled, &polls).empty());
-    CHECK(interruptiblePrewarms == 1 && polls == 2 && f.warmCalls == 3);
+    CHECK(polls == 2 && f.warmCalls == 3 && f.freedWarm == 2);
     CHECK(engine.prewarmAssets(true, cancelled, &polls).empty());
-    CHECK(interruptiblePrewarms == 1 && f.warmCalls == 3);
-    a.prewarm_schema_interruptible = nullptr;
-#endif
+    CHECK(f.warmCalls == 3);
     engine.releasePrewarm();
     CHECK(f.releasedWarm == 1);
-    a.prewarm_schema = nullptr;
+    a.prewarm_schema_interruptible = nullptr;
 #endif
     CHECK(engine.prewarmAssets().empty());
     engine.stop();
@@ -1136,7 +1175,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testCodeChoiceDetails(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
