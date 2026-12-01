@@ -110,6 +110,24 @@ class SettingsEntryNavigationTest {
         assertEquals(listOf(R.string.settings_search_group_android, R.string.settings_group_convenience), indexed.pathRes)
     }
 
+    @Test fun codeSelectorIsTheThirdInputEntryAndSearchOpensItsSettings() = page { activity, current ->
+        current().preferenceScreen.find(activity.getString(R.string.settings_group_input)).performClick()
+        val input = current()
+        val entries = input.preferenceScreen.entries()
+        assertEquals(activity.getString(R.string.code_choice_settings), entries[2].title)
+        entries[2].performClick()
+        val selector = current()
+        assertEquals("code_choice_display", selector.preferenceScreen.entries().single().key)
+
+        val indexed = SettingsSearchIndex.entries(activity).single { it.titleRes == R.string.code_choice_display }
+        assertEquals(SettingsRoute.CodeChoices, indexed.route)
+        assertEquals(R.string.code_choice_settings, indexed.pathRes.last())
+
+        assertTrue(selector.findNavController().popBackStack())
+        current().preferenceScreen.find(activity.getString(R.string.keyboard_category_candidate)).performClick()
+        assertNull(current().findPreference<Preference>("code_choice_display"))
+    }
+
     @Test fun developerOpensFromAdvanced() = page { activity, current ->
         current().preferenceScreen.find(activity.getString(R.string.settings_group_advanced)).performClick()
         val advanced = current() as AdvancedSettingsFragment

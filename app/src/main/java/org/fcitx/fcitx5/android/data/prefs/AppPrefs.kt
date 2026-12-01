@@ -424,11 +424,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             true,
             R.string.horizontal_candidate_overflow_scroll_summary
         )
-        val codeChoiceDisplay = enumList(
-            R.string.code_choice_display,
-            "code_choice_display",
-            CodeChoiceDisplay.Converted
-        )
         val highlightFirstCandidate = switch(
             R.string.highlight_first_candidate,
             "highlight_first_candidate",
@@ -530,6 +525,14 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "text_editing_cursor_prompt_release_selection",
             ""
         ).apply { register() }
+    }
+
+    inner class CodeChoices : ManagedPreferenceCategory(R.string.code_choice_settings, sharedPreferences) {
+        val display = enumList(
+            R.string.code_choice_display,
+            "code_choice_display",
+            CodeChoiceDisplay.Converted
+        )
     }
 
     inner class Candidates : ManagedPreferenceCategory(R.string.candidates_window, sharedPreferences) {
@@ -773,6 +776,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
     val keyboard = Keyboard().register()
     val textEditing = TextEditing().register()
     val candidates = Candidates().register()
+    val codeChoices = CodeChoices().register()
     val clipboard = Clipboard().register()
     val symbols = Symbols().register()
     val advanced = Advanced().register()
@@ -818,6 +822,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 keyboard,
                 textEditing,
                 candidates,
+                codeChoices,
                 clipboard
             ).forEach { category ->
                 category.managedPreferences.forEach {

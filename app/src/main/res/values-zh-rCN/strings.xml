@@ -390,7 +390,8 @@
     <string name="space_bar_password_hint">（密码输入）</string>
     <string name="show_lang_switch_key">显示方案切换键</string>
     <string name="horizontal_candidate_style">横向候选词样式</string>
-    <string name="code_choice_display">筛选器编码显示</string>
+    <string name="code_choice_settings">编码筛选器</string>
+    <string name="code_choice_display">编码显示</string>
     <string name="code_choice_display_original">原始编码</string>
     <string name="code_choice_display_converted">转换后的编码</string>
     <string name="horizontal_candidate_never_fill">从不填充宽度</string>
@@ -1092,7 +1093,7 @@
     <string name="settings_home_category_daily">日常调整</string>
     <string name="settings_home_category_more">按需进入</string>
     <string name="settings_group_input">输入与候选</string>
-    <string name="settings_group_input_summary">候选栏、候选窗口与语音输入</string>
+    <string name="settings_group_input_summary">候选栏、候选窗口、编码筛选器与语音输入</string>
     <string name="settings_group_keyboard">键盘</string>
     <string name="settings_group_keyboard_summary">键盘尺寸、按键行为、反馈和工具栏</string>
     <string name="settings_group_keyboard_layout_summary">键盘库、布局编辑和数字键盘</string>

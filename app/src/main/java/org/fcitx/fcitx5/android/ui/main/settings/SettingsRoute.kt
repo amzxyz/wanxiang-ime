@@ -24,6 +24,7 @@ import org.fcitx.fcitx5.android.ui.main.MainFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.AdvancedSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.CandidatesSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.ClipboardSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.CodeChoiceSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.DataBackupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardModesFragment
@@ -94,6 +95,9 @@ sealed class SettingsRoute : Parcelable {
 
     @Serializable
     data object CandidatesWindow : SettingsRoute()
+
+    @Serializable
+    data object CodeChoices : SettingsRoute()
 
     @Serializable
     data object Clipboard : SettingsRoute()
@@ -226,6 +230,9 @@ sealed class SettingsRoute : Parcelable {
             fragment<SettingsGroupFragment, SettingsGroup>()
             fragment<CandidatesSettingsFragment, CandidatesWindow> {
                 label = ctx.getString(R.string.candidates_window)
+            }
+            fragment<CodeChoiceSettingsFragment, CodeChoices> {
+                label = ctx.getString(R.string.code_choice_settings)
             }
             fragment<ClipboardSettingsFragment, Clipboard> {
                 label = ctx.getString(R.string.clipboard)

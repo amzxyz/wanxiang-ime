@@ -40,7 +40,7 @@ internal class PinyinSelectorView(
 ) : FrameLayout(context) {
     private val prefs = ThemeManager.prefs
     private val presentation = PinyinSelectorPresentation(symbols)
-    private val displayPreference = AppPrefs.getInstance().keyboard.codeChoiceDisplay
+    private val displayPreference = AppPrefs.getInstance().codeChoices.display
     private var codeDisplay = displayPreference.getValue()
     private val displayListener = ManagedPreference.OnChangeListener<CodeChoiceDisplay> { _, value ->
         setCodeDisplay(value)

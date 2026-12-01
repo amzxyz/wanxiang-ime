@@ -763,9 +763,9 @@ object SettingsSearchIndex {
             route = keyboard(CANDIDATE)
         ),
         SettingsSearchEntry(
-            R.string.code_choice_display, P_INPUT,
-            listOf("code choice", "original code", "筛选器", "编码选择", "原始编码", "转换后编码"),
-            route = keyboard(CANDIDATE)
+            R.string.code_choice_display, P_INPUT + R.string.code_choice_settings,
+            listOf("code choice", "code selector", "original code", "编码筛选器", "编码选择", "原始编码", "转换后编码"),
+            route = SettingsRoute.CodeChoices
         ),
         SettingsSearchEntry(
             R.string.highlight_first_candidate, P_INPUT,

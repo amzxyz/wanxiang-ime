@@ -130,8 +130,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "keyboard_bottom_padding" -> R.drawable.ic_baseline_arrow_downward_24
                 "expand_keypress_area", "popup_on_key_press" -> R.drawable.ic_settings_touch
                 "keyboard_long_press_delay", "button_vibration_press_milliseconds" -> R.drawable.ic_baseline_access_time_24
-                "keep_keyboard_letters_uppercase", "candidate_index_badge_content",
-                "code_choice_display" -> R.drawable.ic_baseline_text_format_24
+                "keep_keyboard_letters_uppercase", "candidate_index_badge_content" -> R.drawable.ic_baseline_text_format_24
                 "reset_keyboard_on_focus_change" -> R.drawable.ic_baseline_settings_backup_restore_24
                 "space_long_press_behavior" -> R.drawable.ic_baseline_space_bar_24
                 "space_swipe_move_cursor", "candidate_index_badge_position" -> R.drawable.ic_cursor_move
@@ -372,7 +371,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "inline_suggestions", "toolbar_num_row_on_password",
             ),
             GROUP_CANDIDATE to setOf(
-                "horizontal_candidate_style", "horizontal_candidate_overflow_scroll", "code_choice_display",
+                "horizontal_candidate_style", "horizontal_candidate_overflow_scroll",
                 "highlight_first_candidate", "show_candidate_index_badge",
                 "candidate_index_badge_position", "candidate_index_badge_content",
                 "expanded_candidate_style",
