@@ -25,8 +25,8 @@ import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
 import splitties.dimensions.dp
 
 enum class CodeChoiceDisplay(override val stringRes: Int) : ManagedPreferenceEnum {
-    Original(R.string.code_choice_display_original),
     Converted(R.string.code_choice_display_converted),
+    Original(R.string.code_choice_display_original),
 }
 
 /** One key-shaped surface with four visible rows and independent vertical scrolling. */

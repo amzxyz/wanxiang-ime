@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import org.fcitx.fcitx5.android.core.CandidateAction
 import org.fcitx.fcitx5.android.core.CandidateTabActionContext
 import org.fcitx.fcitx5.android.core.CandidateTabActionTarget
+import org.fcitx.fcitx5.android.core.toAuxBarAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -74,6 +75,13 @@ class PinyinSelectorTest {
         assertEquals("unrelated-raw-code", original.label)
         assertEquals(refreshedTarget, converted.target)
         assertEquals(refreshedTarget, original.target)
+
+        val tab = refined.single()
+        val auxiliary = tab.toAuxBarAction(showOriginalCode = false)
+        assertEquals(converted.label, auxiliary.text)
+        assertEquals(refreshedTarget, auxiliary.tabTarget)
+        assertEquals(original.label, tab.toAuxBarAction(showOriginalCode = true).text)
+        assertEquals(roots[0].text, roots[0].toAuxBarAction(showOriginalCode = false).text)
     }
 
     private fun choice(text: String, target: CandidateTabActionTarget?, separator: Boolean = false) =

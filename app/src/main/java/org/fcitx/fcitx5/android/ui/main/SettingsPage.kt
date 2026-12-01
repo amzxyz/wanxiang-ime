@@ -25,6 +25,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.AdvancedSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.CandidatesSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.ClipboardSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.CodeChoiceSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.DataBackupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardModesFragment
@@ -115,6 +116,7 @@ private fun Fragment.settingsPageTitle(): String {
         is SettingsUiMotionFragment -> R.string.settings_ui_motion_title
         is KeyboardSettingsFragment -> R.string.virtual_keyboard
         is CandidatesSettingsFragment -> R.string.candidates_window
+        is CodeChoiceSettingsFragment -> R.string.code_choice_settings
         is ClipboardSettingsFragment -> R.string.clipboard
         is SymbolSettingsFragment -> R.string.emoji_and_symbols
         is TextEditingSettingsFragment -> R.string.text_editing

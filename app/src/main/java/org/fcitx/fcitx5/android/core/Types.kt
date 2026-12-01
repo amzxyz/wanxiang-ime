@@ -259,3 +259,6 @@ data class AuxBarAction(
     val isSeparator: Boolean = false,
     val tabTarget: CandidateTabActionTarget? = null
 )
+
+internal fun CandidateAction.toAuxBarAction(showOriginalCode: Boolean): AuxBarAction =
+    AuxBarAction(id, codeChoiceLabel(showOriginalCode), isSeparator, tabTarget)

@@ -404,8 +404,8 @@
     <string name="horizontal_candidate_style">Horizontal candidate style</string>
     <string name="code_choice_settings">Code selector</string>
     <string name="code_choice_display">Code display</string>
-    <string name="code_choice_display_original">Original codes</string>
-    <string name="code_choice_display_converted">Converted codes</string>
+    <string name="code_choice_display_original">Input codes</string>
+    <string name="code_choice_display_converted">Dictionary codes</string>
     <string name="horizontal_candidate_never_fill">Never fill width</string>
     <string name="horizontal_candidate_auto_fill">Fill width on demand</string>
     <string name="horizontal_candidate_always_fill">Always fill width</string>

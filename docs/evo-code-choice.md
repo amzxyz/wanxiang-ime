@@ -37,6 +37,6 @@ JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值�
 
 编码筛选从引擎返回的当前层开始。一次点选收窄实际输入，下一次刷新才显示该编码下的更小子集。所有方案使用同一个规则。方案仅在 Prism 中存在对应的真实编码时提供下一层。
 
-「输入与候选 → 编码筛选器 → 编码显示」可选「原始编码」或「转换后的编码」（默认）。原始编码使用内核返回的 `label`，例如 `ni9`。转换后的编码优先使用内核返回的 `display_code`，例如 `nǐ`，没有别名时使用原始编码。左侧和候选下拉共用设置，两种显示方式提交相同的 `replacement`。
+「输入与候选 → 编码筛选器 → 编码显示」可选「词库编码」（默认）或「输入编码」。词库编码优先使用内核返回的 `display_code`，例如 `nǐ`，没有别名时使用输入编码。输入编码使用内核返回的 `label`，例如 `ni9`。左侧、候选下拉和其他布局的辅助栏共用设置，两种显示方式提交相同的 `replacement`。
 
 布局 JSON 在 `__meta__.aux_bar` 中保存 `position: "left"`、`size_percent` 以及 `code_choices: { "symbols": [...], "full_width_bottom_row": true }`。启用 `full_width_bottom_row` 时，选择器只占用底行上方的空间。外框使用按键主题的圆角、描边或阴影。颜色默认跟随符号功能键，可在主题的 `keyRoleColors` 中用 `role.code_choices.altKeyBackgroundColor`、`role.code_choices.altKeyTextColor` 和 `role.code_choices.keyShadowColor` 单独覆盖。

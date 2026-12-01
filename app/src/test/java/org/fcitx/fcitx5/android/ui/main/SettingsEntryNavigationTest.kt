@@ -6,6 +6,7 @@ import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.navigation.fragment.FragmentNavigator
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
@@ -18,6 +19,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.keyboard.CodeChoiceDisplay
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestDelegate
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestShadow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.AdvancedSettingsFragment
@@ -116,7 +118,7 @@ class SettingsEntryNavigationTest {
         assertEquals(listOf(R.string.settings_search_group_android, R.string.settings_group_convenience), indexed.pathRes)
     }
 
-    @Test fun codeSelectorIsTheThirdInputEntryAndHasItsOwnSettingsRoute() = page { activity, current ->
+    @Test fun codeSelectorOpensFromTheThirdInputEntryWithDictionaryCodesByDefault() = page { activity, current ->
         current().preferenceScreen.find(activity.getString(R.string.settings_group_input)).performClick()
         val input = current() as SettingsGroupFragment
         val title = activity.getString(R.string.code_choice_settings)
@@ -136,6 +138,14 @@ class SettingsEntryNavigationTest {
         assertEquals(SettingsRoute.CodeChoices, indexed.route)
         assertEquals(R.string.code_choice_settings, indexed.pathRes.last())
         assertEquals(displayKey, indexed.preferenceKey)
+
+        input.preferenceScreen.entries()[2].performClick()
+        val settings = current() as CodeChoiceSettingsFragment
+        val toolbar = settings.requireView().findViewById<MaterialToolbar>(R.id.toolbar)
+        assertEquals(title, toolbar.title)
+        val display = requireNotNull(settings.findPreference<ListPreference>(displayKey))
+        assertEquals(CodeChoiceDisplay.Converted.name, display.value)
+        assertEquals(activity.getString(R.string.code_choice_display_converted), display.entry)
     }
 
     @Test fun developerOpensFromAdvanced() = page { activity, current ->
