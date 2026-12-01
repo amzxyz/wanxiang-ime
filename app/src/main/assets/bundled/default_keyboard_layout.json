@@ -1585,11 +1585,35 @@
             }
           },
           {
-            "type": "AlphabetKey",
-            "main": "M",
-            "alt": ";",
+            "type": "MacroKey",
             "displayText": "M",
-            "weight": 0.14
+            "label": "M",
+            "swipeDownLabel": "首",
+            "weight": 0.14,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "M"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "Home"
+                    }
+                  ]
+                }
+              ]
+            }
           },
           {
             "type": "BackspaceKey",
@@ -1610,7 +1634,7 @@
             "type": "LayoutSwitchKey",
             "label": "123",
             "subLabel": "Number",
-            "weight": 0.15,
+            "weight": 0.12,
             "rowHeightPercent": 21.1,
             "textColorMonet": "theme:role.number.altKeyTextColor",
             "backgroundColorMonet": "theme:role.number.altKeyBackgroundColor",
@@ -1619,7 +1643,7 @@
           {
             "type": "MacroKey",
             "label": ",",
-            "weight": 0.12,
+            "weight": 0.1,
             "iconSlot": "keys.comma",
             "tap": {
               "macro": [
@@ -1661,7 +1685,7 @@
           {
             "type": "SymbolKey",
             "label": "。",
-            "weight": 0.12,
+            "weight": 0.1,
             "swipeUpLabel": "？",
             "swipeUp": {
               "macro": [
@@ -2314,7 +2338,7 @@
             "type": "LayoutSwitchKey",
             "label": "123",
             "subLabel": "Number",
-            "weight": 0.15,
+            "weight": 0.12,
             "rowHeightPercent": 21.1,
             "textColorMonet": "theme:role.number.altKeyTextColor",
             "backgroundColorMonet": "theme:role.number.altKeyBackgroundColor",
@@ -2323,7 +2347,7 @@
           {
             "type": "MacroKey",
             "label": ",",
-            "weight": 0.12,
+            "weight": 0.1,
             "iconSlot": "keys.comma",
             "tap": {
               "macro": [
@@ -2365,7 +2389,7 @@
           {
             "type": "SymbolKey",
             "label": "。",
-            "weight": 0.12,
+            "weight": 0.1,
             "swipeUpLabel": "？",
             "swipeUp": {
               "macro": [
@@ -2427,6 +2451,59 @@
         "keyboard_height_percent_landscape": 28
       },
       "default": [
+        [
+          {
+            "type": "NumPadKey",
+            "label": "1",
+            "sym": "KP_1",
+            "rowHeightPercent": 15.6
+          },
+          {
+            "type": "NumPadKey",
+            "label": "2",
+            "sym": "KP_2"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "3",
+            "sym": "KP_3"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "4",
+            "sym": "KP_4"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "5",
+            "sym": "KP_5"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "6",
+            "sym": "KP_6"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "7",
+            "sym": "KP_7"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "8",
+            "sym": "KP_8"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "9",
+            "sym": "KP_9"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "0",
+            "sym": "KP_0"
+          }
+        ],
         [
           {
             "type": "AlphabetKey",
@@ -2570,7 +2647,7 @@
             "type": "LayoutSwitchKey",
             "label": "123",
             "subLabel": "Number",
-            "weight": 0.15,
+            "weight": 0.12,
             "textColorMonet": "theme:role.number.altKeyTextColor",
             "backgroundColorMonet": "theme:role.number.altKeyBackgroundColor",
             "shadowColorMonet": "theme:role.number.keyShadowColor"
@@ -2578,7 +2655,7 @@
           {
             "type": "MacroKey",
             "label": ",",
-            "weight": 0.12,
+            "weight": 0.1,
             "iconSlot": "keys.comma",
             "tap": {
               "macro": [
@@ -2620,7 +2697,7 @@
           {
             "type": "SymbolKey",
             "label": "。",
-            "weight": 0.12,
+            "weight": 0.1,
             "swipeUpLabel": "？",
             "swipeUp": {
               "macro": [

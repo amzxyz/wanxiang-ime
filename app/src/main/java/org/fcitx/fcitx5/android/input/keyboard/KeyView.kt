@@ -617,7 +617,7 @@ open class TextKeyView(
 
     internal fun refreshMainTextSize(): Boolean {
         val appearance = renderedAppearance as? KeyDef.Appearance.AltText
-        val compactLabels = appearance?.compactUppercaseLabels == true
+        val compactLabels = appearance?.compactKeyLabels == true
         val label = mainText.text
         val letter = label.singleOrNull()
         val uppercaseLetter = !compactLabels && appearance != null && !appearance.staticDisplay &&
@@ -625,9 +625,9 @@ open class TextKeyView(
             letter != null && letter in 'A'..'Z' &&
             boundBehaviors.any { it is KeyDef.Behavior.Press && it.action.isSingleVirtualLetterTap() }
         // The normal keyboard compensates its default size only. Compact presets use
-        // smaller proportions for single and grouped caps relative to the active font size.
+        // smaller proportions for uppercase groups and multi-character key actions.
         val defaultSize = textAppearance.textSize * if (uppercaseLetter) 0.92f else 1f
-        val compactScale = if (compactLabels) compactUppercaseLabelScale(label) else 1f
+        val compactScale = if (compactLabels) compactKeyLabelScale(label) else 1f
         val size = resolveBaseMainTextSizeSp(defaultSize) * mainTextScale * compactScale
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
         if (mainText.textSize == px) return false

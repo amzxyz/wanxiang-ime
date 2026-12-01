@@ -1486,7 +1486,7 @@ class TextKeyboard private constructor(
                             LayoutJsonUtils.parseKeyJsonArray(row.jsonArray, showLangSwitch).mapNotNull {
                                 LayoutJsonUtils.createKeyDef(it, subModeLabel, schemaId, subModeName, legacyTargetIsUp)
                                     ?.also { def ->
-                                        def.appearance.compactUppercaseLabels = compactLabels &&
+                                        def.appearance.compactKeyLabels = compactLabels &&
                                             (def is AlphabetKey || def is MacroKey)
                                     }
                             }

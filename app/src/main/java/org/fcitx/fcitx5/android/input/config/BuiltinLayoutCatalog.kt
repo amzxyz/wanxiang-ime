@@ -66,6 +66,7 @@ internal object BuiltinLayoutCatalog {
         "bfd939084f407bff1fb8ecd3a18baba1f1b0e665165500371936885ddef7b658",
         "4134df1d76129dc531c81ebd07777475bbc41a6071884caed742e6c9edcbd481",
         "7fe10daefcc8dfa3d87a4a59fd2fc78fc7d1a245a878ee3c8b43b9bcac930342",
+        "60bf86d4aae92fadc263797ddc48e8421baf4057a1b1e8b981fc397ff3682655",
     )
     private val oldBottomRows = mapOf(
         CHINESE_ID to oldTwentySixRows,
@@ -84,6 +85,7 @@ internal object BuiltinLayoutCatalog {
             "2eaa418673975fcb570233fd866e881b3da3509f0b0cc6a8c6c0dffcc8adf683",
             "1915d4d8b235f3594d4d6f495330ebe01d0d57f5cd8ab5876177523394126995",
             "a532f4fc20994f140c2ed78f26bd465d23bb9ea184ef7c9a681ea88100398658",
+            "e826dbf47784b003f634ab5a39971faf911ac2c47954d460daa5735cd0ec3a1e",
         ),
         "builtin-zh-18" to oldFourteenAndEighteenRows,
     )
@@ -101,7 +103,11 @@ internal object BuiltinLayoutCatalog {
 
     private val oldEighteenKeyEditRows = setOf(
         "1316e78192380587cb14ce7afcbf0fa1da99c35e1d5e7211364d76e91c1ea4d8",
+        "54c5dae01a964822f32aaf0b365dad182be0452afdb71924bef0b6b285bf9971",
     )
+
+    private const val oldSeventeenKeyUpperRows =
+        "93f4c037b8d87fae025cc774c1e0ced58fa82ab4e287546ec3fc007c7acccf44"
 
     // Persist an explicit opt-out so a later read cannot reapply the bundled selector.
     fun preserveAuxBarChoice(saved: KeyboardLayoutDefinition, preset: KeyboardLayoutDefinition?): KeyboardLayoutDefinition {
@@ -134,7 +140,7 @@ internal object BuiltinLayoutCatalog {
             if (presetBar != null && bottom != null && "aux_bar" !in metadata &&
                 root.keys.all { it == "default" || it == "__meta__" } &&
                 fingerprint(JsonArray(savedRows.dropLast(1))) == upperRowsHash &&
-                fingerprint(bottom) in (previousBottom + bottomRowHash)
+                (bottom == presetRows.lastOrNull() || fingerprint(bottom) in (previousBottom + bottomRowHash))
             ) {
                 return saved.copy(content = JsonObject(mapOf(
                     "__meta__" to JsonObject(metadata + ("aux_bar" to presetBar)),
@@ -155,6 +161,11 @@ internal object BuiltinLayoutCatalog {
         }
         refreshRow(offsetFromEnd = 0, previousBottom)
         if (saved.id == "builtin-zh-18") refreshRow(offsetFromEnd = 1, oldEighteenKeyEditRows)
+        if (saved.id == "builtin-zh-17" && presetRows.size == savedRows.size + 1 &&
+            fingerprint(JsonArray(savedRows.dropLast(1))) == oldSeventeenKeyUpperRows
+        ) {
+            updatedRows.add(0, presetRows.first())
+        }
         if (updatedRows == savedRows) return saved
         val updated = JsonArray(updatedRows)
         return saved.copy(content = if (content is JsonObject) JsonObject(content + ("default" to updated)) else updated)

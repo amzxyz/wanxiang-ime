@@ -55,14 +55,51 @@ class KeyboardLayoutCatalogTest {
             assertEquals("123", row[1].getValue("label").jsonPrimitive.content)
             assertEquals("Number", row[1].getValue("subLabel").jsonPrimitive.content)
             assertEquals(full.subList(2, 5).map(::behavior), row.subList(2, 5).map(::behavior))
-            for (position in listOf(2, 4)) {
-                assertEquals(0.12, row[position].getValue("weight").jsonPrimitive.double, 0.0)
-            }
+            assertEquals(listOf(0.12, 0.12, 0.1, 0.0, 0.1, 0.1, 0.15),
+                row.map { it.getValue("weight").jsonPrimitive.double })
             val comma = row[2]
             assertEquals("theme:altKeyBackgroundColor", comma["backgroundColorMonet"]?.jsonPrimitive?.content)
             assertEquals("theme:altKeyTextColor", comma["textColorMonet"]?.jsonPrimitive?.content)
             assertFalse("backgroundColorMonet" in row[4])
             assertEquals(full[5], row[row.lastIndex - 1])
+        }
+    }
+
+    @Test fun compactPresetUpgradeKeepsSavedLayoutEdits() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val defaults = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+        val digits = "1234567890".map(Char::toString)
+        for (id in listOf("builtin-zh-14", "builtin-zh-17", "builtin-zh-18")) {
+            val current = defaults.layouts.getValue(id)
+            val content = current.content.jsonObject
+            val rows = content.getValue("default").jsonArray
+            assertEquals(digits, rows.first().jsonArray.map { it.jsonObject.getValue("label").jsonPrimitive.content })
+            assertEquals(digits.map { "KP_$it" }, rows.first().jsonArray.map {
+                it.jsonObject.getValue("sym").jsonPrimitive.content
+            })
+            val previousRows = (if (id == "builtin-zh-17") rows.drop(1) else rows).toMutableList()
+            val previousBottom = previousRows.last().jsonArray.toMutableList()
+            for ((index, width) in mapOf(1 to 0.15, 2 to 0.12, 4 to 0.12)) {
+                previousBottom[index] = JsonObject(previousBottom[index].jsonObject + ("weight" to JsonPrimitive(width)))
+            }
+            previousRows[previousRows.lastIndex] = JsonArray(previousBottom)
+            fun saved(rows: List<JsonElement>) =
+                current.copy(content = JsonObject(content + ("default" to JsonArray(rows))))
+            assertEquals(current, BuiltinLayoutCatalog.refreshPresetRows(saved(previousRows), current))
+
+            val editedKey = JsonObject(previousBottom[1].jsonObject + ("label" to JsonPrimitive("数字")))
+            val editedBottom = JsonArray(previousBottom.toMutableList().apply { this[1] = editedKey })
+            previousRows[previousRows.lastIndex] = editedBottom
+            val edited = saved(previousRows)
+            val refreshed = BuiltinLayoutCatalog.refreshPresetRows(edited, current)
+            assertEquals(editedBottom, refreshed.content.jsonObject.getValue("default").jsonArray.last())
+            if (id == "builtin-zh-17") {
+                val customTop = previousRows.first().jsonArray.toMutableList()
+                customTop[0] = JsonObject(customTop[0].jsonObject + ("displayText" to JsonPrimitive("自定义")))
+                previousRows[0] = JsonArray(customTop)
+                val custom = saved(previousRows)
+                assertSame(custom, BuiltinLayoutCatalog.refreshPresetRows(custom, current))
+            }
         }
     }
 
@@ -151,16 +188,27 @@ class KeyboardLayoutCatalogTest {
         val editRow = rows[editRowIndex].jsonArray
         val oldLabels = mapOf("全" to "全选", "复" to "复制", "贴" to "粘贴", "切" to "剪切")
         val editActions = mapOf("全" to "selectAll", "复" to "copy", "贴" to "paste", "切" to "cut")
+        val previousM = Json.parseToJsonElement(
+            """{"type":"AlphabetKey","main":"M","alt":";","displayText":"M","weight":0.14}"""
+        )
         val oldEditRow = JsonArray(editRow.map { entry ->
             val key = entry.jsonObject
+            if (key["label"]?.jsonPrimitive?.content == "M") return@map previousM
             val label = key["swipeDownLabel"]?.jsonPrimitive?.content ?: return@map key
             val action = key.getValue("swipeDown").jsonObject.getValue("macro").jsonArray.single()
                 .jsonObject.getValue("action").jsonPrimitive.content
             assertEquals(editActions.getValue(label), action)
             JsonObject(key + ("swipeDownLabel" to JsonPrimitive(oldLabels.getValue(label))))
         })
-        assertEquals(oldLabels.keys.toList(),
+        assertEquals(oldLabels.keys.toList() + "首",
             editRow.mapNotNull { it.jsonObject["swipeDownLabel"]?.jsonPrimitive?.content })
+        val home = editRow.map { it.jsonObject }.single { it["label"]?.jsonPrimitive?.content == "M" }
+        val full = builtins.layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID).content.jsonArray
+        val fullM = full[full.lastIndex - 1].jsonArray.map { it.jsonObject }
+            .single { it["label"]?.jsonPrimitive?.content == "M" }
+        assertFalse("alt" in home)
+        assertEquals(fullM.getValue("tap"), home.getValue("tap"))
+        assertEquals(fullM.getValue("swipe"), home.getValue("swipeDown"))
         fun layoutWithRow(index: Int, row: JsonArray, from: JsonArray = rows): KeyboardLayoutDefinition {
             val replaced = from.toMutableList().apply { this[index] = row }
             return preset.copy(content = JsonObject(content + ("default" to JsonArray(replaced))))
@@ -168,6 +216,10 @@ class KeyboardLayoutCatalogTest {
 
         val old = layoutWithRow(editRowIndex, oldEditRow)
         assertEquals(preset, BuiltinLayoutCatalog.refreshPresetRows(old, preset))
+        val recent = layoutWithRow(editRowIndex, JsonArray(editRow.map { entry ->
+            if (entry.jsonObject["label"]?.jsonPrimitive?.content == "M") previousM else entry
+        }))
+        assertEquals(preset, BuiltinLayoutCatalog.refreshPresetRows(recent, preset))
 
         val edited = JsonArray(oldEditRow.toMutableList().apply {
             this[2] = JsonObject(this[2].jsonObject + ("swipeDownLabel" to JsonPrimitive("自定义")))

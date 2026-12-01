@@ -2593,7 +2593,7 @@ abstract class BaseKeyboard(
         apply {
             transparentBackground = source.transparentBackground
             staticDisplay = source.staticDisplay
-            compactUppercaseLabels = source.compactUppercaseLabels
+            compactKeyLabels = source.compactKeyLabels
         }
 
     private fun KeyDef.Appearance.withTextMetricsFrom(source: KeyDef.Appearance): KeyDef.Appearance {
