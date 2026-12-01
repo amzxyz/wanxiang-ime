@@ -22,16 +22,18 @@ struct Snapshot {
     int cursor = 0, page = 0, highlighted = -1;
     int selStart = 0, selEnd = 0; // UTF-8 offsets into preedit.
     std::string commit, preedit, schema, schemaName, preview;
-    std::vector<std::string> candidates, comments, tabs, labels;
+    std::vector<std::string> candidates, comments, tabs, labels, tabAliases;
     bool canReusePresentation(const Snapshot& previous) const;
     bool canCachePresentation() const;
 };
 struct Tab {
     std::string label, replacement;
     size_t start, end;
+    std::string alias;
     bool operator==(const Tab& other) const {
         return label == other.label && replacement == other.replacement &&
-               start == other.start && end == other.end;
+               start == other.start && end == other.end &&
+               alias == other.alias;
     }
 };
 struct RawInput { std::string text; int caret; };

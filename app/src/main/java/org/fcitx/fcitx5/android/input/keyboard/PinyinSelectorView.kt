@@ -35,11 +35,10 @@ internal class PinyinSelectorView(
     theme: Theme,
     private val horizontalMargin: Int,
     private val verticalMargin: Int,
-    symbols: List<String>,
+    private val symbols: List<String>,
     private val onSelect: (PinyinSelectorItem) -> Unit,
 ) : FrameLayout(context) {
     private val prefs = ThemeManager.prefs
-    private val presentation = PinyinSelectorPresentation(symbols)
     private val displayPreference = AppPrefs.getInstance().codeChoices.display
     private var codeDisplay = displayPreference.getValue()
     private val displayListener = ManagedPreference.OnChangeListener<CodeChoiceDisplay> { _, value ->
@@ -79,10 +78,7 @@ internal class PinyinSelectorView(
                     RippleDrawable(ColorStateList.valueOf(highlight), null, ColorDrawable(Color.WHITE))
                 } else pressHighlightDrawable(highlight)
                 setOnClickListener {
-                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
-                        presentation.onSelect(item)
-                        onSelect(item)
-                    }
+                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) onSelect(item)
                 }
             }
         }
@@ -129,11 +125,11 @@ internal class PinyinSelectorView(
 
     private fun renderItems(inputSession: Long) {
         val panel = lastPanel
-        val next = presentation.items(
+        val next = pinyinSelectorItems(
+            symbols,
             panel?.tabs ?: emptyArray(),
             panel?.codeChoiceInputSession,
             inputSession,
-            pinyinToneLabels = panel?.pinyinToneLabels == true,
             showOriginalCodes = codeDisplay == CodeChoiceDisplay.Original,
         )
         if (items == next) return

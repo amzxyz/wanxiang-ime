@@ -18,11 +18,11 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-      - name: Check out latest EVO main
+      - name: Check out EVO source
         uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo
-          ref: refs/heads/main
+          ref: ${{ github.ref == 'refs/heads/dev' && 'refs/heads/dev' || 'refs/heads/main' }}
           path: .ci/evo
           submodules: recursive
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           commit=$(git -C .ci/evo rev-parse HEAD)
-          printf 'EVO main: [%s](https://github.com/amzxyz/librime-evo/commit/%s)\n' "${commit:0:8}" "$commit" >> "$GITHUB_STEP_SUMMARY"
+          printf 'EVO source: [%s](https://github.com/amzxyz/librime-evo/commit/%s)\n' "${commit:0:8}" "$commit" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo-lua

@@ -315,6 +315,36 @@ RimeApi api() {
 #endif
     return a;
 }
+void testCodeChoiceDetails() {
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+    f = {}; auto a = api();
+    static char original[] = "not-a-tone-suffix";
+    static char replacement[] = "validated'";
+    static char alias[] = "nǐ";
+    static RimeCodeChoiceDetail item;
+    item = {{1, 3, original, replacement}, alias};
+    // The details API supersedes the legacy read when both are available.
+    a.get_code_choices = [](RimeSessionId, RimeCodeChoice**, size_t*) -> Bool {
+        throw std::logic_error("unexpected legacy code choice read");
+    };
+    a.get_code_choice_details = [](RimeSessionId, RimeCodeChoiceDetail** choices, size_t* count) -> Bool {
+        *choices = &item; *count = 1; return true;
+    };
+    a.free_code_choice_details = [](RimeCodeChoiceDetail*, size_t) { ++f.freedTabs; };
+    Engine engine(&a); engine.start("shared", "user");
+    const auto first = engine.begin(1, "editor");
+    CHECK(first.tabs == std::vector<std::string>{original});
+    CHECK(first.tabAliases == std::vector<std::string>{alias});
+    item.display_code = nullptr;
+    const auto next = engine.key(1, 'x', 0, true);
+    CHECK(next.tabsRevision > first.tabsRevision && next.tabAliases[0].empty());
+    const auto selected = engine.action(1, next.revision, 4, 0, "");
+    CHECK(selected.handled && f.selectedStart == 1 && f.selectedSpan == 2 &&
+          f.selectedReplacement == replacement && f.freedTabs > 0);
+    engine.stop();
+#endif
+}
+
 void testInputContract() {
     f = {}; auto a = api(); Engine engine(&a); engine.start("shared", "user");
     auto initial = engine.begin(1, "editor.one"); CHECK(initial.gate == Ready);
@@ -1061,7 +1091,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testCodeChoiceDetails(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -243,7 +243,8 @@ data class CandidateAction(
     val icon: String,
     val isCheckable: Boolean,
     val isChecked: Boolean,
-    val tabTarget: CandidateTabActionTarget? = null
+    val tabTarget: CandidateTabActionTarget? = null,
+    val convertedCode: String = "",
 )
 
 data class AuxBarAction(

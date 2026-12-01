@@ -2,14 +2,15 @@
 
 内核契约：[Prism 公共编码选择](https://github.com/amzxyz/librime-evo/blob/dev/docs/code_choice.zh-CN.md)。
 
-Debug CI 每次 checkout librime-evo/main 的最新提交，固定 EVO Lua 与 EVO Octagram 插件版本，使用已校验 SDK
+Debug CI 从前端 `dev` 构建时取 EVO `dev`，其他 Debug 构建取 EVO `main`。固定 EVO Lua 与 EVO Octagram 插件版本，使用已校验 SDK
 的 LevelDB、Marisa、yaml-cpp 依赖库（检查与 EVO gitlink 一致），从源码编译
 当前核心、内嵌 LuaJIT 与 Octagram。旧 SDK 的 librime、Lua、OpenCC 静态库不参与 EVO 链接。
 OpenCC 数据仍作为原有资源保留。SDK manifest 记录核心 commit/tree、插件 commit、
 Android 构建适配及依赖来源。通过真实最终链接探针后，交给 Gradle localRimeSdkDir。
 正式 Release 使用 `native/evo-release.lock.json` 锁定的 EVO 提交及两个插件提交；四 ABI 分别从源码编译并通过 `-PreleaseEvoSdkDir` 接入。CI 核对 SDK 来源、哈希、最终 APK 内的 EVO manifest 与实际链接输入，不允许旧内核回退。
 
-JNI 仅从 get_code_choices 获取 label、replacement 和原始输入区间，复制后 free。
+JNI 优先通过 `get_code_choice_details` 读取当前层的原始编码、区间、替换文本及可选显示别名。
+旧引擎沿用 `get_code_choices`。返回的数据在复制后通过对应的 free 接口释放。
 点击候选编码以当前快照的区间调用 select_code_choice，不创建影子输入；
 所有选择由 EVO 自己验证。旧外部引擎缺少接口时不显示选项。
 EVO Debug 和 Release 源码构建均要求头文件提供 `RIME_EVO_CODE_CHOICES`。
@@ -31,8 +32,8 @@ JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值�
 
 无输入时显示可滚动的符号列表，前四项默认为 `，`、`。`、`？`、`！`。符号列表可按布局编辑。组字时以引擎快照为准，显示返回的标签和顺序。没有返回选项时该列留空。点选共用下拉的 `postCandidateTabAction`，按原快照的会话、选项版本和编号校验。
 
-万象 14／18 键的全拼投影可在左侧先选不带声调的音节，再按需选择声调。前端只在引擎返回同组编码时分层；其他方案和投影继续显示引擎返回的选项。
+编码筛选从引擎返回的当前层开始。一次点选收窄实际输入，下一次刷新才显示该编码下的更小子集。所有方案使用同一个规则。方案仅在 Prism 中存在对应的真实编码时提供下一层。
 
-「输入与候选 → 编码筛选器 → 编码显示」可选「原始编码」或「转换后的编码」（默认）。原始编码使用内核返回的 `label`，例如 `ni9`；转换后的编码优先使用前端可生成的显示标签，例如 `nǐ`，没有转换时仍使用原始编码。显示方式不影响分层、选项顺序或实际提交的 `replacement`，下拉仍显示内核原有选项。
+「输入与候选 → 编码筛选器 → 编码显示」可选「原始编码」或「转换后的编码」（默认）。原始编码使用内核返回的 `label`，例如 `ni9`。转换后的编码优先使用内核返回的 `display_code`，例如 `nǐ`，没有别名时使用原始编码。两种显示方式提交相同的 `replacement`。
 
 布局 JSON 在 `__meta__.aux_bar` 中保存 `position: "left"`、`size_percent` 以及 `code_choices: { "symbols": [...], "full_width_bottom_row": true }`。启用 `full_width_bottom_row` 时，选择器只占用底行上方的空间。外框使用按键主题的圆角、描边或阴影。颜色默认跟随符号功能键，可在主题的 `keyRoleColors` 中用 `role.code_choices.altKeyBackgroundColor`、`role.code_choices.altKeyTextColor` 和 `role.code_choices.keyShadowColor` 单独覆盖。

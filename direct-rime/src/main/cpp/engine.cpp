@@ -151,7 +151,8 @@ bool Snapshot::canReusePresentation(const Snapshot& previous) const {
         highlighted == previous.highlighted &&
         preedit == previous.preedit && schema == previous.schema && schemaName == previous.schemaName &&
         preview == previous.preview && candidates == previous.candidates && comments == previous.comments &&
-        tabs == previous.tabs && labels == previous.labels;
+        tabs == previous.tabs && labels == previous.labels &&
+        tabAliases == previous.tabAliases;
 }
 bool Snapshot::canCachePresentation() const {
     if (gate != Ready) return false;
@@ -164,7 +165,7 @@ bool Snapshot::canCachePresentation() const {
     };
     for (const auto* text : {&commit, &preedit, &schema, &schemaName, &preview})
         if (!fits(*text)) return false;
-    for (const auto* values : {&candidates, &comments, &tabs, &labels}) {
+    for (const auto* values : {&candidates, &comments, &tabs, &labels, &tabAliases}) {
         if (values->size() > maxStrings - strings) return false;
         strings += values->size();
         for (const auto& text : *values) if (!fits(text)) return false;
@@ -564,22 +565,43 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
     std::vector<Tab> nextTabs;
     { TimedTrace tabsTrace("rime.direct.read_code_choices", timing_[4]);
 #ifdef RIME_EVO_CODE_CHOICES
-      if (RIME_API_AVAILABLE(api_, get_code_choices) &&
-          RIME_API_AVAILABLE(api_, free_code_choices) &&
-          RIME_API_AVAILABLE(api_, select_code_choice)) {
-          RimeCodeChoice* choices = nullptr;
-          size_t count = 0;
-          if (api_->get_code_choices(session_, &choices, &count)) {
-              ScopeExit cleanup([&] { api_->free_code_choices(choices, count); });
-              std::u16string decoded;
-              for (size_t i = 0; i < count; ++i) {
-                  const auto& choice = choices[i];
-                  auto label = safe(choice.label);
-                  auto replacement = safe(choice.replacement);
-                  if (choice.start >= choice.end || label.empty() || replacement.empty() ||
-                      !utf16(label, decoded) || !utf16(replacement, decoded)) continue;
-                  nextTabs.push_back({label, replacement, choice.start, choice.end});
-                  s.tabs.push_back(std::move(label));
+      if (RIME_API_AVAILABLE(api_, select_code_choice)) {
+          std::u16string decoded;
+          auto addTab = [&](const RimeCodeChoice& choice, std::string alias, bool detailed) {
+              auto label = safe(choice.label);
+              auto replacement = safe(choice.replacement);
+              if (choice.start >= choice.end || label.empty() || replacement.empty() ||
+                  !utf16(label, decoded) || !utf16(replacement, decoded)) return;
+              if (alias == label || !utf16(alias, decoded)) alias.clear();
+              s.tabs.push_back(label);
+              if (detailed) s.tabAliases.push_back(alias);
+              nextTabs.push_back({std::move(label), std::move(replacement),
+                                  choice.start, choice.end, std::move(alias)});
+          };
+          bool readDetails = false;
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+          if (RIME_API_AVAILABLE(api_, get_code_choice_details) &&
+              RIME_API_AVAILABLE(api_, free_code_choice_details)) {
+              RimeCodeChoiceDetail* choices = nullptr;
+              size_t count = 0;
+              readDetails = api_->get_code_choice_details(session_, &choices, &count);
+              if (readDetails) {
+                  ScopeExit cleanup([&] { api_->free_code_choice_details(choices, count); });
+                  for (size_t i = 0; choices && i < count; ++i) {
+                      addTab(choices[i].choice, safe(choices[i].display_code), true);
+                  }
+              }
+          }
+#endif
+          if (!readDetails && RIME_API_AVAILABLE(api_, get_code_choices) &&
+              RIME_API_AVAILABLE(api_, free_code_choices)) {
+              RimeCodeChoice* choices = nullptr;
+              size_t count = 0;
+              if (api_->get_code_choices(session_, &choices, &count)) {
+                  ScopeExit cleanup([&] { api_->free_code_choices(choices, count); });
+                  for (size_t i = 0; choices && i < count; ++i) {
+                      addTab(choices[i], "", false);
+                  }
               }
           }
       }
