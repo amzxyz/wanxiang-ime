@@ -8,7 +8,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.descendants
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.config.BuiltinLayoutCatalog
+import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
+import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
 import org.junit.Test
@@ -58,6 +63,30 @@ class LayoutProfilePresentationTest {
             assertTrue(labels.contains("功能键盘"))
             assertEquals(bindings, prefs.schemaKeyboardBindings.getValue())
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun schemeBindingsSaveBuiltInAndImportedKeyboardsAndClearDeletedLayouts() {
+        val prefs = AppPrefs.getInstance().keyboard.schemaKeyboardBindings
+        val original = prefs.getValue()
+        val legacy = Json.parseToJsonElement("""{"legacy":[[{"type":"SpaceKey"}]]}""").jsonObject
+        val layouts = KeyboardLibraryStore.importLegacy("导入方案", legacy)
+        val imported = layouts.layouts.values.single { it.alias == "导入方案" }
+        try {
+            KeyboardLibraryStore.bind("wanxiang_9key", BuiltinLayoutCatalog.CHINESE_ID)
+            KeyboardLibraryStore.bind("wanxiang", imported.id)
+            val saved = Json.decodeFromString<Map<String, String>>(prefs.getValue())
+            assertEquals(BuiltinLayoutCatalog.CHINESE_ID, saved["wanxiang_9key"])
+            assertEquals(imported.id, saved["wanxiang"])
+            assertEquals(imported.id, layouts.resolve(KeyboardRole.CHINESE, "wanxiang", saved)?.id)
+
+            KeyboardLibraryStore.deleteLayout(imported.id)
+            assertEquals(saved - "wanxiang", Json.decodeFromString<Map<String, String>>(prefs.getValue()))
+            KeyboardLibraryStore.bind("wanxiang_9key", null)
+            assertFalse("wanxiang_9key" in Json.decodeFromString<Map<String, String>>(prefs.getValue()))
+        } finally {
+            if (imported.id in KeyboardLibraryStore.read().layouts) KeyboardLibraryStore.deleteLayout(imported.id)
+            prefs.setValue(original)
+        }
     }
 
     @Test fun keyboardActionsOnlyManageResources() {

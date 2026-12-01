@@ -108,7 +108,8 @@ abstract class BaseKeyboard(
     protected var theme: Theme,
     private val layoutProvider: (LayoutVariant) -> List<List<KeyDef>>,
     private val auxBarConfigProvider: () -> AuxBarConfig? = { null },
-    private val auxBarKeysProvider: () -> List<KeyDef> = { emptyList() }
+    private val auxBarKeysProvider: () -> List<KeyDef> = { emptyList() },
+    private val fitLabelsToKeyHeight: Boolean = false,
 ) : ConstraintLayout(context) {
     private val previewMacroInput = MacroInputController { Timber.w(it, "Macro key cleanup failed") }
     private val statisticsKeys = WeakHashMap<KeyView, Unit>()
@@ -2121,6 +2122,9 @@ abstract class BaseKeyboard(
             if (registerStatistics && statisticsKeyLabel != null) {
                 statisticsKeys[this] = Unit
                 onStatisticsPress = ::recordStatisticsPress
+            }
+            if (fitLabelsToKeyHeight && this is TextKeyView) {
+                mainText.updateLayoutParams<LayoutParams> { height = LayoutParams.MATCH_CONSTRAINT }
             }
             setTextScale(currentTextScale)
             soundEffect = when (def) {

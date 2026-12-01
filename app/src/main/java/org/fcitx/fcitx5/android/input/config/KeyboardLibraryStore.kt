@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.input.config
 
 import android.util.AtomicFile
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -23,6 +25,7 @@ internal data class KeyboardLibraryFile(
 internal object KeyboardLibraryStore {
     private const val FILE_NAME = "KeyboardLibrary.json"
     private val codec = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
+    private val bindingSerializer = MapSerializer(String.serializer(), String.serializer())
     private var cached: KeyboardLayoutCatalog? = null
     private var cachedFile: File? = null
     private var revision = 0L
@@ -35,7 +38,7 @@ internal object KeyboardLibraryStore {
     fun bindings(): Map<String, String> {
         val raw = AppPrefs.getInstance().keyboard.schemaKeyboardBindings.getValue()
         if (raw != bindingSource) {
-            bindingCache = runCatching { codec.decodeFromString<Map<String, String>>(raw) }
+            bindingCache = runCatching { codec.decodeFromString(bindingSerializer, raw) }
                 .onFailure { Timber.w(it, "Invalid scheme keyboard bindings") }
                 .getOrDefault(emptyMap())
             bindingSource = raw
@@ -55,11 +58,15 @@ internal object KeyboardLibraryStore {
         val next = previous.toMutableMap()
         if (layoutId == null) next.remove(schemaId) else next[schemaId] = layoutId
         if (next == previous) return
-        val raw = codec.encodeToString(next.toSortedMap())
+        saveBindings(next)
+        ConfigProviders.notifyKeyboardLibraryChanged()
+    }
+
+    private fun saveBindings(bindings: Map<String, String>) {
+        val raw = codec.encodeToString(bindingSerializer, bindings.toSortedMap())
         AppPrefs.getInstance().keyboard.schemaKeyboardBindings.setValue(raw)
         bindingSource = raw
-        bindingCache = next.toMap()
-        ConfigProviders.notifyKeyboardLibraryChanged()
+        bindingCache = bindings.toMap()
     }
 
     internal data class Projection(
@@ -183,13 +190,9 @@ internal object KeyboardLibraryStore {
             require(!id.startsWith("builtin-")) { "Built-in keyboard cannot be deleted" }
             library.copy(layouts = library.layouts.filterNot { it.id == id })
         }
-        val remaining = bindings().filterValues { it != id }
-        if (remaining != bindings()) {
-            val raw = codec.encodeToString(remaining.toSortedMap())
-            AppPrefs.getInstance().keyboard.schemaKeyboardBindings.setValue(raw)
-            bindingSource = raw
-            bindingCache = remaining
-        }
+        val previous = bindings()
+        val remaining = previous.filterValues { it != id }
+        if (remaining != previous) saveBindings(remaining)
         return result
     }
 
