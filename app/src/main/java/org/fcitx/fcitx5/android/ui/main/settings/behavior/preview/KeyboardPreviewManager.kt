@@ -278,18 +278,8 @@ class KeyboardPreviewManager(
             else layoutAuxBarConfigProvider(effectiveKey)
         val auxBarKeys = layoutAuxBarKeysProvider(effectiveKey)
         val meta = if (auxBarConfig != null) {
-            val posStr = when (auxBarConfig.position) {
-                org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition.Top -> "top"
-                org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition.Bottom -> "bottom"
-                org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition.Left -> "left"
-                org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition.Right -> "right"
-                org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition.AbovePreedit -> "top"
-            }
             val auxBarObj = JsonObject(
-                mutableMapOf<String, JsonElement>(
-                    "position" to JsonPrimitive(posStr),
-                    "size_percent" to JsonPrimitive(auxBarConfig.sizePercent)
-                ).apply {
+                auxBarConfig.toJsonFields().apply {
                     if (auxBarKeys.isNotEmpty()) {
                         this["keys"] = JsonArray(auxBarKeys.map { keyMap ->
                             JsonObject(keyMap.entries.associate { (k, v) ->

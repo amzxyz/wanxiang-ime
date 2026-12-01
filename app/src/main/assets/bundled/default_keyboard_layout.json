@@ -915,454 +915,406 @@
         }
       ]
     ],
-    "wanxiang_t9": [
-      [
-        {
-          "type": "MacroKey",
-          "displayText": "分词",
-          "label": "'",
-          "swipeDownLabel": "1",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "apostrophe"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_1"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "ABC",
-          "label": "2",
-          "swipeDownLabel": "2",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "2"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_2"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "DEF",
-          "label": "3",
-          "swipeDownLabel": "3",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "3"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_3"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "BackspaceKey",
-          "weight": 0
-        }
-      ],
-      [
-        {
-          "type": "MacroKey",
-          "displayText": "GHI",
-          "label": "4",
-          "swipeDownLabel": "4",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "4"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_4"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "JKL",
-          "label": "5",
-          "swipeDownLabel": "5",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "5"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_5"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "MNO",
-          "label": "6",
-          "swipeDownLabel": "6",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "6"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_6"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "label": "重输",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "Escape"
-                  }
-                ]
-              }
-            ]
+    "wanxiang_t9": {
+      "__meta__": {
+        "aux_bar": {
+          "position": "left",
+          "size_percent": 15,
+          "code_choices": {
+            "full_width_bottom_row": true
           }
         }
-      ],
-      [
-        {
-          "type": "MacroKey",
-          "displayText": "PQRS",
-          "label": "7",
-          "swipeDownLabel": "7",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "7"
-                  }
-                ]
-              }
-            ]
+      },
+      "default": [
+        [
+          {
+            "type": "MacroKey",
+            "displayText": "分词",
+            "label": "'",
+            "swipeDownLabel": "1",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "apostrophe"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_1"
+                    }
+                  ]
+                }
+              ]
+            }
           },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_7"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "displayText": "ABC",
+            "label": "2",
+            "swipeDownLabel": "2",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "2"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_2"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "MacroKey",
+            "displayText": "DEF",
+            "label": "3",
+            "swipeDownLabel": "3",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_3"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "BackspaceKey",
+            "weight": 0.176471
           }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "TUV",
-          "label": "8",
-          "swipeDownLabel": "8",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "8"
-                  }
-                ]
-              }
-            ]
+        ],
+        [
+          {
+            "type": "MacroKey",
+            "displayText": "GHI",
+            "label": "4",
+            "swipeDownLabel": "4",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "4"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_4"
+                    }
+                  ]
+                }
+              ]
+            }
           },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
+          {
+            "type": "MacroKey",
+            "displayText": "JKL",
+            "label": "5",
+            "swipeDownLabel": "5",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "5"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_5"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "MacroKey",
+            "displayText": "MNO",
+            "label": "6",
+            "swipeDownLabel": "6",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "6"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_6"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "MacroKey",
+            "weight": 0.176471,
+            "label": "/",
+            "displayText": "/",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "slash"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeUpLabel": "`",
+            "swipeUp": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "grave"
+                    }
+                  ]
+                }
+              ]
+            },
+            "backgroundColorMonet": "theme:role.slash.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.slash.keyShadowColor",
+            "textColorMonet": "theme:role.slash.altKeyTextColor",
+            "composeOverride": {
+              "type": "MacroKey",
+              "label": "重输",
+              "tap": {
+                "macro": [
                   {
-                    "fcitx": "KP_8"
+                    "type": "tap",
+                    "keys": [
+                      {
+                        "fcitx": "Escape"
+                      }
+                    ]
                   }
                 ]
               }
-            ]
+            }
           }
-        },
-        {
-          "type": "MacroKey",
-          "displayText": "WXYZ",
-          "label": "9",
-          "swipeDownLabel": "9",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "9"
-                  }
-                ]
-              }
-            ]
+        ],
+        [
+          {
+            "type": "MacroKey",
+            "displayText": "PQRS",
+            "label": "7",
+            "swipeDownLabel": "7",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "7"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_7"
+                    }
+                  ]
+                }
+              ]
+            }
           },
-          "swipeDown": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_9"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "displayText": "TUV",
+            "label": "8",
+            "swipeDownLabel": "8",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "8"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_8"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "MacroKey",
+            "displayText": "WXYZ",
+            "label": "9",
+            "swipeDownLabel": "9",
+            "weight": 0,
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "9"
+                    }
+                  ]
+                }
+              ]
+            },
+            "swipeDown": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_9"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "type": "NumPadKey",
+            "label": "0",
+            "sym": "KP_0",
+            "weight": 0.176471,
+            "backgroundColorMonet": "theme:altKeyBackgroundColor",
+            "textColorMonet": "theme:altKeyTextColor"
           }
-        },
-        {
-          "type": "MacroKey",
-          "label": "大写",
-          "weight": 0,
-          "tap": {
-            "macro": [
-              {
-                "type": "layer",
-                "mode": "to",
-                "target": "default"
-              },
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "Caps_Lock"
-                  }
-                ]
-              }
-            ]
+        ],
+        [
+          {
+            "type": "LayoutSwitchKey",
+            "label": "符号",
+            "subLabel": "Symbol",
+            "weight": 0.15,
+            "backgroundColorMonet": "theme:role.symbols.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.symbols.keyShadowColor",
+            "textColorMonet": "theme:role.symbols.altKeyTextColor"
+          },
+          {
+            "type": "LayoutSwitchKey",
+            "label": "123",
+            "subLabel": "Number",
+            "weight": 0.15,
+            "iconSlot": "keys.numpad",
+            "backgroundColorMonet": "theme:role.number.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.number.keyShadowColor",
+            "textColorMonet": "theme:role.number.altKeyTextColor"
+          },
+          {
+            "type": "SpaceKey",
+            "swipe": {
+              "macro": [
+                {
+                  "type": "app",
+                  "id": "ascii_mode_toggle"
+                }
+              ]
+            }
+          },
+          {
+            "type": "LanguageKey",
+            "weight": 0.15
+          },
+          {
+            "type": "ReturnKey",
+            "weight": 0.15
           }
-        }
-      ],
-      [
-        {
-          "type": "LayoutSwitchKey",
-          "label": "符号",
-          "subLabel": "Symbol",
-          "weight": 0.12,
-          "backgroundColorMonet": "theme:role.symbols.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.symbols.keyShadowColor",
-          "textColorMonet": "theme:role.symbols.altKeyTextColor"
-        },
-        {
-          "type": "LayoutSwitchKey",
-          "label": "123",
-          "subLabel": "Number",
-          "weight": 0.12,
-          "iconSlot": "keys.numpad",
-          "backgroundColorMonet": "theme:role.number.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.number.keyShadowColor",
-          "textColorMonet": "theme:role.number.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "label": ",",
-          "weight": 0.15,
-          "iconSlot": "keys.comma",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "comma"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeUpLabel": "、",
-          "swipeUp": {
-            "macro": [
-              {
-                "type": "text",
-                "text": "、",
-                "directText": "\\"
-              }
-            ]
-          },
-          "backgroundColorMonet": "theme:altKeyBackgroundColor",
-          "textColorMonet": "theme:altKeyTextColor"
-        },
-        {
-          "type": "SpaceKey",
-          "swipe": {
-            "macro": [
-              {
-                "type": "app",
-                "id": "ascii_mode_toggle"
-              }
-            ]
-          }
-        },
-        {
-          "type": "SymbolKey",
-          "label": "。",
-          "weight": 0.15,
-          "swipeUpLabel": "？",
-          "swipeUp": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "question"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.1,
-          "label": "/",
-          "displayText": "/",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "slash"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipeUpLabel": "`",
-          "swipeUp": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "grave"
-                  }
-                ]
-              }
-            ]
-          },
-          "backgroundColorMonet": "theme:role.slash.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.slash.keyShadowColor",
-          "textColorMonet": "theme:role.slash.altKeyTextColor"
-        },
-        {
-          "type": "ReturnKey",
-          "weight": 0.2
-        }
+        ]
       ]
-    ],
+    },
     "wanxiang_zrm_18keys": {
       "__meta__": {
         "keyboard_height_percent": 28,
@@ -2171,7 +2123,14 @@
     "wanxiang_14key": {
       "__meta__": {
         "keyboard_height_percent": 28,
-        "keyboard_height_percent_landscape": 28
+        "keyboard_height_percent_landscape": 28,
+        "aux_bar": {
+          "position": "left",
+          "size_percent": 12,
+          "code_choices": {
+            "full_width_bottom_row": true
+          }
+        }
       },
       "default": [
         [

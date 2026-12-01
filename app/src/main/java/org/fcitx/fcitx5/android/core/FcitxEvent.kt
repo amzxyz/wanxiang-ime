@@ -91,7 +91,9 @@ sealed class FcitxEvent<T>(open val data: T) {
             val auxDown: FormattedText,
             val tabs: Array<CandidateAction>,
             val auxBarActions: Array<AuxBarAction> = emptyArray(),
-            val statusHintId: Long = 0
+            val statusHintId: Long = 0,
+            /** The current editor generation while Rime has input for the layout selector. */
+            val codeChoiceInputSession: Long? = null,
         ) {
             constructor() : this(
                 FormattedText.Empty,
@@ -112,6 +114,7 @@ sealed class FcitxEvent<T>(open val data: T) {
                 if (!tabs.contentEquals(other.tabs)) return false
                 if (!auxBarActions.contentEquals(other.auxBarActions)) return false
                 if (statusHintId != other.statusHintId) return false
+                if (codeChoiceInputSession != other.codeChoiceInputSession) return false
 
                 return true
             }
@@ -123,6 +126,7 @@ sealed class FcitxEvent<T>(open val data: T) {
                 result = 31 * result + tabs.contentHashCode()
                 result = 31 * result + auxBarActions.contentHashCode()
                 result = 31 * result + statusHintId.hashCode()
+                result = 31 * result + codeChoiceInputSession.hashCode()
                 return result
             }
         }

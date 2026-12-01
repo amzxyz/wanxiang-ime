@@ -59,6 +59,7 @@ import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
+import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition
@@ -400,6 +401,10 @@ abstract class BaseKeyboard(
 
     // Edge zone views
     private var auxBarInnerContainer: ConstraintLayout? = null
+    private var pinyinSelector: PinyinSelectorView? = null
+    private var pinyinSelectorPanel: FcitxEvent.InputPanelEvent.Data? = null
+    private var pinyinSelectorSession: Long = Long.MIN_VALUE
+    private var currentTextScale = 1.0f
     private var auxBarScrollableAdapter: AuxBarAdapter? = null
     private var auxBarPinnedAdapter: AuxBarAdapter? = null
     private var auxBarScrollableRv: RecyclerView? = null
@@ -422,6 +427,7 @@ abstract class BaseKeyboard(
 
     private data class AuxBarShellSignature(
         val position: AuxBarPosition,
+        val codeChoiceSymbols: List<String>?,
         val orientation: Int,
         val verticalMargin: Int,
         val horizontalMargin: Int,
@@ -552,14 +558,15 @@ abstract class BaseKeyboard(
      */
     protected abstract fun currentLayoutSignature(): String
 
-    private fun currentRowsSignature(variant: LayoutVariant, splitKeyAreaScale: Float): String =
-        currentLayoutSignature() + "|" + currentRowsStyleSignature(variant, splitKeyAreaScale)
-
     /**
      * Properties baked into a row's KeyViews or geometry, excluding the input-scheme identity.
      * This lets a different scheme reuse an unchanged row without crossing style/geometry states.
      */
-    private fun currentRowsStyleSignature(variant: LayoutVariant, splitKeyAreaScale: Float): String {
+    private fun currentRowsStyleSignature(
+        variant: LayoutVariant,
+        splitKeyAreaScale: Float,
+        fullWidthBottomRow: Boolean = false,
+    ): String {
         val prefs = ThemeManager.prefs
         return buildString {
             append("split:").append(variant.isSplit)
@@ -586,6 +593,7 @@ abstract class BaseKeyboard(
             append("|expandKeys:").append(AppPrefs.getInstance().keyboard.expandKeypressArea.getValue())
             append("|splitGap:").append(splitKeyboardManager.getSplitGapPercent())
             append("|splitKeyAreaScale:").append(splitKeyAreaScale)
+            append("|fullWidthBottomRow:").append(variant.isSplit && fullWidthBottomRow)
             // Rows are baked with the typefaces served at build time.
             append("|fontGen:").append(FontProviders.fontGeneration)
         }
@@ -713,7 +721,8 @@ abstract class BaseKeyboard(
             val splitKeyAreaScale =
                 auxBarConfig?.resolveKeyAreaScale(variant, splitGapPercent()) ?: 1f
             val effectiveRows = if (variant.isSplit) splitRowsForLayout(rows) else rows
-            val rowStyleSignature = currentRowsStyleSignature(variant, splitKeyAreaScale)
+            val fullWidthBottomRow = variant.isSplit && auxBarConfig?.reservesBottomRow(effectiveRows.size) == true
+            val rowStyleSignature = currentRowsStyleSignature(variant, splitKeyAreaScale, fullWidthBottomRow)
             val rowsSignature = "$layoutSignature|$rowStyleSignature"
             val cachedRows = reusableRowsCache[rowsSignature]
             if (cachedRows != null && cachedRows.defs === effectiveRows &&
@@ -729,16 +738,17 @@ abstract class BaseKeyboard(
                 .filter { it.styleSignature == rowStyleSignature }
                 .flatMap { cached ->
                     cached.defs.indices.asSequence().map { index ->
-                        cached.defs[index] to cached.containers[index]
+                        Triple(cached.defs[index], cached.containers[index], fullWidthBottomRow && index == cached.defs.lastIndex)
                     }
                 }
                 .toList()
             val usedRows = HashSet<ConstraintLayout>()
-            val built = effectiveRows.map { row ->
+            val built = effectiveRows.mapIndexed { index, row ->
+                val spansBottomRow = fullWidthBottomRow && index == effectiveRows.lastIndex
                 var reused: ConstraintLayout? = null
                 if (row.none { it.composeOverride != null }) {
-                    for ((cachedDefs, container) in candidates) {
-                        if (container in usedRows || !sameKeyDefList(cachedDefs, row)) continue
+                    for ((cachedDefs, container, spansWidth) in candidates) {
+                        if (spansWidth != spansBottomRow || container in usedRows || !sameKeyDefList(cachedDefs, row)) continue
                         reused = container
                         break
                     }
@@ -758,7 +768,7 @@ abstract class BaseKeyboard(
                         forEach(::applyConfiguredFonts)
                     }
                     if (variant.isSplit && SplitRowLayoutPolicy.shouldSplit(row)) {
-                        buildSplitRow(row, keyViews, splitKeyAreaScale)
+                        buildSplitRow(row, keyViews, if (spansBottomRow) 1f else splitKeyAreaScale)
                     } else {
                         buildRegularRow(row, keyViews)
                     }
@@ -813,8 +823,10 @@ abstract class BaseKeyboard(
         }
         rowHeightPercents = resolveRowHeightPercents(effectiveRows)
 
-        val rowsSignature = currentRowsSignature(currentLayoutVariant, splitKeyAreaScale)
-        val rowStyleSignature = currentRowsStyleSignature(currentLayoutVariant, splitKeyAreaScale)
+        val fullWidthBottomRow = auxBarConfig?.reservesBottomRow(effectiveRows.size) == true
+        val splitFullWidthBottomRow = splitLayout && fullWidthBottomRow
+        val rowStyleSignature = currentRowsStyleSignature(currentLayoutVariant, splitKeyAreaScale, fullWidthBottomRow)
+        val rowsSignature = "${currentLayoutSignature()}|$rowStyleSignature"
         val cachedRows = reusableRowsCache[rowsSignature]
         keyRows = if (cachedRows != null && cachedRows.defs === effectiveRows &&
             cachedRows.styleSignature == rowStyleSignature &&
@@ -830,19 +842,20 @@ abstract class BaseKeyboard(
                 .filter { it.styleSignature == rowStyleSignature }
                 .flatMap { cached ->
                     cached.defs.indices.asSequence().map { index ->
-                        cached.defs[index] to cached.containers[index]
+                        Triple(cached.defs[index], cached.containers[index], splitFullWidthBottomRow && index == cached.defs.lastIndex)
                     }
                 }
                 .toList()
             val usedRows = HashSet<ConstraintLayout>()
-            val built = effectiveRows.map { row ->
+            val built = effectiveRows.mapIndexed { index, row ->
+                val spansBottomRow = splitFullWidthBottomRow && index == effectiveRows.lastIndex
                 var reused: ConstraintLayout? = null
                 // Composition updates mutate compose-aware KeyViews in place. Never share
                 // those rows between different cached layouts: a hidden cache entry would
                 // otherwise retain the active layout's mutated appearance.
                 if (row.none { it.composeOverride != null }) {
-                    for ((cachedDefs, container) in candidates) {
-                        if (container in usedRows || !sameKeyDefList(cachedDefs, row)) continue
+                    for ((cachedDefs, container, spansWidth) in candidates) {
+                        if (spansWidth != spansBottomRow || container in usedRows || !sameKeyDefList(cachedDefs, row)) continue
                         if (registerReusableRowState(row, container)) {
                             reused = container
                             break
@@ -858,7 +871,7 @@ abstract class BaseKeyboard(
                         forEach(::applyConfiguredFonts)
                     }
                     if (splitLayout && SplitRowLayoutPolicy.shouldSplit(row)) {
-                        buildSplitRow(row, keyViews, splitKeyAreaScale)
+                        buildSplitRow(row, keyViews, if (spansBottomRow) 1f else splitKeyAreaScale)
                     } else {
                         buildRegularRow(row, keyViews)
                     }
@@ -895,13 +908,14 @@ abstract class BaseKeyboard(
                 ?.key ?: 16f
             val shellSignature = AuxBarShellSignature(
                 position = auxBarConfig.position,
+                codeChoiceSymbols = auxBarConfig.codeChoiceSymbols,
                 orientation = resources.configuration.orientation,
                 verticalMargin = vMargin,
                 horizontalMargin = hMargin,
                 keyTextSize = keyTextSize,
                 fontGeneration = FontProviders.fontGeneration,
                 horizontalGapScale = horizontalGapScale,
-                composing = composing,
+                composing = composing && auxBarConfig.codeChoiceSymbols == null,
                 keyBorder = keyPrefs.keyBorder.getValue(),
                 keyBorderStroke = keyPrefs.keyBorderStroke.getValue(),
                 keyRippleEffect = keyPrefs.keyRippleEffect.getValue(),
@@ -913,110 +927,24 @@ abstract class BaseKeyboard(
             if (!reuseAuxBar) {
                 removeAuxBarShell()
                 val auxBarInnerLayout = constraintLayout()
-                val scrollableRv = recyclerView {
-                    layoutManager = LinearLayoutManager(context).apply {
-                        orientation = if (isVertical) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL
-                    }
-                    isNestedScrollingEnabled = isVertical
-                    overScrollMode = OVER_SCROLL_NEVER
-                    isVerticalScrollBarEnabled = false
-                    isHorizontalScrollBarEnabled = false
-                    if (isVertical) addOnLayoutChangeListener(auxBarScrollableRvLayoutListener)
-                }
-                val scrollableAdapter = AuxBarAdapter(
-                    theme, vMargin, hMargin, auxBarConfig.position, keyTextSize
-                ) { action ->
-                    keyActionListener?.onKeyAction(
-                        KeyAction.AuxBarTrigger(action.tabTarget),
-                        KeyActionListener.Source.Keyboard
-                    )
-                }
-                scrollableRv.adapter = scrollableAdapter
-                val keyAdapter = AuxBarKeyAdapter(
-                    vertical = isVertical,
-                    keyViewFactory = { def ->
-                        createKeyView(def, registerComposeAware = false).also { keyView ->
-                            applyConfiguredFonts(keyView)
-                            keyView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
-                        }
-                    }
-                )
-                val pinnedRv = recyclerView {
-                    layoutManager = LinearLayoutManager(context).apply {
-                        orientation = if (isVertical) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL
-                    }
-                    isNestedScrollingEnabled = false
-                    overScrollMode = OVER_SCROLL_NEVER
-                    isVerticalScrollBarEnabled = false
-                    isHorizontalScrollBarEnabled = false
-                }
-                val pinnedAdapter = AuxBarAdapter(
-                    theme, vMargin, hMargin, auxBarConfig.position, keyTextSize
-                ) { action ->
-                    keyActionListener?.onKeyAction(
-                        KeyAction.AuxBarTrigger(action.tabTarget),
-                        KeyActionListener.Source.Keyboard
-                    )
-                }
-                pinnedRv.adapter = pinnedAdapter
-
-                if (isVertical) {
-                    scrollableRv.visibility = View.GONE
-                    val scrollableContainer = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        addOnLayoutChangeListener(auxBarScrollableContainerLayoutListener)
-                    }
-                    auxBarScrollableContainer = scrollableContainer
-                    auxBarInnerLayout.add(scrollableRv, lParams {
-                        topOfParent()
-                        bottomOfParent()
-                        centerHorizontally()
-                        above(pinnedRv)
-                    })
-                    auxBarInnerLayout.add(scrollableContainer, lParams {
-                        topOfParent()
-                        bottomOfParent()
-                        centerHorizontally()
-                        above(pinnedRv)
-                    })
-                    auxBarInnerLayout.add(pinnedRv, lParams(height = wrapContent) {
-                        bottomOfParent()
-                        centerHorizontally()
-                        topMargin = vMargin
-                    })
+                val symbols = auxBarConfig.codeChoiceSymbols
+                if (symbols == null) {
+                    attachAuxBarContent(auxBarInnerLayout, auxBarConfig.position, isVertical, vMargin, hMargin, keyTextSize)
                 } else {
-                    auxBarInnerLayout.add(scrollableRv, lParams {
-                        topOfParent()
-                        bottomOfParent()
-                        leftOfParent()
-                        rightToLeftOf(pinnedRv)
-                    })
-                    auxBarInnerLayout.add(pinnedRv, lParams(width = wrapContent) {
-                        topOfParent()
-                        bottomOfParent()
-                        rightOfParent()
-                        leftMargin = hMargin
-                    })
-                }
-
-                auxBarInnerContainer = auxBarInnerLayout
-                auxBarScrollableAdapter = scrollableAdapter
-                auxBarPinnedAdapter = pinnedAdapter
-                auxBarScrollableRv = scrollableRv
-                auxBarPinnedRv = pinnedRv
-                auxBarKeyAdapter = keyAdapter
-                auxBarShellSignature = shellSignature
-                if (!isVertical) {
-                    post {
-                        auxBarScrollableAdapter?.let { adapter ->
-                            auxBarScrollableRv?.let { rv -> adapter.applyConfiguredFonts(rv) }
-                        }
-                        auxBarPinnedAdapter?.let { adapter ->
-                            auxBarPinnedRv?.let { rv -> adapter.applyConfiguredFonts(rv) }
+                    val selector = PinyinSelectorView(context, theme, hMargin, vMargin, symbols) { item ->
+                        if (item.inputSession == pinyinSelectorSession) {
+                            val action = item.target?.let { KeyAction.AuxBarTrigger(it) }
+                                ?: MacroAction(listOf(MacroStep.Text(item.label)))
+                            onAction(action, KeyActionListener.Source.Keyboard)
                         }
                     }
+                    pinyinSelector = selector
+                    auxBarInnerLayout.add(selector, lParams(matchParent, matchParent))
+                    selector.updatePanel(pinyinSelectorPanel, pinyinSelectorSession)
+                    selector.setTextScale(currentTextScale)
                 }
+                auxBarInnerContainer = auxBarInnerLayout
+                auxBarShellSignature = shellSignature
             }
 
             val auxBarInnerLayout = requireNotNull(auxBarInnerContainer)
@@ -1026,7 +954,7 @@ abstract class BaseKeyboard(
             }
             for (childIndex in mainGrid.childCount - 1 downTo 0) {
                 val child = mainGrid.getChildAt(childIndex)
-                if (child !in keyRows) mainGrid.removeViewAt(childIndex)
+                if (child !== auxBarInnerLayout && child !in keyRows) mainGrid.removeViewAt(childIndex)
             }
             keyRows.forEachIndexed { index, row ->
                 val rowLayoutParams = lParams {
@@ -1036,7 +964,12 @@ abstract class BaseKeyboard(
                     else below(keyRows[index - 1])
                     if (index == keyRows.size - 1) bottomOfParent()
                     else above(keyRows[index + 1])
-                    centerHorizontally()
+                    if (fullWidthBottomRow && index < keyRows.lastIndex) {
+                        leftToRightOf(auxBarInnerLayout)
+                        rightOfParent()
+                    } else {
+                        centerHorizontally()
+                    }
                 }
                 if (row.parent !== mainGrid) {
                     (row.parent as? ViewGroup)?.removeView(row)
@@ -1050,7 +983,9 @@ abstract class BaseKeyboard(
             val auxBarLayoutParams = when (auxBarConfig.position) {
                 AuxBarPosition.Left -> lParams {
                     matchConstraintPercentWidth = sizeFraction
-                    topOfParent(); bottomOfParent(); leftOfParent()
+                    topOfParent()
+                    if (fullWidthBottomRow) above(keyRows.last()) else bottomOfParent()
+                    leftOfParent()
                 }
                 AuxBarPosition.Right -> lParams {
                     matchConstraintPercentWidth = sizeFraction
@@ -1069,7 +1004,7 @@ abstract class BaseKeyboard(
             val mainGridLayoutParams = when (auxBarConfig.position) {
                 AuxBarPosition.Left -> lParams {
                     topOfParent(); bottomOfParent(); rightOfParent()
-                    leftToRightOf(auxBarInnerLayout)
+                    if (fullWidthBottomRow) leftOfParent() else leftToRightOf(auxBarInnerLayout)
                 }
                 AuxBarPosition.Right -> lParams {
                     topOfParent(); bottomOfParent(); leftOfParent()
@@ -1086,9 +1021,11 @@ abstract class BaseKeyboard(
                 AuxBarPosition.AbovePreedit -> error("AbovePreedit does not have an in-keyboard grid")
             }
 
-            if (auxBarInnerLayout.parent == null) {
-                val gridIndex = if (mainGrid.parent === this) indexOfChild(mainGrid) else -1
-                addView(auxBarInnerLayout, gridIndex.takeIf { it >= 0 } ?: childCount, auxBarLayoutParams)
+            val auxBarParent = if (fullWidthBottomRow) mainGrid else this
+            if (auxBarInnerLayout.parent !== auxBarParent) {
+                (auxBarInnerLayout.parent as? ViewGroup)?.removeView(auxBarInnerLayout)
+                val gridIndex = if (auxBarParent === this) indexOfChild(mainGrid) else 0
+                auxBarParent.addView(auxBarInnerLayout, gridIndex.takeIf { it >= 0 } ?: childCount, auxBarLayoutParams)
             } else {
                 auxBarInnerLayout.layoutParams = auxBarLayoutParams
             }
@@ -1146,11 +1083,131 @@ abstract class BaseKeyboard(
         )
     }
 
+    private fun attachAuxBarContent(
+        auxBarInnerLayout: ConstraintLayout,
+        position: AuxBarPosition,
+        isVertical: Boolean,
+        vMargin: Int,
+        hMargin: Int,
+        keyTextSize: Float,
+    ) {
+        val scrollableRv = recyclerView {
+            layoutManager = LinearLayoutManager(context).apply {
+                orientation = if (isVertical) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL
+            }
+            isNestedScrollingEnabled = isVertical
+            overScrollMode = OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            if (isVertical) addOnLayoutChangeListener(auxBarScrollableRvLayoutListener)
+        }
+        val scrollableAdapter = AuxBarAdapter(
+            theme, vMargin, hMargin, position, keyTextSize
+        ) { action ->
+            keyActionListener?.onKeyAction(
+                KeyAction.AuxBarTrigger(action.tabTarget),
+                KeyActionListener.Source.Keyboard
+            )
+        }
+        scrollableRv.adapter = scrollableAdapter
+        val keyAdapter = AuxBarKeyAdapter(
+            vertical = isVertical,
+            keyViewFactory = { def ->
+                createKeyView(def, registerComposeAware = false).also { keyView ->
+                    applyConfiguredFonts(keyView)
+                    keyView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
+                }
+            }
+        )
+        val pinnedRv = recyclerView {
+            layoutManager = LinearLayoutManager(context).apply {
+                orientation = if (isVertical) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL
+            }
+            isNestedScrollingEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
+        val pinnedAdapter = AuxBarAdapter(
+            theme, vMargin, hMargin, position, keyTextSize
+        ) { action ->
+            keyActionListener?.onKeyAction(
+                KeyAction.AuxBarTrigger(action.tabTarget),
+                KeyActionListener.Source.Keyboard
+            )
+        }
+        pinnedRv.adapter = pinnedAdapter
+
+        if (isVertical) {
+            scrollableRv.visibility = View.GONE
+            val scrollableContainer = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addOnLayoutChangeListener(auxBarScrollableContainerLayoutListener)
+            }
+            auxBarScrollableContainer = scrollableContainer
+            auxBarInnerLayout.add(scrollableRv, lParams {
+                topOfParent()
+                bottomOfParent()
+                centerHorizontally()
+                above(pinnedRv)
+            })
+            auxBarInnerLayout.add(scrollableContainer, lParams {
+                topOfParent()
+                bottomOfParent()
+                centerHorizontally()
+                above(pinnedRv)
+            })
+            auxBarInnerLayout.add(pinnedRv, lParams(height = wrapContent) {
+                bottomOfParent()
+                centerHorizontally()
+                topMargin = vMargin
+            })
+        } else {
+            auxBarInnerLayout.add(scrollableRv, lParams {
+                topOfParent()
+                bottomOfParent()
+                leftOfParent()
+                rightToLeftOf(pinnedRv)
+            })
+            auxBarInnerLayout.add(pinnedRv, lParams(width = wrapContent) {
+                topOfParent()
+                bottomOfParent()
+                rightOfParent()
+                leftMargin = hMargin
+            })
+        }
+
+        auxBarScrollableAdapter = scrollableAdapter
+        auxBarPinnedAdapter = pinnedAdapter
+        auxBarScrollableRv = scrollableRv
+        auxBarPinnedRv = pinnedRv
+        auxBarKeyAdapter = keyAdapter
+        if (!isVertical) {
+            post {
+                auxBarScrollableAdapter?.let { adapter ->
+                    auxBarScrollableRv?.let { rv -> adapter.applyConfiguredFonts(rv) }
+                }
+                auxBarPinnedAdapter?.let { adapter ->
+                    auxBarPinnedRv?.let { rv -> adapter.applyConfiguredFonts(rv) }
+                }
+            }
+        }
+    }
+
+    /** Feed the independent left selector from the same snapshot that supplies drop-down tabs. */
+    internal fun updatePinyinSelector(panel: FcitxEvent.InputPanelEvent.Data?, inputSession: Long) {
+        pinyinSelectorPanel = panel
+        pinyinSelectorSession = inputSession
+        pinyinSelector?.updatePanel(panel, inputSession)
+    }
+
     private fun removeAuxBarShell() {
         auxBarScrollableContainer?.removeOnLayoutChangeListener(auxBarScrollableContainerLayoutListener)
         auxBarScrollableRv?.removeOnLayoutChangeListener(auxBarScrollableRvLayoutListener)
         auxBarInnerContainer?.let { (it.parent as? ViewGroup)?.removeView(it) }
         auxBarInnerContainer = null
+        pinyinSelector = null
         auxBarScrollableAdapter = null
         auxBarPinnedAdapter = null
         auxBarScrollableRv = null
@@ -1202,6 +1259,7 @@ abstract class BaseKeyboard(
 
     private fun applyAuxBarContent(scrollable: List<AuxBarAction>, pinned: List<AuxBarAction>) {
         val cfg = auxBarConfig ?: return
+        if (cfg.codeChoiceSymbols != null) return
         val customKeys = auxBarKeyDefs
         val hasTabs = scrollable.isNotEmpty() || pinned.isNotEmpty()
         if (cfg.position == AuxBarPosition.Left || cfg.position == AuxBarPosition.Right) {
@@ -1891,11 +1949,10 @@ abstract class BaseKeyboard(
         return opaqueComputed
     }
 
-    private var currentTextScale = 1.0f
-
     fun setTextScale(scale: Float) {
         val scaleChanged = currentTextScale != scale
         currentTextScale = scale
+        pinyinSelector?.setTextScale(scale)
         fun applyScale(keyView: KeyView) {
             keyView.setTextScale(scale)
             if (!scaleChanged) {
@@ -2026,6 +2083,7 @@ abstract class BaseKeyboard(
         forEachKeyViewIncludingCachedRows { it.updateTheme(newTheme) }
         auxBarScrollableAdapter?.updateTheme(newTheme)
         auxBarPinnedAdapter?.updateTheme(newTheme)
+        pinyinSelector?.updateTheme(newTheme)
         auxBarScrollableItemViews.forEach { item ->
             (item.tag as? KeyView)?.updateTheme(newTheme)
         }

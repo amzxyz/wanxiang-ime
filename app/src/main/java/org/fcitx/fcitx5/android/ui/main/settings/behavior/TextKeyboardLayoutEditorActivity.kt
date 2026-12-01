@@ -3349,12 +3349,14 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             getString(R.string.text_keyboard_layout_aux_bar_right) to AuxBarPosition.Right,
             getString(R.string.text_keyboard_layout_aux_bar_top) to AuxBarPosition.Top,
             getString(R.string.text_keyboard_layout_aux_bar_bottom) to AuxBarPosition.Bottom,
-            getString(R.string.text_keyboard_layout_aux_bar_above_preedit) to AuxBarPosition.AbovePreedit
+            getString(R.string.text_keyboard_layout_aux_bar_above_preedit) to AuxBarPosition.AbovePreedit,
+            getString(R.string.text_keyboard_layout_pinyin_selector_left) to AuxBarPosition.Left,
         )
+        val selectorIdx = positions.lastIndex
         val positionLabels = positions.map { it.first }
         positionSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, positionLabels)
-        val initialPosIdx = if (currentConfig == null) 0 else
-            positions.indexOfFirst { it.second == currentConfig.position }.coerceAtLeast(0)
+        val initialPosIdx = if (currentConfig?.codeChoiceSymbols != null) selectorIdx else
+            positions.indexOfFirst { it.second == currentConfig?.position }.coerceAtLeast(0)
 
         val sizeLabel = TextView(this).apply {
             text = getString(R.string.text_keyboard_layout_aux_bar_size_percent)
@@ -3371,11 +3373,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             textSize = 16f
         }
         val abovePreeditIdx = positions.indexOfFirst { it.second == AuxBarPosition.AbovePreedit }
-        val showSize = initialPosIdx > 0 && initialPosIdx != abovePreeditIdx
-        sizeSeek.isEnabled = showSize
-        sizeSeek.alpha = if (showSize) 1f else 0.5f
-        sizeValue.alpha = if (showSize) 1f else 0.5f
-        sizeLabel.alpha = if (showSize) 1f else 0.5f
         sizeSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 sizeValue.text = "${progress + 5}%"
@@ -3383,23 +3380,23 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
         })
-        positionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                val show = pos > 0 && pos != abovePreeditIdx
-                sizeSeek.isEnabled = show
-                sizeSeek.alpha = if (show) 1f else 0.5f
-                sizeValue.alpha = if (show) 1f else 0.5f
-                sizeLabel.alpha = if (show) 1f else 0.5f
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-        }
-        positionSpinner.setSelection(initialPosIdx)
-
         container.addView(positionLabel)
         container.addView(positionSpinner)
         container.addView(sizeLabel)
         container.addView(sizeSeek)
         container.addView(sizeValue)
+        val symbolsInput = TextInputEditText(this).apply {
+            setSingleLine(false)
+            maxLines = 3
+            hint = getString(R.string.text_keyboard_layout_pinyin_selector_symbols)
+            setText((currentConfig?.codeChoiceSymbols ?: AuxBarConfig.defaultCodeChoiceSymbols).joinToString(" "))
+        }
+        container.addView(symbolsInput, LinearLayout.LayoutParams(matchParent, wrapContent))
+        val fullWidthBottomRow = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = getString(R.string.text_keyboard_layout_pinyin_selector_full_width_bottom_row)
+            isChecked = currentConfig?.fullWidthBottomRow == true
+        }
+        container.addView(fullWidthBottomRow)
 
         // Aux bar keys editor section (keys shown in the aux bar when there are no tabs)
         val keysTitle = TextView(this).apply {
@@ -3432,22 +3429,34 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
         })
         keysRv.adapter = auxBarDialogKeysAdapter
-        container.addView(keysTitle)
-        container.addView(
-            keysRv,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
-        container.addView(
-            keysEmpty,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        val keysSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(keysTitle)
+            addView(keysRv, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(keysEmpty, LinearLayout.LayoutParams(matchParent, wrapContent))
+        }
+        container.addView(keysSection)
         refreshAuxBarKeysInDialog()
+
+        fun showOptions(index: Int) {
+            val showSize = index > 0 && index != abovePreeditIdx
+            sizeSeek.isEnabled = showSize
+            val sizeAlpha = if (showSize) 1f else 0.5f
+            sizeSeek.alpha = sizeAlpha
+            sizeValue.alpha = sizeAlpha
+            sizeLabel.alpha = sizeAlpha
+            val showSelector = index == selectorIdx
+            symbolsInput.visibility = if (showSelector) View.VISIBLE else View.GONE
+            fullWidthBottomRow.visibility = symbolsInput.visibility
+            keysSection.visibility = if (showSelector) View.GONE else View.VISIBLE
+        }
+        positionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) =
+                showOptions(pos)
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        positionSpinner.setSelection(initialPosIdx)
+        showOptions(initialPosIdx)
 
         val scrollView = android.widget.ScrollView(this).apply {
             addView(container, ViewGroup.LayoutParams(matchParent, wrapContent))
@@ -3466,7 +3475,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     val pos = positions[selectedIdx].second!!
                     val size = if (pos == AuxBarPosition.AbovePreedit) currentConfig?.sizePercent ?: 15f
                         else (sizeSeek.progress + 5).toFloat()
-                    AuxBarConfig(pos, size)
+                    val symbols = if (selectedIdx == selectorIdx) {
+                        symbolsInput.text?.toString().orEmpty().trim().split(Regex("\\s+"))
+                            .filter(String::isNotEmpty).ifEmpty { AuxBarConfig.defaultCodeChoiceSymbols }
+                    } else null
+                    AuxBarConfig(pos, size, symbols, symbols != null && fullWidthBottomRow.isChecked)
                 } else null
                 dataManager.setLayoutAuxBarConfig(layoutName, config)
                 currentLayout?.let { name ->

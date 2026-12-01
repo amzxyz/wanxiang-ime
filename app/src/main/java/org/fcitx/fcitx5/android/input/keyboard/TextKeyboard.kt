@@ -1091,28 +1091,8 @@ class TextKeyboard private constructor(
             }
         }
 
-        private fun parseAuxBarConfig(layoutElement: JsonElement?): AuxBarConfig? {
-            val objectElement = layoutElement as? JsonObject ?: return null
-            val meta = objectElement[LAYOUT_META_KEY] as? JsonObject ?: return null
-            val auxBarConfig = meta[LAYOUT_META_AUX_BAR_KEY] as? JsonObject ?: return null
-            val position = when (auxBarConfig["position"]?.jsonPrimitive?.content) {
-                "top" -> AuxBarPosition.Top
-                "bottom" -> AuxBarPosition.Bottom
-                "left" -> AuxBarPosition.Left
-                "right" -> AuxBarPosition.Right
-                "above_preedit" -> AuxBarPosition.AbovePreedit
-                else -> return null
-            }
-            val sizePercent = if (position == AuxBarPosition.AbovePreedit) {
-                0f
-            } else {
-                auxBarConfig["size_percent"]?.jsonPrimitive?.floatOrNull
-                    ?.takeIf { it.isFinite() }
-                    ?.coerceIn(5f, 95f)
-                    ?: return null
-            }
-            return AuxBarConfig(position, sizePercent)
-        }
+        private fun parseAuxBarConfig(layoutElement: JsonElement?): AuxBarConfig? =
+            AuxBarConfig.parse(layoutElement)
 
         /**
          * 解析辅助选择栏的附加自定义按键（无 tabs 时用于填充辅助选择栏）。

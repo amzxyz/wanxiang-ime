@@ -1020,6 +1020,9 @@
     <string name="text_keyboard_layout_aux_bar_none">無</string>
     <string name="text_keyboard_layout_aux_bar_position">位置</string>
     <string name="text_keyboard_layout_aux_bar_size_percent">寬度 / 高度</string>
+    <string name="text_keyboard_layout_pinyin_selector_left">左側拼音選擇器</string>
+    <string name="text_keyboard_layout_pinyin_selector_symbols">無輸入時顯示的符號（用空格分隔）</string>
+    <string name="text_keyboard_layout_pinyin_selector_full_width_bottom_row">底列保留完整寬度</string>
     <string name="text_keyboard_layout_aux_bar_left">左側</string>
     <string name="text_keyboard_layout_aux_bar_right">右側</string>
     <string name="text_keyboard_layout_aux_bar_top">頂部</string>

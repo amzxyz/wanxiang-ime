@@ -25,4 +25,10 @@ Android LuaJIT 交叉编译只构建 `libluajit.a` 及 VM 对象，不构建独�
 
 JNI action 4 的 Snapshot.handled 直接反映 select_code_choice 的返回值。无接口、越界或内核拒绝时返回 handled=false，仍读取并发布当前有效快照。Kotlin 的受保护选择入口仅在 ready && handled 时返回成功。负数标签 ID 不进入 JNI；原清除 action 7 的编号保留为拒绝操作，不再作为业务接口调用。
 
-后续公共选择器设计建议（尚未实现）：选择器为键盘布局的通用组件（code_choices），不按方案 ID 或拼音类型推导关系。布局决定是否显示及位置，当前引擎返回的选项决定是否有内容。可使用布局的 auto/on/off 策略，默认 auto；如需要方案推荐布局，可使用独立的布局提示字段而非把方案名称写死在选择器中。选择器只消费现有快照与动作 API，无额外内核配置。
+## 左侧拼音选择器
+
+布局编辑器的「辅助选择栏」可选「左侧拼音选择器」，按当前布局的宽度百分比占用左侧空间。普通与分体排列共用该组件设置。内置九键和 14 键默认启用侧栏，底行保留全宽，符号键位于侧栏下方。原候选下拉继续提供编码筛选。
+
+无输入时显示可滚动的符号列表，前四项默认为 `，`、`。`、`？`、`！`。符号列表可按布局编辑。组字时以引擎快照为准，显示返回的标签和顺序。没有返回选项时该列留空。点选共用下拉的 `postCandidateTabAction`，按原快照的会话、选项版本和编号校验。
+
+布局 JSON 在 `__meta__.aux_bar` 中保存 `position: "left"`、`size_percent` 以及 `code_choices: { "symbols": [...], "full_width_bottom_row": true }`。启用 `full_width_bottom_row` 时，选择器只占用底行上方的空间。外框使用按键主题的圆角、描边或阴影。颜色默认跟随符号功能键，可在主题的 `keyRoleColors` 中用 `role.code_choices.altKeyBackgroundColor`、`role.code_choices.altKeyTextColor` 和 `role.code_choices.keyShadowColor` 单独覆盖。

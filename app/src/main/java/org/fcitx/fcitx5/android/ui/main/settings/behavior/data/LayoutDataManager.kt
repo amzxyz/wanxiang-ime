@@ -15,7 +15,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
-import org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import org.fcitx.fcitx5.android.input.keyboard.LayoutVariant
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
@@ -1208,27 +1207,8 @@ class LayoutDataManager(private val context: Context) {
         return raw?.takeIf { it in 10..90 }
     }
 
-    private fun parseLayoutAuxBar(layoutObject: JsonObject): AuxBarConfig? {
-        val meta = layoutObject[LAYOUT_META_KEY] as? JsonObject ?: return null
-        val auxBarConfig = meta[LAYOUT_META_AUX_BAR_KEY] as? JsonObject ?: return null
-        val position = when ((auxBarConfig["position"] as? JsonPrimitive)?.content) {
-            "top" -> AuxBarPosition.Top
-            "bottom" -> AuxBarPosition.Bottom
-            "left" -> AuxBarPosition.Left
-            "right" -> AuxBarPosition.Right
-            "above_preedit" -> AuxBarPosition.AbovePreedit
-            else -> return null
-        }
-        val sizePercent = if (position == AuxBarPosition.AbovePreedit) {
-            0f
-        } else {
-            (auxBarConfig["size_percent"] as? JsonPrimitive)?.floatOrNull
-                ?.takeIf { it.isFinite() }
-                ?.coerceIn(5f, 95f)
-                ?: return null
-        }
-        return AuxBarConfig(position, sizePercent)
-    }
+    private fun parseLayoutAuxBar(layoutObject: JsonObject): AuxBarConfig? =
+        AuxBarConfig.parse(layoutObject)
 
     fun getLayoutAuxBarConfig(layoutName: String): AuxBarConfig? {
         return layoutAuxBarConfigs[LayoutJsonUtils.auxBarOwnerKey(layoutName)]

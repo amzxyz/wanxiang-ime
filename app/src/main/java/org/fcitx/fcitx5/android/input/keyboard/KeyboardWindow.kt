@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.AuxBarAction
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
@@ -487,8 +488,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     }
 
     private fun applyAuxActions(actions: List<AuxBarAction>) {
-        currentKeyboard?.updateAuxBarActions(actions)
         val current = currentKeyboard
+        current?.updateAuxBarActions(actions)
+        current?.updatePinyinSelector(lastPanelData, FcitxDaemon.currentInputSession)
         val fallbackToPreedit = noConfigAuxBarFallbackActive &&
             currentKeyboardName == TextKeyboard.Name &&
             current?.auxBarPosition() == null
@@ -671,6 +673,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         oneShotLayerKey = null
         layerHistory.clear()
         noConfigAuxBarFallbackActive = false
+        currentKeyboard?.updatePinyinSelector(null, FcitxDaemon.currentInputSession)
         preeditEmpty = true
         candidateEmpty = true
         // Let updateCompositionState notify the active keyboard as well. Resetting
@@ -803,7 +806,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         // must not block on the fcitx thread to fetch it.
         lastPanelData = data
         val auxActions = parseAuxActions(data)
-        if (auxActions == lastAuxActions) return
+        if (auxActions == lastAuxActions) {
+            currentKeyboard?.updatePinyinSelector(data, FcitxDaemon.currentInputSession)
+            return
+        }
         lastAuxActions = auxActions
         applyAuxActions(auxActions)
     }

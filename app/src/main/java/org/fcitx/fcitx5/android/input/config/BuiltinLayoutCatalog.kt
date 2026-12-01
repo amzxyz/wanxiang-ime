@@ -3,7 +3,9 @@ package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import java.security.MessageDigest
 
 /** Only the bundled preset supplies default schema bindings. The old editor
@@ -86,9 +88,33 @@ internal object BuiltinLayoutCatalog {
         "builtin-zh-18" to oldFourteenAndEighteenRows,
     )
 
+    private val beforeCodeChoiceRows = mapOf(
+        "builtin-zh-9" to (
+            "ab860cfc43babf66877f8b9ff86a26e7e8f5b752afd622b229d10dd3776a2fa8" to
+                "449bd043e6a0c2ee2a405ceb0a54adfa96325101e878409e09d8d7f645991c8b"
+            ),
+        "builtin-zh-14" to (
+            "60e0d3f8bdc579295c898b321ced8dafa4f76bf74ec95f10dd789873e23f7b32" to
+                "60bf86d4aae92fadc263797ddc48e8421baf4057a1b1e8b981fc397ff3682655"
+            ),
+    )
+
     private val oldEighteenKeyEditRows = setOf(
         "1316e78192380587cb14ce7afcbf0fa1da99c35e1d5e7211364d76e91c1ea4d8",
     )
+
+    // Persist an explicit opt-out so a later read cannot reapply the bundled selector.
+    fun preserveAuxBarChoice(saved: KeyboardLayoutDefinition, preset: KeyboardLayoutDefinition?): KeyboardLayoutDefinition {
+        if (AuxBarConfig.parse(preset?.content)?.codeChoiceSymbols == null) return saved
+        val content = saved.content as? JsonObject ?: JsonObject(mapOf("default" to saved.content))
+        val meta = (content["__meta__"] as? JsonObject).orEmpty()
+        if ("aux_bar" in meta) return saved
+        return saved.copy(content = JsonObject(content + ("__meta__" to JsonObject(meta + ("aux_bar" to JsonNull)))))
+    }
+
+    private fun fingerprint(rows: JsonElement): String = MessageDigest.getInstance("SHA-256")
+        .digest(rows.toString().toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
     fun refreshPresetRows(
         saved: KeyboardLayoutDefinition,
@@ -100,14 +126,29 @@ internal object BuiltinLayoutCatalog {
         val content = saved.content
         val savedRows = rows(content) ?: return saved
         val presetRows = rows(preset.content) ?: return saved
+        beforeCodeChoiceRows[saved.id]?.let { (upperRowsHash, bottomRowHash) ->
+            val root = (content as? JsonObject).orEmpty()
+            val metadata = (root["__meta__"] as? JsonObject).orEmpty()
+            val presetBar = ((preset.content as? JsonObject)?.get("__meta__") as? JsonObject)?.get("aux_bar")
+            val bottom = savedRows.lastOrNull()
+            if (presetBar != null && bottom != null && "aux_bar" !in metadata &&
+                root.keys.all { it == "default" || it == "__meta__" } &&
+                fingerprint(JsonArray(savedRows.dropLast(1))) == upperRowsHash &&
+                fingerprint(bottom) in (previousBottom + bottomRowHash)
+            ) {
+                return saved.copy(content = JsonObject(mapOf(
+                    "__meta__" to JsonObject(metadata + ("aux_bar" to presetBar)),
+                    "default" to presetRows,
+                )))
+            }
+            // Nine-key has coordinated changes across all rows. Never apply its new bottom alone.
+            if (saved.id == "builtin-zh-9") return saved
+        }
         val updatedRows = savedRows.toMutableList()
         fun refreshRow(offsetFromEnd: Int, fingerprints: Set<String>) {
             val index = savedRows.lastIndex - offsetFromEnd
             val row = savedRows.getOrNull(index) as? JsonArray ?: return
-            val fingerprint = MessageDigest.getInstance("SHA-256")
-                .digest(row.toString().toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            if (fingerprint in fingerprints) {
+            if (fingerprint(row) in fingerprints) {
                 val replacement = presetRows.getOrNull(presetRows.lastIndex - offsetFromEnd) as? JsonArray ?: return
                 updatedRows[index] = replacement
             }

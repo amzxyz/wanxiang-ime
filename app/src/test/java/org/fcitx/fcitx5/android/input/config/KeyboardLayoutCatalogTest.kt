@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
+import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -47,16 +48,15 @@ class KeyboardLayoutCatalogTest {
         fun behavior(key: JsonObject) = key.filterKeys {
             it != "weight" && it != "rowHeightPercent" && !it.endsWith("Color") && !it.endsWith("ColorMonet")
         }
-        for (id in listOf("builtin-zh-9", "builtin-zh-14", "builtin-zh-17", "builtin-zh-18")) {
+        for (id in listOf("builtin-zh-14", "builtin-zh-17", "builtin-zh-18")) {
             val row = bottom(id)
             assertFalse(row.any { "composeOverride" in it })
             assertEquals("符号", row[0].getValue("label").jsonPrimitive.content)
             assertEquals("123", row[1].getValue("label").jsonPrimitive.content)
             assertEquals("Number", row[1].getValue("subLabel").jsonPrimitive.content)
             assertEquals(full.subList(2, 5).map(::behavior), row.subList(2, 5).map(::behavior))
-            val punctuationWeight = if (id == "builtin-zh-9") 0.15 else 0.12
             for (position in listOf(2, 4)) {
-                assertEquals(punctuationWeight, row[position].getValue("weight").jsonPrimitive.double, 0.0)
+                assertEquals(0.12, row[position].getValue("weight").jsonPrimitive.double, 0.0)
             }
             val comma = row[2]
             assertEquals("theme:altKeyBackgroundColor", comma["backgroundColorMonet"]?.jsonPrimitive?.content)
@@ -64,6 +64,63 @@ class KeyboardLayoutCatalogTest {
             assertFalse("backgroundColorMonet" in row[4])
             assertEquals(full[5], row[row.lastIndex - 1])
         }
+    }
+
+    @Test fun nineAndFourteenKeySelectorsStopAboveTheSymbolKey() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+        for (id in listOf("builtin-zh-9", "builtin-zh-14")) {
+            val content = builtins.layouts.getValue(id).content.jsonObject
+            val rows = content.getValue("default").jsonArray
+            val selector = requireNotNull(AuxBarConfig.parse(content))
+            val symbol = rows.last().jsonArray.first().jsonObject
+            assertEquals("符号", symbol.getValue("label").jsonPrimitive.content)
+            assertEquals(symbol.getValue("weight").jsonPrimitive.float, selector.sizePercent / 100f, 0.00001f)
+            assertTrue(selector.reservesBottomRow(rows.size))
+            assertEquals(AuxBarConfig.defaultCodeChoiceSymbols, selector.codeChoiceSymbols)
+        }
+        assertNull(AuxBarConfig.parse(builtins.layouts.getValue("builtin-zh-17").content))
+        assertNull(AuxBarConfig.parse(builtins.layouts.getValue("builtin-zh-18").content))
+    }
+
+    @Test fun nineKeyRetypeAndZeroUseTheRightColumnAndTheBottomHasASpaceAndGlobe() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+        val rows = builtins.layouts.getValue("builtin-zh-9").content.jsonObject.getValue("default").jsonArray
+        assertEquals(listOf(4, 4, 4, 5), rows.map { it.jsonArray.size })
+        val bottom = rows.last().jsonArray.map { it.jsonObject }
+        assertEquals(listOf("LayoutSwitchKey", "LayoutSwitchKey", "SpaceKey", "LanguageKey", "ReturnKey"),
+            bottom.map { it.getValue("type").jsonPrimitive.content })
+        assertEquals("123", bottom[1].getValue("label").jsonPrimitive.content)
+        val space = bottom[2].getValue("swipe").jsonObject.getValue("macro").jsonArray.single().jsonObject
+        assertEquals("ascii_mode_toggle", space.getValue("id").jsonPrimitive.content)
+        val slash = rows[1].jsonArray.last().jsonObject
+        val retype = slash.getValue("composeOverride").jsonObject
+        fun tapSym(key: JsonObject) = key.getValue("tap").jsonObject.getValue("macro").jsonArray.single()
+            .jsonObject.getValue("keys").jsonArray.single().jsonObject.getValue("fcitx").jsonPrimitive.content
+        assertEquals("/", slash.getValue("label").jsonPrimitive.content)
+        assertEquals("slash", tapSym(slash))
+        assertEquals("重输", retype.getValue("label").jsonPrimitive.content)
+        assertEquals("Escape", tapSym(retype))
+        val zero = rows[2].jsonArray.last().jsonObject
+        assertEquals("0", zero.getValue("label").jsonPrimitive.content)
+        assertEquals("KP_0", zero.getValue("sym").jsonPrimitive.content)
+    }
+
+    @Test fun stockFourteenKeyGetsTheSelectorUnlessTheUserChoseOtherwise() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+        val preset = builtins.layouts.getValue("builtin-zh-14")
+        val content = preset.content.jsonObject
+        val height = JsonObject(mapOf("keyboard_height_percent" to JsonPrimitive(32)))
+        val old = preset.copy(alias = "原布局", content = JsonObject(content + ("__meta__" to height)))
+        val refreshed = BuiltinLayoutCatalog.refreshPresetRows(old, preset)
+        assertEquals(old.alias, refreshed.alias)
+        assertEquals(JsonPrimitive(32), refreshed.content.jsonObject.getValue("__meta__").jsonObject["keyboard_height_percent"])
+        assertEquals(AuxBarConfig.parse(preset.content), AuxBarConfig.parse(refreshed.content))
+        val disabled = BuiltinLayoutCatalog.preserveAuxBarChoice(old, preset)
+        assertNull(AuxBarConfig.parse(disabled.content))
+        assertSame(disabled, BuiltinLayoutCatalog.refreshPresetRows(disabled, preset))
     }
 
     @Test fun old26KeyBottomRowUpgradesOnlyWhenStillUnedited() {

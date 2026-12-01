@@ -154,7 +154,8 @@ internal object KeyboardLibraryStore {
     }
 
     fun saveLayout(layout: KeyboardLayoutDefinition) = update { library ->
-        library.copy(layouts = library.layouts.filterNot { it.id == layout.id } + layout)
+        val saved = BuiltinLayoutCatalog.preserveAuxBarChoice(layout, BuiltinKeyboardLayout.catalog?.layouts?.get(layout.id))
+        library.copy(layouts = library.layouts.filterNot { it.id == saved.id } + saved)
     }
 
     fun setHeight(layoutId: String, key: String, percent: Int): Boolean {

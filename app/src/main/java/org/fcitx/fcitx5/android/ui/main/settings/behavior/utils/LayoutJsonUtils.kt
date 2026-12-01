@@ -1538,17 +1538,7 @@ object LayoutJsonUtils {
             portrait?.let { meta["keyboard_height_percent"] = JsonPrimitive(it) }
             landscape?.let { meta["keyboard_height_percent_landscape"] = JsonPrimitive(it) }
             auxBarConfig?.let { config ->
-                val posStr = when (config.position) {
-                    AuxBarPosition.Top -> "top"
-                    AuxBarPosition.Bottom -> "bottom"
-                    AuxBarPosition.Left -> "left"
-                    AuxBarPosition.Right -> "right"
-                    AuxBarPosition.AbovePreedit -> "above_preedit"
-                }
-                val auxBarObj = mutableMapOf<String, JsonElement>(
-                    "position" to JsonPrimitive(posStr),
-                    "size_percent" to JsonPrimitive(config.sizePercent)
-                )
+                val auxBarObj = config.toJsonFields()
                 layoutAuxBarKeys[overrideKey]?.takeIf { it.isNotEmpty() }?.let { keys ->
                     auxBarObj["keys"] = JsonArray(keys.map { keyMap ->
                         JsonObject(

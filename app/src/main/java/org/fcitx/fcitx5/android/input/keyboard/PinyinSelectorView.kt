@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.input.keyboard
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.AutoScaleTextView
+import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
+import splitties.dimensions.dp
+
+/** One key-shaped surface with four visible rows and independent vertical scrolling. */
+internal class PinyinSelectorView(
+    context: Context,
+    theme: Theme,
+    private val horizontalMargin: Int,
+    private val verticalMargin: Int,
+    private val symbols: List<String>,
+    private val onSelect: (PinyinSelectorItem) -> Unit,
+) : FrameLayout(context) {
+    private val prefs = ThemeManager.prefs
+    private var ink = theme.altKeyTextColor
+    private var highlight = theme.keyPressHighlightColor
+    private var rowHeight = context.dp(40)
+    private var textScale = 1f
+    private var items = emptyList<PinyinSelectorItem>()
+    private var lastPanel: FcitxEvent.InputPanelEvent.Data? = null
+    private var lastSession: Long? = null
+
+    private val adapter = object : RecyclerView.Adapter<LabelHolder>() {
+        override fun getItemCount() = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = LabelHolder(
+            AutoScaleTextView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight)
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                isFocusable = true
+                scaleMode = AutoScaleTextView.Mode.Proportional
+                fontKey = "key_main_font"
+                setFontTypeFace("key_main_font")
+            }
+        )
+
+        override fun onBindViewHolder(holder: LabelHolder, position: Int) {
+            val item = items[position]
+            holder.label.apply {
+                layoutParams.height = rowHeight
+                text = item.label
+                setTextColor(ink)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("key_main_font", 15f) * textScale)
+                background = if (prefs.keyRippleEffect.getValue()) {
+                    RippleDrawable(ColorStateList.valueOf(highlight), null, ColorDrawable(Color.WHITE))
+                } else pressHighlightDrawable(highlight)
+                setOnClickListener {
+                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) onSelect(item)
+                }
+            }
+        }
+    }
+
+    private val list = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context)
+        itemAnimator = null
+        adapter = this@PinyinSelectorView.adapter
+        isNestedScrollingEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+    }
+
+    init {
+        addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        updateTheme(theme)
+    }
+
+    private class LabelHolder(val label: AutoScaleTextView) : RecyclerView.ViewHolder(label)
+
+    fun updatePanel(panel: FcitxEvent.InputPanelEvent.Data?, inputSession: Long) {
+        if (lastPanel === panel && lastSession == inputSession) return
+        lastPanel = panel
+        lastSession = inputSession
+        val next = pinyinSelectorItems(symbols, panel?.tabs ?: emptyArray(), panel?.codeChoiceInputSession, inputSession)
+        if (items == next) return
+        val resetScroll = items.size != next.size || items.indices.any { items[it].label != next[it].label } ||
+            items.firstOrNull()?.inputSession != next.firstOrNull()?.inputSession
+        items = next
+        adapter.notifyDataSetChanged()
+        if (resetScroll && items.isNotEmpty()) {
+            list.stopScroll()
+            list.scrollToPosition(0)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val height = ((h - paddingTop - paddingBottom) / 4).coerceAtLeast(1)
+        if (rowHeight == height) return
+        rowHeight = height
+        adapter.notifyDataSetChanged()
+    }
+
+    fun setTextScale(scale: Float) {
+        if (textScale == scale) return
+        textScale = scale
+        adapter.notifyDataSetChanged()
+    }
+
+    fun updateTheme(theme: Theme) {
+        fun color(field: String, fallback: Int): Int =
+            theme.keyRoleColors["role.code_choices.$field"]
+                ?: theme.keyRoleColors["role.symbols.$field"] ?: fallback
+        val fill = color("altKeyBackgroundColor", theme.altKeyBackgroundColor)
+        val shadow = color("keyShadowColor", theme.keyShadowColor)
+        ink = color("altKeyTextColor", theme.altKeyTextColor)
+        highlight = theme.keyPressHighlightColor
+        val radius = context.dp(prefs.keyRadius.getValue().toFloat())
+        val depth = context.dp(1)
+        background = when {
+            !prefs.keyBorder.getValue() -> insetRadiusDrawable(horizontalMargin, verticalMargin, radius, fill)
+            prefs.keyBorderStroke.getValue() ->
+                borderedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
+            else -> shadowedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
+        }
+        val horizontalInset = horizontalMargin + context.dp(2)
+        setPadding(horizontalInset, verticalMargin, horizontalInset, verticalMargin)
+        list.background = radiusDrawable(radius, Color.TRANSPARENT)
+        list.clipToOutline = true
+        adapter.notifyDataSetChanged()
+    }
+}
