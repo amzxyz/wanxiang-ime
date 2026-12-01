@@ -3391,7 +3391,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             hint = getString(R.string.text_keyboard_layout_pinyin_selector_symbols)
             setText((currentConfig?.codeChoiceSymbols ?: AuxBarConfig.defaultCodeChoiceSymbols).joinToString(" "))
         }
-        container.addView(symbolsInput, LinearLayout.LayoutParams(matchParent, wrapContent))
+        container.addView(
+            symbolsInput,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
         val fullWidthBottomRow = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
             text = getString(R.string.text_keyboard_layout_pinyin_selector_full_width_bottom_row)
             isChecked = currentConfig?.fullWidthBottomRow == true
