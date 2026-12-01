@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       BUILD_ABI: arm64-v8a
+      USE_STABLE_DEBUG_SIGNING: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/wanxiang') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,7 +83,7 @@ jobs:
         run: |
           python3 tools/build-evo-sdk.py --core .ci/evo --dependencies native/rime-sdk --output "$RUNNER_TEMP/evo-sdk" --abi "$BUILD_ABI"
       - name: Build Debug APK with stable signing key
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+        if: env.USE_STABLE_DEBUG_SIGNING == 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           SIGN_KEY_PWD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -108,8 +109,8 @@ jobs:
           test -f "${apks[0]}"
           actual=$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "${apks[0]}" | awk -F': ' '/^Signer #1 certificate SHA-256 digest: / {print $2}')
           test "$actual" = "$expected"
-      - name: Build PR or other branch Debug APK without release secrets
-        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/dev'
+      - name: Build Debug APK with test key
+        if: env.USE_STABLE_DEBUG_SIGNING != 'true'
         run: ./gradlew :app:assembleDebug -PlocalRimeSdkDir="$RUNNER_TEMP/evo-sdk"
       - name: Verify and stage Debug APK
         run: |
@@ -127,7 +128,7 @@ jobs:
           python3 tools/audit-direct-rime-link.py dist/wanxiang-debug.apk > dist/native-link-audit.json
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && 'Wanxiang-IME-arm64-debug' || 'Wanxiang-IME-arm64-debug-ci-test-key' }}
+          name: ${{ env.USE_STABLE_DEBUG_SIGNING == 'true' && 'Wanxiang-IME-arm64-debug' || 'Wanxiang-IME-arm64-debug-ci-test-key' }}
           path: dist/
           if-no-files-found: error
       - run: ./gradlew :app:testDebugUnitTest -PlocalRimeSdkDir="$RUNNER_TEMP/evo-sdk"
