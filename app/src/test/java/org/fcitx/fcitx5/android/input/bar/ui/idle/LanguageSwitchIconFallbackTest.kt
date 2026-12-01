@@ -60,7 +60,8 @@ class LanguageSwitchIconFallbackTest {
 
     @Test
     fun globeUsesOnlyTheLanguageToggle() {
-        assertEquals(setOf(KeyDef.Behavior.Press(KeyAction.LangSwitchAction)), LanguageKey().behaviors)
+        val press = LanguageKey().behaviors.singleOrNull() as? KeyDef.Behavior.Press
+        assertEquals(KeyAction.LangSwitchAction, press?.action)
         val toolbar = requireNotNull(ButtonAction.fromId("language_switch"))
         assertEquals(R.string.language_switch, toolbar.defaultLabelRes)
         assertTrue(toolbar.hasLongPress)
