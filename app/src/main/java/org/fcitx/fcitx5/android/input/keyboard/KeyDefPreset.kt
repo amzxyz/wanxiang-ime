@@ -416,7 +416,6 @@ class LanguageKey(
     shadowColorMonet: String? = null
 ) : KeyDef(
     Appearance.Image(
-        // 方案循环键固定显示地球图标，不再跟随中/西文状态换图。
         src = R.drawable.ic_baseline_language_24,
         variant = Variant.AltForeground,
         viewId = R.id.button_lang,
@@ -428,17 +427,12 @@ class LanguageKey(
         shadowColor = shadowColor,
         shadowColorMonet = shadowColorMonet
     ),
-    setOf(
-        Behavior.Press(KeyAction.RimeSchemaCycleAction),
-        // 短按循环切换 Rime 方案，长按打开方案菜单；系统输入法选择由独立按钮负责。
-        Behavior.LongPress(KeyAction.ShowRimeSchemaMenuAction)
-    ),
+    setOf(Behavior.Press(KeyAction.LangSwitchAction)),
     iconSlot = ICON_SLOT
 ) {
     companion object {
-        /** 方案循环键的图标槽位。沿用旧名，内置主题（谷歌、长日将烬）已覆盖。 */
+        /** 图标主题用于显示地球键的槽位。 */
         const val ICON_SLOT = "keys.language"
-
     }
 }
 

@@ -29,7 +29,6 @@ import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.rimeupdate.RimeSchemeUpdateActivity
 import org.fcitx.fcitx5.android.ui.main.stats.InputStatsActivity
 import org.fcitx.fcitx5.android.input.voice.js.JsAppButtonBinding
-import org.fcitx.fcitx5.android.input.keyboard.cycleRimeSchema
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.utils.buildDocumentsProviderIntent
@@ -471,8 +470,9 @@ data object RandomThemeAction : ButtonAction() {
 
 data object LanguageSwitchAction : ButtonAction() {
     override val id = "language_switch"
+
     override val defaultIcon = R.drawable.ic_baseline_language_24
-    override val defaultLabelRes = R.string.rime_schema_cycle
+    override val defaultLabelRes = R.string.language_switch
     override val iconSlot = "toolbar.language_switch"
     override val hasLongPress = true
 
@@ -484,7 +484,10 @@ data object LanguageSwitchAction : ButtonAction() {
         view: View?,
         onActionComplete: (() -> Unit)?
     ) {
-        service.postRimeSchemaSwitch { cycleRimeSchema(it) }
+        // Same behavior as the keyboard's globe key (see CommonKeyActionListener): send one
+        // standalone Shift tap and let the engine decide. For Rime that is ascii_composer's
+        // ascii_mode (Chinese/Latin) toggle.
+        service.sendStandaloneShiftTap()
     }
 
     override fun onLongPress(
@@ -494,11 +497,11 @@ data object LanguageSwitchAction : ButtonAction() {
         windowManager: InputWindowManager,
         view: View
     ) {
-        RimeSchemaMenuAction.execute(context, service, fcitx, windowManager, view, null)
+        InputMethodUtil.showPicker()
     }
 }
 
-/** Retains the old Shift-tap behavior for the built-in space-bar swipe macro only. */
+/** The explicit Chinese/Latin toggle used by existing space-bar and custom macros. */
 private data object AsciiModeToggleAction : ButtonAction() {
     override val id = "ascii_mode_toggle"
     override val defaultIcon = R.drawable.ic_baseline_language_24
@@ -573,9 +576,7 @@ data object InputMethodOptionsAction : ButtonAction() {
 }
 
 /**
- * Rime 专版：直接呼出系统输入法选择器。
- * 与 [LanguageSwitchAction] 的 Rime 方案循环不同，这个动作不经过引擎，
- * 只做系统级输入法切换。供宏按键「应用操作」和自定义按钮使用。
+ * 呼出 Android 系统输入法选择器，供宏按键「应用操作」和自定义按钮使用。
  */
 data object SwitchInputMethodAction : ButtonAction() {
     override val id = "switch_input_method"
@@ -596,8 +597,7 @@ data object SwitchInputMethodAction : ButtonAction() {
 }
 
 /**
- * Rime 专版：弹出 Rime 方案切换菜单。
- * 与方案循环键长按同一入口（RimeSchemaMenuDialog），供宏按键「应用操作」和自定义按钮使用。
+ * 供显式配置了「Rime 方案选单」的宏按键和自定义按钮使用。
  * @see org.fcitx.fcitx5.android.input.dialog.RimeSchemaMenuDialog
  */
 data object RimeSchemaMenuAction : ButtonAction() {

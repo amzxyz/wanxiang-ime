@@ -2,6 +2,11 @@
 package org.fcitx.fcitx5.android.input.bar.ui.idle
 
 import android.view.View
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.input.action.ButtonAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef
+import org.fcitx.fcitx5.android.input.keyboard.LanguageKey
 import androidx.core.view.allViews
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.theme.IconTheme
@@ -11,6 +16,8 @@ import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.config.ConfigurableButton
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +34,7 @@ class LanguageSwitchIconFallbackTest {
     private fun withIconTheme(icons: Map<String, String>, block: () -> Unit) {
         val previous = IconThemeManager.activeTheme
         try {
-            IconThemeManager.activeTheme = IconTheme(name = "schema-cycle globe", icons = icons)
+            IconThemeManager.activeTheme = IconTheme(name = "language toggle globe", icons = icons)
             block()
         } finally {
             IconThemeManager.activeTheme = previous
@@ -52,7 +59,18 @@ class LanguageSwitchIconFallbackTest {
     }
 
     @Test
-    fun schemaCycleAlwaysUsesThePrimaryGlobeSlot() = withIconTheme(
+    fun globeUsesOnlyTheLanguageToggle() {
+        assertEquals(setOf(KeyDef.Behavior.Press(KeyAction.LangSwitchAction)), LanguageKey().behaviors)
+        val toolbar = requireNotNull(ButtonAction.fromId("language_switch"))
+        assertEquals(R.string.language_switch, toolbar.defaultLabelRes)
+        assertTrue(toolbar.hasLongPress)
+        val spaceGesture = requireNotNull(ButtonAction.fromId("ascii_mode_toggle"))
+        assertEquals(R.string.ascii_mode_toggle, spaceGesture.defaultLabelRes)
+        assertFalse(spaceGesture.hasLongPress)
+    }
+
+    @Test
+    fun languageToggleAlwaysUsesThePrimaryGlobeSlot() = withIconTheme(
         mapOf(
             "toolbar.language_switch" to "地球",
             "toolbar.language_switch_ascii" to "En"

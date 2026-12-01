@@ -19,7 +19,6 @@ import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.action.executeMacroSteps
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
-import org.fcitx.fcitx5.android.input.keyboard.cycleRimeSchema
 import org.fcitx.fcitx5.android.input.keyboard.MacroAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindow
@@ -154,7 +153,7 @@ class TextEditingWindow : InputWindow.ExtendedInputWindow<TextEditingWindow>(Tex
             }
             is KeyAction.DeleteSelectionAction -> service.deleteSelection()
             is KeyAction.LayoutSwitchAction -> windowManager.attachWindow(KeyboardWindow)
-            is KeyAction.RimeSchemaCycleAction -> service.postRimeSchemaSwitch { cycleRimeSchema(it) }
+            is KeyAction.LangSwitchAction -> service.sendStandaloneShiftTap()
             is KeyAction.CapsAction -> service.sendDownUpKeyEvents(KeyEvent.KEYCODE_CAPS_LOCK)
             else -> Unit
         }

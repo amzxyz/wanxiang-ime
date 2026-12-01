@@ -33,11 +33,10 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.Backspace
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CommitAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.DeleteSelectionAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.FcitxKeyAction
-import org.fcitx.fcitx5.android.input.keyboard.KeyAction.RimeSchemaCycleAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LangSwitchAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.MoveSelectionAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.PickerSwitchAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowInputMethodPickerAction
-import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowRimeSchemaMenuAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.VoiceInputHoldEnd
@@ -122,8 +121,7 @@ class CommonKeyActionListener :
     }
 
     /**
-     * Rime 专版：方案循环键或空格键长按弹出 Rime 方案切换菜单。
-     * 菜单直接使用 Rime 的方案列表与当前方案 ID。
+     * 处理用户在空格长按设置中选用的方案菜单。
      */
     private fun showRimeSchemaMenu() {
         val ownerService = service
@@ -231,9 +229,13 @@ class CommonKeyActionListener :
                         service.lifecycleScope.launch { service.commitText(action.text) }
                     }
                 }
-                is RimeSchemaCycleAction -> service.postRimeSchemaSwitch { cycleRimeSchema(it) }
+                is LangSwitchAction -> {
+                    // Rime edition: the language key no longer rotates input methods. It sends
+                    // one standalone Shift tap and lets the engine act on it — for Rime that is
+                    // ascii_composer's ascii_mode (Chinese/Latin) toggle.
+                    service.sendStandaloneShiftTap()
+                }
                 is ShowInputMethodPickerAction -> InputMethodUtil.showPicker()
-                is ShowRimeSchemaMenuAction -> showRimeSchemaMenu()
                 is MoveSelectionAction -> {
                     when (backspaceSwipeState) {
                         Stopped -> {

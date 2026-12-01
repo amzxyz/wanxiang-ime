@@ -594,7 +594,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 true
             }
 
-            // Keep language switch long-press behavior aligned with keyboard globe key.
+            // Long-press the toolbar globe for the Android input method picker.
             setOnLongClickListener("language_switch") {
                 restoreVirtualKeyboardMode()
                 ButtonAction.fromId("language_switch")?.onLongPress(
