@@ -114,8 +114,12 @@ class BundledPresetsUpgradeTest {
                 else -> preset.jsonArray
             }
             val presetBottom = presetRows.last().jsonArray.map { it.jsonObject }
-            assertTrue("$layoutId should not add LanguageKey by default",
-                presetBottom.none { it["type"]?.jsonPrimitive?.content == "LanguageKey" })
+            val languageKeyIndices = presetBottom.indices.filter {
+                presetBottom[it]["type"]?.jsonPrimitive?.content == "LanguageKey"
+            }
+            assertEquals("$layoutId language key positions",
+                if (layoutId == "wanxiang_t9") listOf(presetBottom.lastIndex - 1) else emptyList<Int>(),
+                languageKeyIndices)
             val symbol = presetBottom.single {
                 it["type"]?.jsonPrimitive?.content == "LayoutSwitchKey" &&
                     it["label"]?.jsonPrimitive?.content == "符号"
