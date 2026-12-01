@@ -323,8 +323,31 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(schemaEntries)(JNIEnv* env,
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(options)(JNIEnv* env, jobject) {
     try { return strings(env, instance().options()); } catch (const std::exception& e) { error(env, e); return nullptr; }
 }
-extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(prewarmAssets)(JNIEnv* env, jobject, jboolean codeChoices) {
-    try { return strings(env, instance().prewarmAssets(codeChoices)); } catch (const std::exception& e) { error(env, e); return nullptr; }
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(prewarmAssets)(
+    JNIEnv* env, jobject, jboolean codeChoices, jobject cancelled) {
+    struct Cancellation {
+        JNIEnv* env;
+        jobject token;
+        jmethodID get;
+    };
+    try {
+        jclass type = env->GetObjectClass(cancelled);
+        if (!type) return nullptr;
+        jmethodID get = env->GetMethodID(type, "get", "()Z");
+        env->DeleteLocalRef(type);
+        if (!get) return nullptr;
+        Cancellation cancellation{env, cancelled, get};
+        auto check = [](void* userdata) -> Bool {
+            const auto& state = *static_cast<const Cancellation*>(userdata);
+            return state.env->CallBooleanMethod(state.token, state.get) == JNI_TRUE ||
+                   state.env->ExceptionCheck();
+        };
+        auto paths = instance().prewarmAssets(codeChoices, check, &cancellation);
+        return env->ExceptionCheck() ? nullptr : strings(env, paths);
+    } catch (const std::exception& e) {
+        error(env, e);
+        return nullptr;
+    }
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(releasePrewarm)(JNIEnv* env, jobject) {
     try { instance().releasePrewarm(); } catch (const std::exception& e) { error(env, e); }

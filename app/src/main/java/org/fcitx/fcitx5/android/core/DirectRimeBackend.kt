@@ -535,13 +535,15 @@ class DirectRimeBackend(context: Context) : InputEngine {
 
     private fun requestAssetPrewarm() {
         if (directBootMode) return
-        assetPrewarmer.request(target = {
+        assetPrewarmer.request(target = { cancelled ->
             // If an editor is already waiting, prioritize its real session. Native
             // preparation is owner-serialized; file page reads run on background IO.
             if (!started || maintenance || binding?.needsRime == true ||
                 snapshot?.ready == true ||
                 flags.flags and CapabilityFlag.PasswordOrSensitive.flag != 0UL) null
-            else DirectRimeAssetPrewarmer.Assets(config.user, shared, Native.prewarmAssets(codeChoices = true))
+            else DirectRimeAssetPrewarmer.Assets(
+                config.user, shared, Native.prewarmAssets(codeChoices = true, cancelled = cancelled)
+            )
         }, release = {
             if (started && !maintenance) Native.releasePrewarm()
         })

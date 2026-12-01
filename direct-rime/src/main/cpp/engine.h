@@ -63,7 +63,9 @@ public:
     std::vector<std::vector<std::string>> runtimeSettings(const std::string& schema);
     std::vector<std::string> runtimeSetting(const std::string& schema, const std::string& group);
     bool selectRuntimeSetting(const std::string& schema, const std::string& group, const std::vector<std::string>& values);
-    std::vector<std::string> prewarmAssets(bool codeChoices = false);
+    std::vector<std::string> prewarmAssets(bool codeChoices = false,
+                                          Bool (*cancelled)(void*) = nullptr,
+                                          void* userdata = nullptr);
     void releasePrewarm();
     // Whether the loaded API exposes native candidate editing.
     bool candidateEditAvailable();

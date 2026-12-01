@@ -1,5 +1,7 @@
 package org.fcitx.directrime
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 /**
  * Constructor is the batched JNI boundary; cursor and selection are UTF-8 byte offsets from librime.
  * Display arrays are producer-owned, read-only values and may be shared across snapshots.
@@ -138,7 +140,7 @@ internal object Native {
     external fun runtimeSetting(schema: String, group: String): Array<String>
     external fun selectRuntimeSetting(schema: String, group: String, values: Array<String>): Boolean
     /** Actual read-only resource paths from the core, before any input session. */
-    external fun prewarmAssets(codeChoices: Boolean): Array<String>
+    external fun prewarmAssets(codeChoices: Boolean, cancelled: AtomicBoolean): Array<String>
     external fun releasePrewarm()
     /** Whether the loaded API provides native candidate editing. */
     external fun candidateEditAvailable(): Boolean

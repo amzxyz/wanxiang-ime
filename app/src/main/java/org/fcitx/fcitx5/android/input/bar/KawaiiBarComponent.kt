@@ -34,6 +34,8 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CapabilityFlag
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxEvent.CandidateListEvent
+import org.fcitx.fcitx5.android.core.FcitxEvent.InputPanelEvent
+import org.fcitx.fcitx5.android.core.hasCodeChoices
 import org.fcitx.fcitx5.android.core.InputMethodEntry
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardCategory
@@ -974,22 +976,33 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         reloadButtonsConfig()
     }
 
+    private var hasCodeChoices = false
+    private var candidateListEmpty = true
+    private var preeditEmpty = true
+
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
-        barStateMachine.push(PreeditUpdated, PreeditEmpty to empty)
+        preeditEmpty = empty
+        barStateMachine.push(PreeditUpdated, PreeditEmpty to (empty && !hasCodeChoices))
+    }
+
+    override fun onInputPanelUpdate(data: InputPanelEvent.Data) {
+        val hasChoices = data.tabs.hasCodeChoices()
+        if (hasCodeChoices == hasChoices) return
+        hasCodeChoices = hasChoices
+        onPreeditEmptyStateUpdate(preeditEmpty)
+        updateCandidateBar()
     }
 
     override fun onCandidateUpdate(data: CandidateListEvent.Data) {
-        // When using "Always" floating mode, don't show candidates in Kawaii Bar
-        val floatingMode = AppPrefs.getInstance().candidates.mode.getValue()
-        val useFloatingAlways =
-            floatingMode == FloatingCandidatesMode.Always && !service.inputDeviceManager.isPhysicalCandidateBarMode
+        candidateListEmpty = data.candidates.isEmpty()
+        updateCandidateBar()
+    }
 
-        if (useFloatingAlways) {
-            // Force stay in Idle state when using floating candidates
-            barStateMachine.push(CandidatesUpdated, CandidateEmpty to true)
-        } else {
-            barStateMachine.push(CandidatesUpdated, CandidateEmpty to data.candidates.isEmpty())
-        }
+    private fun updateCandidateBar() {
+        val floatingAlways = AppPrefs.getInstance().candidates.mode.getValue() == FloatingCandidatesMode.Always &&
+            !service.inputDeviceManager.isPhysicalCandidateBarMode
+        horizontalCandidate.view.visibility = if (floatingAlways) View.INVISIBLE else View.VISIBLE
+        barStateMachine.push(CandidatesUpdated, CandidateEmpty to (!hasCodeChoices && (floatingAlways || candidateListEmpty)))
     }
 
     override fun onWindowAttached(window: InputWindow) {

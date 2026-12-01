@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import org.fcitx.fcitx5.android.core.CandidateAction
 import org.fcitx.fcitx5.android.core.CandidateTabActionTarget
+import org.fcitx.fcitx5.android.core.codeChoiceLabel
 
 internal data class PinyinSelectorItem(
     val label: String,
@@ -24,7 +25,6 @@ internal fun pinyinSelectorItems(
         val target = tab.tabTarget ?: return@mapNotNull null
         if (tab.isSeparator || tab.text.isBlank() ||
             target.context.inputSession != inputSession) return@mapNotNull null
-        val label = if (showOriginalCodes) tab.text else tab.convertedCode.ifBlank { tab.text }
-        PinyinSelectorItem(label, inputSession, target)
+        PinyinSelectorItem(tab.codeChoiceLabel(showOriginalCodes), inputSession, target)
     }
 }

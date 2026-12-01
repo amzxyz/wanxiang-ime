@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo
-          ref: ${{ github.ref == 'refs/heads/dev' && 'refs/heads/dev' || 'refs/heads/main' }}
+          ref: refs/heads/main
           path: .ci/evo
           submodules: recursive
           persist-credentials: false

@@ -247,6 +247,12 @@ data class CandidateAction(
     val convertedCode: String = "",
 )
 
+internal fun CandidateAction.codeChoiceLabel(showOriginalCode: Boolean): String =
+    if (showOriginalCode) text else convertedCode.ifBlank { text }
+
+internal fun Array<CandidateAction>.hasCodeChoices(): Boolean =
+    any { !it.isSeparator && it.tabTarget != null }
+
 data class AuxBarAction(
     val id: Int,
     val text: String,

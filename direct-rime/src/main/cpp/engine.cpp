@@ -689,9 +689,12 @@ std::vector<std::string> Engine::schemaEntries() {
     }
     return result;
 }
-std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices) {
+std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices,
+                                               Bool (*cancelled)(void*),
+                                               void* userdata) {
     owner();
     std::vector<std::string> result;
+    if (cancelled && cancelled(userdata)) return result;
 #ifdef RIME_SCHEMA_PREWARM
     if (!started_ || api_->is_maintenance_mode() || deployFailed_.load() ||
         !RIME_API_AVAILABLE(api_, free_string_list)) return result;
@@ -701,6 +704,12 @@ std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices
         prewarm = api_->prewarm_schema_with_code_choices;
 #endif
     RimeStringList paths{};
+#ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
+    if (cancelled && RIME_API_AVAILABLE(api_, prewarm_schema_interruptible)) {
+        if (!api_->prewarm_schema_interruptible(nullptr, &paths, codeChoices, cancelled, userdata))
+            return result;
+    } else
+#endif
     if (!prewarm || !prewarm(nullptr, &paths)) return result;
     ScopeExit cleanup([&] { api_->free_string_list(&paths); });
     for (size_t i = 0; i < paths.size; ++i) result.push_back(safe(paths.list[i]));

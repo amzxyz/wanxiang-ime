@@ -29,6 +29,7 @@ import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.core.sameSelectionTargets
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.hasCodeChoices
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.core.FcitxEvent.PagedCandidateEvent
@@ -44,6 +45,7 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.CustomTypefaceSpan
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateGenerationTracker
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateRefreshRequest
+import org.fcitx.fcitx5.android.input.candidates.expanded.expandedCandidateContentEmpty
 import org.fcitx.fcitx5.android.input.candidates.expanded.decoration.FlexboxVerticalDecoration
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode.AlwaysFillWidth
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode.AutoFillWidth
@@ -218,6 +220,7 @@ class HorizontalCandidateComponent :
         // 会继续显示旧会话分页到的那一段候选。
         candidateGeneration.onSessionStart()
         lastExpandedRefreshRequest = null
+        hasCodeChoices = false
         // 候选侧没有「字体设定已保存」的事件入口：KeyboardWindow.checkAndApplyFontRefresh()
         // 只重建按键行，而候选内容没变时上面的去重会把候选栏继续钉在旧字号上，只有下一个
         // 编码（新候选事件）才会换 —— 用户看到的正是「换一部分、打几个字才好」。
@@ -243,6 +246,18 @@ class HorizontalCandidateComponent :
 
     val expandedCandidateRefresh = _expandedCandidateRefresh.asSharedFlow()
 
+    private var hasCodeChoices = false
+
+    fun expandedContentEmpty(offset: Int): Boolean =
+        expandedCandidateContentEmpty(hasCodeChoices, adapter.candidates.isNotEmpty(), adapter.total, offset)
+
+    override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        val hasChoices = data.tabs.hasCodeChoices()
+        if (hasCodeChoices == hasChoices) return
+        hasCodeChoices = hasChoices
+        refreshExpanded(view.childCount)
+    }
+
     private fun refreshExpanded(childCount: Int) {
         val expandedOffset = (adapter.indexOffset + childCount).coerceAtLeast(0)
         val request = ExpandedCandidateRefreshRequest(expandedOffset, candidateGeneration.value)
@@ -257,7 +272,7 @@ class HorizontalCandidateComponent :
         }
         bar.expandButtonStateMachine.push(
             ExpandedCandidatesUpdated,
-            ExpandedCandidatesEmpty to (adapter.total >= 0 && adapter.total <= expandedOffset)
+            ExpandedCandidatesEmpty to expandedContentEmpty(expandedOffset)
         )
     }
 

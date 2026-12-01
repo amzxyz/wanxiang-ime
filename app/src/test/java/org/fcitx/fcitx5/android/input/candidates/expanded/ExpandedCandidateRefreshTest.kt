@@ -23,6 +23,15 @@ import org.junit.Test
  */
 class ExpandedCandidateRefreshTest {
 
+    @Test
+    fun codeChoicesKeepThePanelAvailableWithoutOverflow() {
+        assertFalse(expandedCandidateContentEmpty(true, true, 2, 2))
+        assertFalse(expandedCandidateContentEmpty(true, false, -1, 0))
+        assertTrue(expandedCandidateContentEmpty(false, true, 2, 2))
+        assertTrue(expandedCandidateContentEmpty(false, false, -1, 0))
+        assertFalse(expandedCandidateContentEmpty(false, true, -1, 2))
+    }
+
     @Test fun identicalFirstPageStillRefreshesWhenTheEngineInvalidatesItsLazyTail() {
         fun page(version: Long) = arrayOf(CandidateWord("1", "同一个词", "").apply {
             selectionTarget = CandidateSelectionTarget(CandidateActionContext(7, version), 0, false)

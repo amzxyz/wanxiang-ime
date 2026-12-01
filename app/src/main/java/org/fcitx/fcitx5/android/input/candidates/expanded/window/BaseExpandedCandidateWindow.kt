@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.core.CandidateAction
 import org.fcitx.fcitx5.android.core.CandidateTabActionTarget
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.hasCodeChoices
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.BooleanKey.ExpandedCandidatesEmpty
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.TransitionEvent.ExpandedCandidatesAttached
@@ -37,6 +39,7 @@ import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.inputView
 import org.fcitx.fcitx5.android.input.dependency.theme
+import org.fcitx.fcitx5.android.input.keyboard.CodeChoiceDisplay
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
@@ -126,7 +129,20 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
         }
     }
 
+    private val codeDisplayPreference = AppPrefs.getInstance().codeChoices.display
+    private val codeDisplayListener = ManagedPreference.OnChangeListener<CodeChoiceDisplay> { _, value ->
+        updateCodeDisplay(value)
+    }
+    private var hasCodeChoices = false
+
+    private fun updateCodeDisplay(display: CodeChoiceDisplay) {
+        val showOriginal = display == CodeChoiceDisplay.Original
+        tabsAdapter.showOriginalCodes = showOriginal
+        pinnedTabsAdapter.showOriginalCodes = showOriginal
+    }
+
     private fun updateTabs(newTabs: Array<CandidateAction>) {
+        hasCodeChoices = newTabs.hasCodeChoices()
         val tabs = newTabs.takeWhile { !it.isSeparator }
         val pinnedTabs = newTabs.drop(tabs.size + 1).filter { !it.isSeparator }
         if (tabs.isEmpty() && pinnedTabs.isEmpty()) {
@@ -176,13 +192,15 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
             it.onReturnDrawableOverride(returnKeyDrawable.iconThemeDrawable)
             it.keyActionListener = keyActionListener
         }
+        codeDisplayPreference.registerOnChangeListener(codeDisplayListener)
+        updateCodeDisplay(codeDisplayPreference.getValue())
         updateTabs(fcitx.runImmediately { inputPanelCached.tabs })
         offsetJob = service.lifecycleScope.launch {
             // replay 会补发最近一次请求，所以面板构造时就能拿到当前窗口；
             // 后续每次请求都是“候选生成变了”或“候选栏窗口起点推进了”，
             // 相同的 (offset, generation) 不会重复到达（见 refreshExpanded 的去重）。
             horizontalCandidate.expandedCandidateRefresh.collect { request ->
-                if (request.offset <= 0) {
+                if (request.offset <= 0 && !hasCodeChoices && horizontalCandidate.expandedContentEmpty(0)) {
                     windowManager.attachWindow(KeyboardWindow)
                 } else {
                     // refresh() 会同步触碰 adapter，不能在布局里调用（d1e5bafc 的约束），
@@ -290,9 +308,10 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
 
     override fun onDetached() {
         IconThemeManager.removeOnChangedListener(iconThemeListener)
+        codeDisplayPreference.unregisterOnChangeListener(codeDisplayListener)
         bar.expandButtonStateMachine.push(
             ExpandedCandidatesDetached,
-            ExpandedCandidatesEmpty to (horizontalCandidate.adapter.total == adapter.offset)
+            ExpandedCandidatesEmpty to horizontalCandidate.expandedContentEmpty(adapter.offset)
         )
         candidatesSubmitJob?.cancel()
         offsetJob?.cancel()
@@ -302,7 +321,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     }
 
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
-        if (empty) {
+        if (empty && !hasCodeChoices) {
             windowManager.attachWindow(KeyboardWindow)
         }
     }
@@ -313,7 +332,11 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     }
 
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        val hadChoices = hasCodeChoices
         updateTabs(data.tabs)
+        if (hadChoices && !hasCodeChoices && horizontalCandidate.expandedContentEmpty(adapter.offset)) {
+            windowManager.attachWindow(KeyboardWindow)
+        }
     }
 
 }

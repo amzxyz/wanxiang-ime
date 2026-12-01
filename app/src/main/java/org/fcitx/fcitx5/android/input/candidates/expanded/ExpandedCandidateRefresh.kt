@@ -8,6 +8,13 @@ package org.fcitx.fcitx5.android.input.candidates.expanded
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.core.sameSelectionTargets
 
+internal fun expandedCandidateContentEmpty(
+    hasCodeChoices: Boolean,
+    hasVisibleCandidates: Boolean,
+    total: Int,
+    offset: Int,
+): Boolean = !hasCodeChoices && if (total >= 0) total <= offset else !hasVisibleCandidates
+
 /**
  * 展开候选面板的一次取数请求：从 [offset] 开始分页。
  *

@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
 /** Warms read-only file pages outside the interpreter and input queues. */
@@ -31,27 +32,33 @@ internal class DirectRimeAssetPrewarmer(private val context: Context, private va
     private val io = Dispatchers.IO.limitedParallelism(1)
     private var blocked = false
     private var task: Job? = null
+    private var cancellation: AtomicBoolean? = null
 
     @Synchronized fun inputStarted() {
         blocked = true
+        cancellation?.set(true)
         task?.cancel()
     }
 
     /** A new engine initialization/maintenance cycle; never a keyboard focus change. */
     @Synchronized fun invalidate() {
+        cancellation?.set(true)
+        cancellation = null
         task?.cancel()
         task = null
         blocked = false
     }
 
-    @Synchronized fun request(target: () -> Assets?, release: () -> Unit) {
+    @Synchronized fun request(target: (AtomicBoolean) -> Assets?, release: () -> Unit) {
         if (blocked || task != null) return
+        val cancelled = AtomicBoolean()
+        cancellation = cancelled
         task = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 // Skip native mapping too on low-memory, power-save or hot devices.
                 if (budget() <= 0) return@launch
                 ensureActive()
-                val assets = target() ?: return@launch
+                val assets = target(cancelled) ?: return@launch
                 val pressure = withContext(io) { warm(assets, coroutineContext) }
                 ensureActive()
                 if (pressure) release()

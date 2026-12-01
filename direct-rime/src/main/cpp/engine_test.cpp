@@ -1027,6 +1027,24 @@ void testNativePrewarm() {
     CHECK(f.warmCalls == 3 && f.freedWarm == 4 && f.created == 0);
     a.prewarm_schema_with_code_choices = nullptr;
 #endif
+#ifdef RIME_EVO_INTERRUPTIBLE_PREWARM
+    static int interruptiblePrewarms;
+    interruptiblePrewarms = 0;
+    a.prewarm_schema_interruptible = [](
+        const char*, RimeStringList*, Bool layers, Bool (*cancelled)(void*), void* data
+    ) -> Bool {
+        CHECK(layers);
+        ++interruptiblePrewarms;
+        return !cancelled(data);
+    };
+    int polls = 0;
+    auto cancelled = [](void* data) -> Bool { return ++*static_cast<int*>(data) > 1; };
+    CHECK(engine.prewarmAssets(true, cancelled, &polls).empty());
+    CHECK(interruptiblePrewarms == 1 && polls == 2 && f.warmCalls == 3);
+    CHECK(engine.prewarmAssets(true, cancelled, &polls).empty());
+    CHECK(interruptiblePrewarms == 1 && f.warmCalls == 3);
+    a.prewarm_schema_interruptible = nullptr;
+#endif
     engine.releasePrewarm();
     CHECK(f.releasedWarm == 1);
     a.prewarm_schema = nullptr;

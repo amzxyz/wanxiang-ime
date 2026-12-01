@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.core.CandidateAction
 import org.fcitx.fcitx5.android.core.CandidateTabActionTarget
+import org.fcitx.fcitx5.android.core.codeChoiceLabel
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
@@ -35,6 +36,14 @@ abstract class CandidateTabActionsAdapter(val theme: Theme, val indicatorStyle: 
     RecyclerView.Adapter<CandidateTabActionsAdapter.TabActionViewHolder>() {
 
     private var tabs = listOf<CandidateAction>()
+
+    @set:SuppressLint("NotifyDataSetChanged")
+    var showOriginalCodes = false
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyDataSetChanged()
+        }
 
     @SuppressLint("NotifyDataSetChanged")
     fun updateTabs(newTabs: List<CandidateAction>) {
@@ -69,7 +78,7 @@ abstract class CandidateTabActionsAdapter(val theme: Theme, val indicatorStyle: 
 
         fun update(tab: CandidateAction) {
             tabAction = tab
-            ui.update(tab)
+            ui.update(tab, showOriginalCodes)
             ui.root.setOnClickListener {
                 tab.tabTarget?.let(::onTriggerTabAction)
             }
@@ -109,8 +118,8 @@ abstract class CandidateTabActionsAdapter(val theme: Theme, val indicatorStyle: 
                 root.background = createBackground(value, indicatorStyle)
             }
 
-        fun update(tab: CandidateAction) {
-            label.text = tab.text
+        fun update(tab: CandidateAction, showOriginalCodes: Boolean) {
+            label.text = tab.codeChoiceLabel(showOriginalCodes)
             checkable = tab.isCheckable
             root.isActivated = tab.isChecked
         }
