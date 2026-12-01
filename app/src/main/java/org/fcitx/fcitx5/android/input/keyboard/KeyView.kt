@@ -617,8 +617,9 @@ open class TextKeyView(
 
     internal fun refreshMainTextSize(): Boolean {
         val appearance = renderedAppearance as? KeyDef.Appearance.AltText
-        val compactLabels = appearance?.compactKeyLabels == true
         val label = mainText.text
+        val compactLabels = appearance?.compactKeyLabels == true ||
+            (themedIconSlot == "keys.numpad.space" && label.contentEquals("空格"))
         val letter = label.singleOrNull()
         val uppercaseLetter = !compactLabels && appearance != null && !appearance.staticDisplay &&
             !appearance.keepDisplayTextCase && tag != R.id.button_space &&

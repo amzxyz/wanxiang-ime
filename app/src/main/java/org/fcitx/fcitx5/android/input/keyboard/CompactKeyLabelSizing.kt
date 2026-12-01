@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.keyboard
 
-/** Sizes uppercase groups and the two text actions on the compact presets. */
+/** Sizes uppercase groups and compact text actions. */
 internal fun compactKeyLabelScale(label: CharSequence): Float {
-    if (label.contentEquals("分词") || label.contentEquals("重输")) return 0.74f
+    if (label.contentEquals("分词") || label.contentEquals("重输") || label.contentEquals("空格")) return 0.74f
     var letters = 0
     for (character in label) {
         when (character) {

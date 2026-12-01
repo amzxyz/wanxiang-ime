@@ -17,8 +17,8 @@ class CompactKeyLabelSizingTest {
         }
     }
 
-    @Test fun nineKeyTextActionsUseTheGroupedLetterSize() {
-        for (label in listOf("分词", "重输")) {
+    @Test fun compactTextActionsUseTheGroupedLetterSize() {
+        for (label in listOf("分词", "重输", "空格")) {
             assertEquals(label, compactKeyLabelScale("AB"), compactKeyLabelScale(label), 0f)
         }
     }
