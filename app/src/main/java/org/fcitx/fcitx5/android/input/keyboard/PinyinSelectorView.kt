@@ -3,11 +3,14 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -47,6 +50,10 @@ internal class PinyinSelectorView(
     private var ink = theme.altKeyTextColor
     private var highlight = theme.keyPressHighlightColor
     private var rowHeight = context.dp(40)
+    private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val scrollThumbWidth = context.dp(2).toFloat()
+    private val minScrollThumbHeight = context.dp(12).toFloat()
+    private var scrollTrackInset = scrollThumbWidth
     private var textScale = 1f
     private var items = emptyList<PinyinSelectorItem>()
     private var lastPanel: FcitxEvent.InputPanelEvent.Data? = null
@@ -90,6 +97,30 @@ internal class PinyinSelectorView(
         adapter = this@PinyinSelectorView.adapter
         isNestedScrollingEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
+        addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+                val extent = parent.computeVerticalScrollExtent()
+                val range = parent.computeVerticalScrollRange()
+                if (extent <= 0 || range <= extent) return
+
+                // Keep the thumb below the rounded upper corners and above the lower ones.
+                val inset = minOf(scrollTrackInset, parent.width / 2f, parent.height / 4f)
+                val trackHeight = parent.height - 2 * inset
+                val thumbHeight = (trackHeight * extent / range)
+                    .coerceAtLeast(minScrollThumbHeight).coerceAtMost(trackHeight)
+                val progress = parent.computeVerticalScrollOffset() / (range - extent).toFloat()
+                val top = inset + (trackHeight - thumbHeight) * progress.coerceIn(0f, 1f)
+                val left = if (parent.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                    0f
+                } else {
+                    parent.width - scrollThumbWidth
+                }
+                val corner = scrollThumbWidth / 2
+                canvas.drawRoundRect(
+                    left, top, left + scrollThumbWidth, top + thumbHeight, corner, corner, scrollThumbPaint,
+                )
+            }
+        })
     }
 
     init {
@@ -166,6 +197,8 @@ internal class PinyinSelectorView(
         ink = color("altKeyTextColor", theme.altKeyTextColor)
         highlight = theme.keyPressHighlightColor
         val radius = context.dp(prefs.keyRadius.getValue().toFloat())
+        scrollThumbPaint.color = ink
+        scrollTrackInset = maxOf(radius, scrollThumbWidth)
         val depth = context.dp(1)
         background = when {
             !prefs.keyBorder.getValue() -> insetRadiusDrawable(horizontalMargin, verticalMargin, radius, fill)
