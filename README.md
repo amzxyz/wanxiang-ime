@@ -10,8 +10,8 @@
 
 ## 开发与发版
 
-- Debug CI 每次构建使用 librime-evo `main` 当时的最新提交，并在构建摘要与 APK 清单中记录实际 SHA。`dev` 推送以及从 `dev` 或 `wanxiang` 手动触发时，生成与 Release 共用固定签名的 `wanxiang.pinyin.ime.debug`。PR 和其他分支的检查构建使用测试签名，产物标记为 `ci-test-key`。
-- wanxiang：正式分支，Release 使用 `native/evo-release.lock.json` 锁定的 EVO、Lua 与 octagram 提交；包名 `wanxiang.pinyin.ime`。
+- Debug 与 Release CI 每次运行开始时均解析 librime-evo、librime-evo-lua、librime-evo-octagram 的 `main` 最新提交，并固定本次运行的 SHA 快照；Release 的四 ABI 与单元测试共用同一组提交。构建摘要、SDK 来源清单及 APK 内的来源信息记录实际版本。`dev` 推送以及从 `dev` 或 `wanxiang` 手动触发时，生成与 Release 共用固定签名的 `wanxiang.pinyin.ime.debug`。PR 和其他分支的检查构建使用测试签名，产物标记为 `ci-test-key`。
+- wanxiang：正式分支，Release 也动态获取上述三个仓库的最新 `main`，每次运行生成临时 `native/evo-release.lock.json` 作为本次构建的校验快照；包名 `wanxiang.pinyin.ime`。
 - 发版前在 `build-logic/convention/src/main/kotlin/Versions.kt` 修改 `baseVersionName`（X.Y.Z）并递增 `baseVersionCode`。Debug、Release 与原生构建均使用此版本来源；提交哈希独立记录。
 - 在正式分支提交上推送与源码一致的 `vX.Y.Z` 标签。CI 拒绝不匹配的标签及相对历史正式标签未递增的版本号/版本码。四种 ABI 签名构建、单测及 APK 校验通过后发布。Release 正文列出相较上一已发布正式版的功能、修复及其他变更，并附完整差异链接。手动运行正式工作流只生成产物。
 - Debug 和 Release 每次 CI 开始时都从 `native/wanxiang-scheme.json` 指定的 EVO 专用方案分支解析最新提交。Release 的四种 ABI 与单元测试使用同一个提交快照；APK 校验提交号和 ZIP SHA-256，产物附带方案来源清单。不将大词库提交到前端仓库。覆盖安装不会替换已经释放的用户方案，查看新内置方案请使用「恢复内置万象方案」。

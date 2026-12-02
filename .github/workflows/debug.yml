@@ -19,36 +19,33 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-      - name: Check out EVO source
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Resolve latest EVO sources once
+        id: evo
+        run: python3 tools/resolve-evo-sources.py
+      - name: Check out EVO source snapshot
         uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo
-          ref: refs/heads/main
+          ref: ${{ steps.evo.outputs.commit }}
           path: .ci/evo
           submodules: recursive
           persist-credentials: false
-      - name: Record EVO source commit
-        shell: bash
-        run: |
-          set -euo pipefail
-          commit=$(git -C .ci/evo rev-parse HEAD)
-          printf 'EVO source: [%s](https://github.com/amzxyz/librime-evo/commit/%s)\n' "${commit:0:8}" "$commit" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo-lua
-          ref: 2086998b227959d3c9121fbecba5057f69022828
+          ref: ${{ steps.evo.outputs.lua_commit }}
           path: .ci/evo/plugins/lua
           submodules: recursive
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: amzxyz/librime-evo-octagram
-          ref: f9652e7ed0e699d55588418ae492edddeaf28360
+          ref: ${{ steps.evo.outputs.octagram_commit }}
           path: .ci/evo/plugins/octagram
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - name: Resolve latest Wanxiang scheme
         id: scheme
         run: |
@@ -74,6 +71,7 @@ jobs:
           cache-disabled: true
       - run: ./gradlew --no-daemon -p build-logic :convention:test --tests RimeSdkArchiveTest
       - run: python3 -m unittest discover -s tools -p test_validate_release_version.py
+      - run: python3 -m unittest discover -s tools -p test_resolve_evo_sources.py
       - run: python3 -m unittest discover -s tools -p test_generate_release_notes.py
       - run: python3 tools/test_bundle_wanxiang_scheme.py
       - run: python3 tools/bundle-wanxiang-scheme.py --source .ci/wanxiang-scheme --expected-commit '${{ steps.scheme.outputs.commit }}'
@@ -82,6 +80,25 @@ jobs:
       - name: Build current EVO engine against verified dependency SDK
         run: |
           python3 tools/build-evo-sdk.py --core .ci/evo --dependencies native/rime-sdk --output "$RUNNER_TEMP/evo-sdk" --abi "$BUILD_ABI"
+      - name: Verify resolved EVO plugin snapshot
+        env:
+          EVO_COMMIT: ${{ steps.evo.outputs.commit }}
+          LUA_COMMIT: ${{ steps.evo.outputs.lua_commit }}
+          OCTAGRAM_COMMIT: ${{ steps.evo.outputs.octagram_commit }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          manifest = json.loads(Path(os.environ["RUNNER_TEMP"], "evo-sdk",
+              "librime", os.environ["BUILD_ABI"], "share/rime/source-manifest.json").read_text())
+          expected = {
+              "librime_commit": os.environ["EVO_COMMIT"],
+              "lua_commit": os.environ["LUA_COMMIT"],
+              "octagram_commit": os.environ["OCTAGRAM_COMMIT"],
+          }
+          for key, value in expected.items():
+              assert manifest.get(key) == value, f"{key}: expected {value}, got {manifest.get(key)}"
+          PY
       - name: Build Debug APK with stable signing key
         if: env.USE_STABLE_DEBUG_SIGNING == 'true'
         env:
@@ -124,6 +141,7 @@ jobs:
           python3 tools/verify-direct-rime-apk.py dist/wanxiang-debug.apk
           python3 tools/bundle-wanxiang-scheme.py --verify-apk dist/wanxiang-debug.apk --expected-commit '${{ steps.scheme.outputs.commit }}'
           cp native/wanxiang-bundle/manifest.json dist/wanxiang-scheme-manifest.json
+          cp "$RUNNER_TEMP/evo-sdk/librime/$BUILD_ABI/share/rime/source-manifest.json" dist/evo-source-manifest.json
           python3 -c 'import json, subprocess, zipfile; m = json.loads(zipfile.ZipFile("dist/wanxiang-debug.apk").read("assets/bundled/rime-sdk-manifest.json")); assert m["engine_family"] == "evo"; assert m["librime_commit"] == subprocess.check_output(["git", "-C", ".ci/evo", "rev-parse", "HEAD"], text=True).strip()'
           python3 tools/audit-direct-rime-link.py dist/wanxiang-debug.apk > dist/native-link-audit.json
       - uses: actions/upload-artifact@v7

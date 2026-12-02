@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Validate release source and version
         id: version
         shell: bash
@@ -36,6 +39,7 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/wanxiang
           python3 -m unittest discover -s tools -p test_validate_release_version.py
           python3 -m unittest discover -s tools -p test_generate_release_notes.py
+          python3 -m unittest discover -s tools -p test_resolve_evo_sources.py
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             python3 tools/validate-release-version.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
@@ -49,17 +53,9 @@ jobs:
           commit=$(python3 tools/bundle-wanxiang-scheme.py --resolve)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Wanxiang scheme: $commit" >> "$GITHUB_STEP_SUMMARY"
-      - name: Read immutable EVO release lock
+      - name: Resolve latest EVO sources once for all release jobs
         id: evo
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, re
-          lock = json.load(open("native/evo-release.lock.json"))
-          for key in ("commit", "lua_commit", "octagram_commit"):
-              value = lock[key]
-              assert re.fullmatch(r"[0-9a-f]{40}", value), key
-              print(f"{key}={value}")
-          PY
+        run: python3 tools/resolve-evo-sources.py
 
   build:
     needs: prepare
@@ -119,6 +115,26 @@ jobs:
           path: .ci/evo/plugins/octagram
           submodules: recursive
           persist-credentials: false
+      - name: Write resolved EVO source snapshot
+        env:
+          EVO_COMMIT: ${{ needs.prepare.outputs.evo_commit }}
+          LUA_COMMIT: ${{ needs.prepare.outputs.lua_commit }}
+          OCTAGRAM_COMMIT: ${{ needs.prepare.outputs.octagram_commit }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          lock = {
+              "repository": "amzxyz/librime-evo",
+              "commit": os.environ["EVO_COMMIT"],
+              "lua_repository": "amzxyz/librime-evo-lua",
+              "lua_commit": os.environ["LUA_COMMIT"],
+              "octagram_repository": "amzxyz/librime-evo-octagram",
+              "octagram_commit": os.environ["OCTAGRAM_COMMIT"],
+          }
+          with open("native/evo-release.lock.json", "w", encoding="utf-8") as stream:
+              json.dump(lock, stream, indent=2)
+              stream.write("\n")
+          PY
       - uses: actions/checkout@v7
         with:
           repository: amzxyz/rime-wanxiang
@@ -224,6 +240,26 @@ jobs:
           path: .ci/evo/plugins/octagram
           submodules: recursive
           persist-credentials: false
+      - name: Write resolved EVO source snapshot
+        env:
+          EVO_COMMIT: ${{ needs.prepare.outputs.evo_commit }}
+          LUA_COMMIT: ${{ needs.prepare.outputs.lua_commit }}
+          OCTAGRAM_COMMIT: ${{ needs.prepare.outputs.octagram_commit }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          lock = {
+              "repository": "amzxyz/librime-evo",
+              "commit": os.environ["EVO_COMMIT"],
+              "lua_repository": "amzxyz/librime-evo-lua",
+              "lua_commit": os.environ["LUA_COMMIT"],
+              "octagram_repository": "amzxyz/librime-evo-octagram",
+              "octagram_commit": os.environ["OCTAGRAM_COMMIT"],
+          }
+          with open("native/evo-release.lock.json", "w", encoding="utf-8") as stream:
+              json.dump(lock, stream, indent=2)
+              stream.write("\n")
+          PY
       - uses: actions/checkout@v7
         with:
           repository: amzxyz/rime-wanxiang
