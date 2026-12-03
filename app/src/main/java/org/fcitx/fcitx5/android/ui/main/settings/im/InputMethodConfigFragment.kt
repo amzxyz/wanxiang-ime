@@ -63,8 +63,10 @@ class InputMethodConfigFragment : FcitxPreferenceFragment() {
      */
     override fun postDecoratePreferenceScreen(screen: PreferenceScreen) {
         if (args.uniqueName != RIME_UNIQUE_NAME) return
-        // The frontend owns the top-level scheme entry; keep the engine API, not a duplicate row.
-        screen.findPreference<Preference>("SchemaSelector")?.let(screen::removePreference)
+        // The settings home owns the scheme and maintenance entry points.
+        for (key in listOf("SchemaSelector", "DeployAction", "SynchronizeAction")) {
+            screen.findPreference<Preference>(key)?.let(screen::removePreference)
+        }
         // Engine-provided entries are keyed by descriptor name, not localized titles.
         // Only decorate this page; do not alter their listeners or summary providers.
         for (index in 0 until screen.preferenceCount) {
@@ -74,8 +76,6 @@ class InputMethodConfigFragment : FcitxPreferenceFragment() {
                 "UserDataDir" -> R.drawable.ic_settings_folder
                 "DataDirManager" -> R.drawable.ic_settings_folder_manage
                 "ImportProfile" -> R.drawable.ic_settings_archive_import
-                "DeployAction" -> R.drawable.ic_baseline_rotate_right_24
-                "SynchronizeAction" -> R.drawable.ic_baseline_sync_24
                 else -> continue
             }
             preference.setSettingsIcon(icon)
@@ -95,9 +95,8 @@ class InputMethodConfigFragment : FcitxPreferenceFragment() {
         screen.addPreference(switch)
         // Group the known Rime screen without hiding extra descriptors from other engines.
         val sections = listOf(
-            R.string.settings_rime_section_engine to setOf("rime_engine_variants", "PreeditMode"),
+            R.string.settings_rime_section_engine to setOf("rime_engine_variants", "PreeditMode", pref.key),
             R.string.settings_rime_section_data to setOf("UserDataDir", "DataDirManager", "ImportProfile"),
-            R.string.settings_rime_section_maintenance to setOf("DeployAction", "SynchronizeAction", pref.key)
         )
         val items = (0 until screen.preferenceCount).map(screen::getPreference)
         if (items.none { it.key == "PreeditMode" } ||

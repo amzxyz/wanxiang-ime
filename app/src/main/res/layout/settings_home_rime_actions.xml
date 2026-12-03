@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<org.fcitx.fcitx5.android.ui.common.WrappingActionRow xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settings_home_rime_actions"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|end"
+    android:layout_marginStart="16dp"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="16dp">
+
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        android:id="@+id/settings_rime_redeploy"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:text="@string/reload_config"
+        android:textAllCaps="false"
+        android:textColor="@color/settings_home_action_foreground"
+        app:backgroundTint="?attr/colorSurface"
+        app:icon="@drawable/ic_baseline_rotate_right_24"
+        app:iconTint="@color/settings_home_action_foreground"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp" />
+
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        android:id="@+id/settings_rime_sync"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:text="@string/rime_sync_user_dictionary"
+        android:textAllCaps="false"
+        android:textColor="@color/settings_home_action_foreground"
+        app:backgroundTint="?attr/colorSurface"
+        app:icon="@drawable/ic_baseline_sync_24"
+        app:iconTint="@color/settings_home_action_foreground"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp" />
+
+</org.fcitx.fcitx5.android.ui.common.WrappingActionRow>

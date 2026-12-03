@@ -2,7 +2,11 @@
 package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
 import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.navigation.fragment.FragmentNavigator
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
@@ -10,7 +14,10 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
+import com.google.android.material.R as MaterialR
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -34,6 +41,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicati
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.utils.Const
+import org.fcitx.fcitx5.android.utils.settingsColor
 import org.junit.Assert.*
 import org.junit.After
 import org.junit.Before
@@ -43,6 +51,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 35], application = FcitxApplication::class,
@@ -82,6 +91,46 @@ class SettingsEntryNavigationTest {
         val more = home.preferenceScreen.find(activity.getString(R.string.settings_home_category_more)) as PreferenceGroup
         assertEquals(activity.getString(R.string.about), more.entries().last().title)
         assertFalse(more.entries().any { it.title == activity.getString(R.string.faq) || it.title == activity.getString(R.string.developer) })
+    }
+
+    @Test fun rimeMaintenanceFloatsOnTheSettingsHomeAndRunsTheExistingActions() {
+        val pending = CompletableDeferred<Unit>()
+        val daemon = SettingsNavigationDaemonDelegate(pending)
+        FcitxDaemonTestShadow.install(daemon)
+        page { activity, current ->
+            val home = current()
+            val root = home.requireView()
+            val actions = root.findViewById<View>(R.id.settings_home_rime_actions)
+            val deploy = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_redeploy)
+            val sync = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_sync)
+            assertEquals(Gravity.BOTTOM or Gravity.END, (actions.layoutParams as CoordinatorLayout.LayoutParams).gravity)
+            val surface = activity.settingsColor(MaterialR.attr.colorSurface)
+            assertEquals(surface, deploy.backgroundTintList?.defaultColor)
+            assertEquals(surface, sync.backgroundTintList?.defaultColor)
+            val indexed = SettingsSearchIndex.entries(activity)
+            assertEquals(deploy.id, indexed.single { it.titleRes == R.string.reload_config }.homeActionId)
+            assertEquals(sync.id, indexed.single { it.titleRes == R.string.rime_sync_user_dictionary }.homeActionId)
+
+            deploy.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("rime" to "deploy"), daemon.maintenanceCalls)
+            assertFalse(deploy.isEnabled)
+            assertFalse(sync.isEnabled)
+
+            sync.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("rime" to "deploy"), daemon.maintenanceCalls)
+
+            pending.complete(Unit)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(sync.isEnabled)
+            sync.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("rime" to "deploy", "rime" to "sync"), daemon.maintenanceCalls)
+
+            home.preferenceScreen.find(activity.getString(R.string.rime_settings)).performClick()
+            assertNull(current().requireView().findViewById<View>(R.id.settings_home_rime_actions))
+        }
     }
 
     @Test fun aboutOpensFromHomeAndFaqFollowsTheGuideAndOpensItsUrl() = page { activity, current ->
@@ -229,10 +278,26 @@ class SettingsEntryNavigationTest {
 }
 
 /** Navigation and entry placement do not require starting a native input engine. */
-private class SettingsNavigationDaemonDelegate : FcitxDaemonTestDelegate {
+private class SettingsNavigationDaemonDelegate(
+    private val maintenanceCompletion: CompletableDeferred<Unit>? = null,
+) : FcitxDaemonTestDelegate {
+    val maintenanceCalls = mutableListOf<Pair<String, String>>()
+    private val maintenanceApi = Proxy.newProxyInstance(
+        FcitxAPI::class.java.classLoader, arrayOf(FcitxAPI::class.java)
+    ) { _, method, args ->
+        check(method.name == "setAddonSubConfig") { "Unexpected engine call: ${method.name}" }
+        maintenanceCalls += (args[0] as String) to (args[1] as String)
+        Unit
+    } as FcitxAPI
+
     override fun connect(name: String): FcitxConnection = object : FcitxConnection {
         override fun <T> runImmediately(block: suspend FcitxAPI.() -> T): T = error("Unexpected engine read")
-        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T = awaitCancellation()
+        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T {
+            if (!name.startsWith("settings-addon-action-")) awaitCancellation()
+            val result = block(maintenanceApi)
+            maintenanceCompletion?.await()
+            return result
+        }
         override fun runIfReady(block: suspend FcitxAPI.() -> Unit) {}
         override val lifecycleScope = CoroutineScope(Dispatchers.Unconfined)
     }

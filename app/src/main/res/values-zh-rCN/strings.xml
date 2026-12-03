@@ -1083,7 +1083,7 @@
 
     <!-- 设置首页分组 -->
     <string name="settings_home_category_rime_engine">中州韵引擎</string>
-    <string name="settings_home_rime_engine_summary">引擎变体、部署与用户词典</string>
+    <string name="settings_home_rime_engine_summary">引擎变体与用户词典</string>
     <string name="settings_home_input_schemes_summary">启用方案，设置拼写、辅助码等</string>
     <string name="settings_home_rime_scheme_updates_summary">万象更新与自定义方案更新</string>
     <string name="settings_home_category_daily">日常调整</string>
@@ -1332,6 +1332,5 @@
     <string name="keyboard_font_choose_type">选择字体</string>
     <string name="settings_rime_section_engine">引擎与方案</string>
     <string name="settings_rime_section_data">数据管理</string>
-    <string name="settings_rime_section_maintenance">维护</string>
     <string name="rime_schema_switching">方案切换中</string>
 </resources>

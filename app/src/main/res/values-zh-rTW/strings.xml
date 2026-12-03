@@ -1043,7 +1043,7 @@
 
     <!-- 設定首頁分組 -->
     <string name="settings_home_category_rime_engine">中州韻引擎</string>
-    <string name="settings_home_rime_engine_summary">引擎變體、部署與使用者詞典</string>
+    <string name="settings_home_rime_engine_summary">引擎變體與使用者詞典</string>
     <string name="settings_home_input_schemes_summary">啟用方案，設定拼寫、輔助碼等</string>
     <string name="settings_home_rime_scheme_updates_summary">萬象更新與自訂方案更新</string>
 
@@ -1292,6 +1292,5 @@
     <string name="theme_library_subtitle">管理鍵盤主題\n與外觀細節</string>
     <string name="settings_rime_section_engine">引擎與方案</string>
     <string name="settings_rime_section_data">資料管理</string>
-    <string name="settings_rime_section_maintenance">維護</string>
     <string name="rime_schema_switching">方案切換中</string>
 </resources>

@@ -10,11 +10,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.RecyclerView
 import splitties.views.bottomPadding
 
-fun RecyclerView.applyNavBarInsetsBottomPadding() {
+fun RecyclerView.applyNavBarInsetsBottomPadding(extraBottomPadding: () -> Int = { 0 }) {
     clipToPadding = false
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, windowInsets ->
         windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars()).also {
-            bottomPadding = it.bottom
+            bottomPadding = it.bottom + extraBottomPadding()
         }
         windowInsets
     }

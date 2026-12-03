@@ -9,6 +9,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentManager
 import androidx.preference.DialogPreference
@@ -21,6 +22,8 @@ import androidx.preference.PreferenceDataStore
 import androidx.preference.PreferenceManager
 import androidx.preference.PreferenceScreen
 import arrow.core.getOrElse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
@@ -201,6 +204,7 @@ object PreferenceScreenFactory {
                         val parsed = parseAddonActionRoute(uri)
                             ?: return@setOnPreferenceClickListener false
                         runAddonAction(context, parsed.first, parsed.second)
+                        true
                     }
                 }
                 ConfigExternal.ETy.RimeImport -> Preference(context).apply {
@@ -354,23 +358,30 @@ object PreferenceScreenFactory {
         return addon to path
     }
 
-    private fun runAddonAction(context: Context, addon: String, path: String): Boolean {
-        FcitxApplication.getInstance().coroutineScope.launch {
+    internal fun runAddonAction(
+        context: Context,
+        addon: String,
+        path: String,
+        @StringRes doneMessage: Int = R.string.done,
+    ): Job {
+        val appContext = context.applicationContext
+        return FcitxApplication.getInstance().coroutineScope.launch {
             val connectionName = "settings-addon-action-${System.nanoTime()}"
             val conn = FcitxDaemon.connect(connectionName)
             try {
                 conn.runOnReady {
                     setAddonSubConfig(addon, path, RawConfig())
                 }
-                context.toast(R.string.done)
+                appContext.toast(doneMessage)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w("Addon action failed: addon=$addon path=$path error=$e")
-                context.toast(e)
+                appContext.toast(e)
             } finally {
                 FcitxDaemon.disconnect(connectionName)
             }
         }
-        return true
     }
 
     private fun openCurrentRimeDataDir(context: Context): Boolean {

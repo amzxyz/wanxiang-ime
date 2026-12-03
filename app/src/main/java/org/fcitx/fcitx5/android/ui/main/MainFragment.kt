@@ -13,6 +13,10 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.core.view.marginBottom
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +33,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.databinding.SettingsHomeRimeActionsBinding
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
@@ -38,8 +43,10 @@ import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchPreference
 import org.fcitx.fcitx5.android.utils.addCategory
 import org.fcitx.fcitx5.android.utils.addPreference
+import org.fcitx.fcitx5.android.utils.applyNavBarInsetsBottomPadding
 import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import org.fcitx.fcitx5.android.utils.setup
+import splitties.dimensions.dp
 
 /**
  * 设置首页。
@@ -50,6 +57,7 @@ import org.fcitx.fcitx5.android.utils.setup
 class MainFragment : PaddingPreferenceFragment() {
 
     private val viewModel: MainViewModel by activityViewModels()
+    private var rimeActions: SettingsHomeRimeActionsBinding? = null
 
     /** 常驻列表首项的搜索输入框。 */
     private lateinit var searchPreference: SettingsSearchPreference
@@ -83,11 +91,13 @@ class MainFragment : PaddingPreferenceFragment() {
     ) {
         super.onViewCreated(view, savedInstanceState)
         setupSearchBackHandling()
+        setupRimeActions(view)
         val preparing = view.findViewById<View>(R.id.settings_preparing_data)
         val states = viewModel.fcitx.lifecycleState ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 states.collectLatest { state ->
+                    refreshRimeActions()
                     preparing?.visibility = if (state == FcitxLifecycle.State.STARTING) View.VISIBLE else View.GONE
                     bundledIdentity = null
                     refreshBundledNotice()
@@ -106,6 +116,41 @@ class MainFragment : PaddingPreferenceFragment() {
                 }
             }
         }
+    }
+
+    private fun setupRimeActions(view: View) {
+        val page = view.findViewById<CoordinatorLayout>(R.id.settings_page) ?: return
+        val actions = SettingsHomeRimeActionsBinding.inflate(layoutInflater, page, true)
+        rimeActions = actions
+        actions.root.isVisible = !searchPreference.hasQuery
+        actions.settingsRimeRedeploy.setOnClickListener {
+            viewModel.requestRimeMaintenance(requireContext(), MainViewModel.RimeMaintenance.Deploy)
+        }
+        actions.settingsRimeSync.setOnClickListener {
+            viewModel.requestRimeMaintenance(requireContext(), MainViewModel.RimeMaintenance.Sync)
+        }
+
+        val list = listView
+        list.applyNavBarInsetsBottomPadding {
+            if (actions.root.isVisible) actions.root.height + actions.root.marginBottom + list.context.dp(8) else 0
+        }
+        actions.root.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) ViewCompat.requestApplyInsets(list)
+        }
+        ViewCompat.requestApplyInsets(list)
+        viewModel.rimeMaintenanceInProgress.observe(viewLifecycleOwner) { refreshRimeActions() }
+        refreshRimeActions()
+    }
+
+    private fun refreshRimeActions() {
+        val enabled = viewModel.canRunRimeMaintenance
+        rimeActions?.settingsRimeRedeploy?.isEnabled = enabled
+        rimeActions?.settingsRimeSync?.isEnabled = enabled
+    }
+
+    override fun onDestroyView() {
+        rimeActions = null
+        super.onDestroyView()
     }
 
     private fun refreshBundledNotice() {
@@ -331,6 +376,10 @@ class MainFragment : PaddingPreferenceFragment() {
 
         // 有查询才让返回键拦截生效，见 [setupSearchBackHandling]。
         syncSearchBackCallback()
+        rimeActions?.root?.let {
+            it.isVisible = !searching
+            ViewCompat.requestApplyInsets(listView)
+        }
 
         normalPreferences.forEach { it.isVisible = !searching }
         refreshBundledNotice()
@@ -390,6 +439,11 @@ class MainFragment : PaddingPreferenceFragment() {
      * PreferenceFragment，没人会消费这个键，记下来只会污染下一次跳转。
      */
     private fun launchEntry(entry: SettingsSearchEntry) {
+        entry.homeActionId?.let { id ->
+            searchPreference.clearQuery()
+            rimeActions?.root?.findViewById<View>(id)?.requestFocus()
+            return
+        }
         entry.activityClass?.let {
             startActivity(Intent(requireContext(), it))
             return

@@ -1087,7 +1087,7 @@
 
     <!-- 设置首页分组 -->
     <string name="settings_home_category_rime_engine">Rime engine</string>
-    <string name="settings_home_rime_engine_summary">Engine variants, deployment and user dictionary</string>
+    <string name="settings_home_rime_engine_summary">Engine variants and user dictionary</string>
     <string name="settings_home_input_schemes_summary">Enable schemes and configure spelling, auxiliary codes and other options</string>
     <string name="settings_home_rime_scheme_updates_summary">Wanxiang update and custom scheme update</string>
     <string name="settings_home_category_daily">Everyday</string>
@@ -1336,6 +1336,5 @@
     <string name="keyboard_font_choose_type">Choose font</string>
     <string name="settings_rime_section_engine">Engine and schemes</string>
     <string name="settings_rime_section_data">Data management</string>
-    <string name="settings_rime_section_maintenance">Maintenance</string>
     <string name="rime_schema_switching">Switching schema…</string>
 </resources>

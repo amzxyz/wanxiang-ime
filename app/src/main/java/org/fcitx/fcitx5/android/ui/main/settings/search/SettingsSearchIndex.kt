@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.search
 
 import android.app.Activity
 import android.content.Context
+import androidx.annotation.IdRes
 import androidx.annotation.StringRes
 import androidx.core.os.ConfigurationCompat
 import java.util.Locale
@@ -49,7 +50,9 @@ data class SettingsSearchEntry(
      *
      * 键由 [SettingsSearchIndex.preferenceKeys] 按标题统一映射，见那里的说明。
      */
-    val preferenceKey: String? = null
+    val preferenceKey: String? = null,
+    /** 首页悬浮操作的视图 ID，搜索结果回到该操作入口。 */
+    @IdRes val homeActionId: Int? = null,
 ) {
     private var cachedLocale: String? = null
     private var cachedSearchText = ""
@@ -306,8 +309,16 @@ object SettingsSearchIndex {
         // The single Rime engine settings entry.
         SettingsSearchEntry(
             R.string.rime_settings, P_RIME,
-            listOf("rime", "zhongzhouyun", "中州韵", "方案", "schema", "预编辑", "preedit", "部署", "deploy"),
+            listOf("rime", "zhongzhouyun", "中州韵", "方案", "schema", "预编辑", "preedit"),
             route = rimeRoute(context)
+        ),
+        SettingsSearchEntry(
+            R.string.reload_config, P_RIME, listOf("部署", "deploy", "redeploy"),
+            homeActionId = R.id.settings_rime_redeploy
+        ),
+        SettingsSearchEntry(
+            R.string.rime_sync_user_dictionary, P_RIME, listOf("同步", "词典同步", "sync", "synchronize"),
+            homeActionId = R.id.settings_rime_sync
         ),
         SettingsSearchEntry(
             R.string.rime_engine_variants_title, P_ENGINE,
