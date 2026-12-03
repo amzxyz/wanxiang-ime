@@ -50,21 +50,22 @@ class KeyboardEditorWorkspaceTest {
         addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    @Test fun overlayDoesNotConsumeTheSpaceReservedForTheInspector() = page { activity ->
+    @Test fun overlayUsesOnlyThePreviewHeightWithACompleteInspectorBelow() = page { activity ->
         val overlay = KeyboardCanvasOverlay(activity)
         val keyboard = preview(activity, overlay, 320)
         val inspector = KeyboardKeyInspector(activity).apply {
             bind(EditorKeyPosition(0, 0), mapOf("type" to "AlphabetKey", "main" to "a", "alt" to "A"))
         }
-        val root = LinearLayout(activity).apply {
+        val properties = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(keyboard, LinearLayout.LayoutParams(-1, -2))
-            addView(inspector, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(inspector, LinearLayout.LayoutParams(-1, -2))
         }
-        activity.setContentView(root)
-        layout(root, 1080, 1600)
+        val workspace = KeyboardEditorWorkspace(activity, View(activity), View(activity), keyboard, properties)
+        activity.setContentView(workspace)
+        layout(workspace, 1080, 1600)
         assertEquals("The overlay must use the preview height, not the viewport", 320, keyboard.height)
         assertEquals(keyboard.height, overlay.height)
+        assertEquals(keyboard.bottom, properties.top)
         assertTrue("The selected key properties must have visible height", inspector.height > 0)
         val fields = inspector.descendants.filterIsInstance<EditText>().filter { it.isShown }.toList()
         assertTrue(fields.isNotEmpty())

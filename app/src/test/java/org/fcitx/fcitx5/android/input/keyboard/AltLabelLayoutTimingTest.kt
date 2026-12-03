@@ -122,6 +122,8 @@ class AltLabelLayoutTimingTest {
     @Test fun aPairOfDirectionalLabelsAlsoMovesOnlyTheTopLabelHorizontally() {
         val pref = ThemeManager.prefs.punctuationPosition
         val old = pref.getValue()
+        val side = ThemeManager.prefs.altLabelOnSide
+        val oldSide = side.getValue()
         val text = AltTextKeyView(context, ThemePreset.PixelLight,
             KeyDef.Appearance.AltText("a", "1", "a", 23f, altText1 = "2").apply {
                 directionalSwipeLabels = true
@@ -131,8 +133,11 @@ class AltLabelLayoutTimingTest {
                 directionalSwipeLabels = true
             })
         try {
-            for (position in listOf(PunctuationPosition.TopCenter, PunctuationPosition.TopRight)) {
+            side.setValue(false)
+            for (position in listOf(PunctuationPosition.TopCenter, PunctuationPosition.TopRight, PunctuationPosition.TopCenter)) {
                 pref.setValue(position)
+                text.refreshAltTextLayout()
+                image.refreshAltTextLayout()
                 layout(text, 90)
                 layout(image, 90)
                 val upper = if (position == PunctuationPosition.TopCenter) Gravity.CENTER_HORIZONTAL else Gravity.RIGHT
@@ -145,7 +150,10 @@ class AltLabelLayoutTimingTest {
                     assertEquals(Gravity.CENTER_HORIZONTAL, label.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
                 }
             }
-        } finally { pref.setValue(old) }
+        } finally {
+            side.setValue(oldSide)
+            pref.setValue(old)
+        }
     }
 
     @Test fun directionalTextAndIconLabelsUseBothCornersImmediately() {
