@@ -42,6 +42,11 @@ class PinyinTapPredictorTest {
             "\$flypy", "小鹤双拼", "1",
         )
         assertEquals("\$flypy", PinyinTapPredictor.selectedProfile(result))
+        result[6] = "flypy"
+        assertEquals("\$flypy", PinyinTapPredictor.selectedProfile(result))
+        result[6] = ""
+        assertNull(PinyinTapPredictor.selectedProfile(result))
+        result[6] = "flypy"
         result[5] = "1"
         assertNull(PinyinTapPredictor.selectedProfile(result))
         assertNull(PinyinTapPredictor.selectedProfile(result.dropLast(1).toTypedArray()))

@@ -30,6 +30,15 @@ class AdjacentKeyGapTest {
         assertFalse(preferAdjacentKey(left.copy(horizontalMargin = 0), right, 39f, 25f, 'g', 'h', preferH))
     }
 
+    @Test fun contextCanBreakALegalTieWithinTheSameFacingMargin() {
+        val both = preferG or preferH
+        assertTrue(preferAdjacentKey(left, right, 39f, 25f, 'g', 'h', both, 'h'))
+        assertTrue(preferAdjacentKey(right, left, 43f, 25f, 'h', 'g', both, 'g'))
+        assertFalse(preferAdjacentKey(left, right, 39f, 25f, 'g', 'h', both, 'g'))
+        assertFalse(preferAdjacentKey(left, right, 35f, 25f, 'g', 'h', both, 'h'))
+        assertFalse(preferAdjacentKey(left, right.copy(left = 50), 39f, 25f, 'g', 'h', both, 'h'))
+    }
+
     @Test fun tiesBothUnlikelyAndNonInputKeysKeepTheOriginalTarget() {
         assertFalse(preferAdjacentKey(left, right, 39f, 25f, 'g', 'h', preferG or preferH))
         assertFalse(preferAdjacentKey(left, right, 39f, 25f, 'g', 'h', pinyinKeyBit('z')))

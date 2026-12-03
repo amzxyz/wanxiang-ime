@@ -31,6 +31,7 @@ import org.fcitx.fcitx5.android.utils.LogTag
 import org.fcitx.fcitx5.android.utils.Logx
 import timber.log.Timber
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -165,38 +166,43 @@ class DirectRimeBackend(context: Context) : InputEngine {
     )
     @Volatile private var started = false
     @Volatile private var snapshot: Snapshot? = null
-    private data class TapHint(val generation: Long, val revision: Long, val keys: Long)
+    private data class TapHint(val generation: Long, val revision: Long, val prediction: TapKeyPrediction)
     private data class TapProfile(
         val generation: Long,
         val schema: String,
         val optionsRevision: Long,
-        val predictor: PinyinTapPredictor?,
+        val mode: String?,
+        val predictor: Lazy<PinyinTapPredictor>?,
     )
     @Volatile private var tapHint: TapHint? = null
     @Volatile private var tapProfiles = emptyMap<String, Lazy<PinyinTapPredictor>>()
     private var activeTapProfile: TapProfile? = null
+    private class TapDictionary(val revision: Long) {
+        var naturalReadings: NaturalPinyinTapReadings? = null
+    }
+    private var tapDictionary: TapDictionary? = null
 
     init {
         if (!directBootMode) engineScope.launch(Dispatchers.IO) {
             tapProfiles = try {
                 this@DirectRimeBackend.context.assets.open(PinyinTapPredictor.AssetPath).bufferedReader()
                     .use { PinyinTapPredictor.readProfiles(it.lineSequence()) }
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
                 emptyMap()
             }
         }
     }
 
-    override val preferredTapKeys: Long
+    override val tapPrediction: TapKeyPrediction?
         get() {
-            val hint = tapHint ?: return 0L
-            val editor = binding ?: return 0L
+            val hint = tapHint ?: return null
+            val editor = binding ?: return null
             if (!editor.needsRime || editor.generation != inputSession || editor.generation != hint.generation ||
                 editor.flags.flags and (CapabilityFlag.PasswordOrSensitive.flag or CapabilityFlag.Disable.flag) != 0UL ||
                 !keyGate.canPredict()
-            ) return 0L
-            val current = snapshot ?: return 0L
-            return if (current.generation == hint.generation && current.revision == hint.revision) hint.keys else 0L
+            ) return null
+            val current = snapshot ?: return null
+            return hint.prediction.takeIf { current.generation == hint.generation && current.revision == hint.revision }
         }
     private var program = ""
     private var activeUid = -1
@@ -532,12 +538,41 @@ class DirectRimeBackend(context: Context) : InputEngine {
         return InputOperationStatistics(source.epoch, previous.schema, previous.schemaName,
             result.rawInputLength + 1, result.inputWasCommand, result.preedit.isNotEmpty(), wallTime, monotonicTime)
     }
-    // Resolve the live input mode and read Rime's raw input on the owner. The touch handler reads
-    // only the key mask of a published revision and never waits for or calls into Rime.
+    private fun naturalTapReadings(): NaturalPinyinTapReadings? {
+        val revision = resourceRevision.get()
+        tapDictionary?.takeIf { it.revision == revision }?.let { return it.naturalReadings }
+
+        val dictionary = File(config.user, NaturalPinyinTapReadings.DictionaryPath)
+        val loading = TapDictionary(revision)
+        tapDictionary = loading
+        engineScope.launch(Dispatchers.IO) {
+            val readings = try {
+                context.assets.open(NaturalPinyinTapReadings.AssetPath).bufferedReader().use { codes ->
+                    dictionary.bufferedReader().use { entries ->
+                        NaturalPinyinTapReadings.read(codes.lineSequence(), entries.lineSequence())
+                    }
+                }
+            } catch (_: IOException) {
+                return@launch
+            }
+            withContext(owner) {
+                if (tapDictionary !== loading || resourceRevision.get() != revision || maintenance) return@withContext
+                loading.naturalReadings = readings
+                val current = snapshot ?: return@withContext
+                if (current.generation == inputSession && activeTapProfile?.mode == NaturalPinyinTapReadings.Mode) {
+                    updateTapHint(current, forwardsKeysDirectly())
+                }
+            }
+        }
+        return null
+    }
+
+    // Use the existing candidate snapshot and the active mode on the owner. The touch handler
+    // reads only the prediction of a published revision.
     private fun updateTapHint(value: Snapshot, directInput: Boolean) {
         val profiles = tapProfiles
         if (profiles.isEmpty() || directInput || !value.ready || value.ascii ||
-            value.preedit.isEmpty() || value.preedit.length > PinyinTapPredictor.MaxInputLength ||
+            value.preedit.length > PinyinTapPredictor.MaxInputLength ||
             flags.flags and CapabilityFlag.PasswordOrSensitive.flag != 0UL ||
             !PinyinTapPredictor.isWanxiangSchema(value.schema)
         ) {
@@ -546,23 +581,38 @@ class DirectRimeBackend(context: Context) : InputEngine {
         }
 
         val cached = activeTapProfile
-        val predictor = if (cached != null && cached.generation == value.generation &&
+        val profile = if (cached != null && cached.generation == value.generation &&
             cached.schema == value.schema && cached.optionsRevision == value.optionsRevision
         ) {
-            cached.predictor
+            cached
         } else {
             val selected = try {
                 PinyinTapPredictor.selectedProfile(Native.runtimeSetting(value.schema, "input_types"))
             } catch (_: Exception) {
                 null
             }
-            selected?.let { profiles[it]?.value }.also {
-                activeTapProfile = TapProfile(value.generation, value.schema, value.optionsRevision, it)
-            }
+            TapProfile(
+                value.generation, value.schema, value.optionsRevision, selected, selected?.let { profiles[it] },
+            ).also { activeTapProfile = it }
         }
-        val raw = if (predictor != null) Native.rawInput(value.generation, value.revision) else null
-        val keys = if (raw != null && predictor != null) predictor.nextKeys(raw.text, raw.caretBytes) else 0L
-        tapHint = if (keys != 0L) TapHint(value.generation, value.revision, keys) else null
+        val predictor = profile.predictor
+        val naturalReadings = if (profile.mode == NaturalPinyinTapReadings.Mode && predictor != null) {
+            naturalTapReadings()
+        } else null
+        val raw = if (predictor != null && value.preedit.isNotEmpty()) {
+            Native.rawInput(value.generation, value.revision)
+        } else null
+        val keys = if (raw != null && predictor != null) predictor.value.nextKeys(raw.text, raw.caretBytes) else 0L
+        if (raw == null || keys == 0L) {
+            tapHint = null
+            return
+        }
+
+        val contextKey = if (naturalReadings != null && value.page == 0 && value.highlighted == 0) {
+            val firstCandidate = value.candidates.firstOrNull()?.takeIf { it == value.preview }
+            firstCandidate?.let { naturalReadings.contextualKey(raw.text, it, keys) }
+        } else null
+        tapHint = TapHint(value.generation, value.revision, TapKeyPrediction(keys, contextKey))
     }
 
     private fun publish(value: Snapshot, release: Boolean = false, forceCandidates: Boolean = false,
@@ -935,6 +985,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     /** Native option revisions are local to an Engine slot and can collide across identities. */
     private fun resetEngineSlotPresentationCaches() {
         activeTapProfile = null
+        tapDictionary = null
         tapHint = null
         optionRows = emptyList()
         optionsRevision = Long.MIN_VALUE

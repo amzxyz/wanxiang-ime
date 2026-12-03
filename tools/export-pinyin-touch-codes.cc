@@ -7,14 +7,61 @@
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 constexpr std::string_view kKeys = "abcdefghijklmnopqrstuvwxyz0123456789;";
 constexpr std::string_view kFilePrefix = "wanxiang.";
 constexpr std::string_view kFileSuffix = ".prism.bin";
+
+bool IsNormal(const rime::SpellingAccessor& spelling) {
+  const auto properties = spelling.properties();
+  return properties.type == rime::kNormalSpelling &&
+         !properties.is_correction && properties.fuzzy_mask == 0;
+}
+
+int ExportZrmReadings(const std::string& path) {
+  rime::Prism prism{rime::path(path)};
+  if (!prism.Load()) {
+    return 3;
+  }
+  std::cout << "# Natural-code syllable readings from the Wanxiang Prism (CC "
+               "BY 4.0).\n";
+  for (char initial = 'a'; initial <= 'z'; ++initial) {
+    for (char final = 'a'; final <= 'z'; ++final) {
+      const std::string code{initial, final};
+      int id;
+      if (!prism.GetValue(code, &id)) {
+        continue;
+      }
+      std::set<std::string> readings;
+      for (auto access = prism.QuerySpelling(id); !access.exhausted();
+           access.Next()) {
+        if (!IsNormal(access)) {
+          continue;
+        }
+        auto syllable = prism.GetSyllableById(access.syllable_id());
+        if (!syllable.empty()) {
+          readings.insert(std::move(syllable));
+        }
+      }
+      if (readings.empty()) {
+        continue;
+      }
+      std::cout << code << '\t' << *readings.begin();
+      for (auto i = std::next(readings.begin()); i != readings.end(); ++i) {
+        std::cout << ' ' << *i;
+      }
+      std::cout << '\n';
+    }
+  }
+  return 0;
+}
 
 void Collect(rime::Prism& prism, std::size_t max_length, std::size_t node,
              std::string& code, std::vector<std::string>& spellings) {
@@ -32,9 +79,7 @@ void Collect(rime::Prism& prism, std::size_t max_length, std::size_t node,
     if (id >= 0) {
       for (auto access = prism.QuerySpelling(id); !access.exhausted();
            access.Next()) {
-        const auto properties = access.properties();
-        if (properties.type == rime::kNormalSpelling &&
-            !properties.is_correction && properties.fuzzy_mask == 0) {
+        if (IsNormal(access)) {
           spellings.push_back(code);
           break;
         }
@@ -48,8 +93,13 @@ void Collect(rime::Prism& prism, std::size_t max_length, std::size_t node,
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::cerr << "usage: export-pinyin-touch-codes wanxiang.*.prism.bin ...\n";
+    std::cerr << "usage: export-pinyin-touch-codes wanxiang.*.prism.bin ...\n"
+                 "       export-pinyin-touch-codes --zrm-readings "
+                 "wanxiang.zrm.prism.bin\n";
     return 1;
+  }
+  if (argc == 3 && std::string_view(argv[1]) == "--zrm-readings") {
+    return ExportZrmReadings(argv[2]);
   }
   std::cout << "# Wanxiang input_types values and their normal single-syllable "
                "Prism spellings.\n"

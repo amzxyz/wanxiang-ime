@@ -56,7 +56,7 @@ object FcitxDaemon {
     private val fcitxImpl by lazy { InputEngineApi(engine) }
 
     val currentInputSession get() = engine.inputSession
-    val preferredTapKeys get() = engine.preferredTapKeys
+    val tapPrediction get() = engine.tapPrediction
     fun prepareInputSession(generation: Long, program: String, flags: CapabilityFlags, needsRime: Boolean) =
         engine.prepareInputSession(generation, program, flags, needsRime)
     fun requireInputSession(): Boolean = engine.requireInputSession(engine.inputSession)

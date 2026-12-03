@@ -55,6 +55,7 @@ import org.fcitx.fcitx5.android.core.KeyState
 import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.core.ScancodeMapping
+import org.fcitx.fcitx5.android.core.TapKeyPrediction
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
@@ -3133,7 +3134,7 @@ abstract class BaseKeyboard(
         return result
     }
 
-    protected open fun preferredTapKeys(): Long = 0L
+    protected open fun tapPrediction(): TapKeyPrediction? = null
 
     private fun KeyView.tapBounds() = TapKeyBounds(left, top, right, bottom, hMargin, vMargin)
 
@@ -3148,8 +3149,7 @@ abstract class BaseKeyboard(
 
         val row = source.parent as? ConstraintLayout ?: return false
         if (row !in keyRows) return false
-        val preferred = preferredTapKeys()
-        if (preferred == 0L) return false
+        val prediction = tapPrediction() ?: return false
         val sourceCode = source.tapCode() ?: return false
         val neighbor = row.children.firstOrNull {
             val distance = if (towardLeft) source.left - it.right else it.left - source.right
@@ -3160,7 +3160,7 @@ abstract class BaseKeyboard(
 
         return preferAdjacentKey(
             source.tapBounds(), neighbor.tapBounds(), source.left + x, source.top + y,
-            sourceCode, neighborCode, preferred,
+            sourceCode, neighborCode, prediction.eligibleKeys, prediction.contextKey,
         ) && neighbor.performClick()
     }
 

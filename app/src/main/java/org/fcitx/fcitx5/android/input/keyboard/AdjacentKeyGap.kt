@@ -26,12 +26,12 @@ internal fun preferAdjacentKey(
     pressedCode: Char,
     adjacentCode: Char,
     preferredKeys: Long,
+    contextKey: Char? = null,
 ): Boolean {
     val pressedBit = pinyinKeyBit(pressedCode)
     val adjacentBit = pinyinKeyBit(adjacentCode)
-    if (pressedBit == 0L || adjacentBit == 0L || preferredKeys and pressedBit != 0L ||
-        preferredKeys and adjacentBit == 0L
-    ) return false
+    if (pressedBit == 0L || adjacentBit == 0L || preferredKeys and adjacentBit == 0L) return false
+    if (preferredKeys and pressedBit != 0L && contextKey != adjacentCode) return false
 
     if (pressed.faceLeft >= pressed.faceRight || adjacent.faceLeft >= adjacent.faceRight ||
         x < pressed.left || x >= pressed.right ||

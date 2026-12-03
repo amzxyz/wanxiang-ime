@@ -20,6 +20,7 @@ import java.util.WeakHashMap
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.DirectRimeInputMethodEntryCache
 import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.core.TapKeyPrediction
 import org.fcitx.fcitx5.android.core.InputMethodSubMode
 import org.fcitx.fcitx5.android.core.KeyState
 import org.fcitx.fcitx5.android.core.KeyStates
@@ -1832,10 +1833,9 @@ class TextKeyboard private constructor(
         return layoutPreset(layoutJson, layoutState.ime)?.role == KeyboardRole.ENGLISH
     }
 
-    override fun preferredTapKeys(): Long {
-        if (isPreview || layoutForcedKey != null || isDisplayCapsOn() || isNumericLayoutShowing()) return 0L
-        val keys = FcitxDaemon.preferredTapKeys
-        return if (keys != 0L && !usesDirectKeyPresentation()) keys else 0L
+    override fun tapPrediction(): TapKeyPrediction? {
+        if (isPreview || layoutForcedKey != null || isDisplayCapsOn() || isNumericLayoutShowing()) return null
+        return FcitxDaemon.tapPrediction?.takeUnless { usesDirectKeyPresentation() }
     }
 
     private fun transformAlphabet(c: String): String {

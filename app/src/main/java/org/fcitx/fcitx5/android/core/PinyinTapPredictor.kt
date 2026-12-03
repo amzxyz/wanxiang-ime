@@ -8,6 +8,8 @@ internal fun pinyinKeyBit(key: Char): Long = when (key) {
     else -> 0L
 }
 
+data class TapKeyPrediction(val eligibleKeys: Long, val contextKey: Char? = null)
+
 /** An index of complete sound codes. Prediction is limited to unfinished syllables. */
 internal class PinyinTapPredictor(codes: Iterable<String>) {
     private class Node {
@@ -78,7 +80,9 @@ internal class PinyinTapPredictor(codes: Iterable<String>) {
             for (i in 3 until descriptor.size step 3) {
                 if (descriptor[i + 2] != "1") continue
                 if (selected != null) return null
-                selected = descriptor[i]
+                val mode = descriptor[i].removePrefix("\$")
+                if (mode.isEmpty()) return null
+                selected = "\$$mode"
             }
             return selected
         }
