@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.fcitx.fcitx5.android.input.keyboard.AlphabetKey
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
 import org.fcitx.fcitx5.android.input.keyboard.KeyRef
 import org.fcitx.fcitx5.android.input.keyboard.MacroAction
@@ -173,6 +174,31 @@ class LayoutJsonUtilsTest {
         assertTrue(reparsed.literalMain)
         assertEquals(key.swipeUp, reparsed.swipeUp)
         assertEquals(key.composeOverride?.swipeDown, reparsed.composeOverride?.swipeDown)
+    }
+
+    @Test
+    fun alphabetKeysKeepLegacyAndDirectionalSwipeActionsWithoutReplacingTheirTap() {
+        val entries = LayoutJsonUtils.parseKeyJsonArray(row("""
+            [{"type":"AlphabetKey","main":"z","alt":"全",
+              "swipe":{"macro":[{"type":"edit","action":"selectAll"}]}},
+             {"type":"AlphabetKey","main":"m","swipeDownLabel":"首",
+              "swipeDown":{"macro":[{"type":"tap","keys":[{"fcitx":"Home"}]}]}}]
+        """.trimIndent()))
+        for (entry in entries) {
+            val def = LayoutJsonUtils.createKeyDef(entry) as AlphabetKey
+            val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+            assertEquals(entry.main, (press.action as KeyAction.FcitxKeyAction).act)
+            val swipe = def.behaviors.filterIsInstance<KeyDef.Behavior.Swipe>().single()
+            assertEquals(entry.swipe, swipe.legacyMacro)
+            assertEquals(entry.swipeDown, swipe.downMacro)
+            assertNull(swipe.action)
+            val exported = LayoutJsonUtils.convertToJsonProperty(LayoutJsonUtils.keyDefToJson(def)) as JsonObject
+            val reparsed = requireNotNull(LayoutJsonUtils.parseKeyJson(exported))
+            assertEquals(entry.alt, reparsed.alt)
+            assertEquals(entry.swipe, reparsed.swipe)
+            assertEquals(entry.swipeDown, reparsed.swipeDown)
+            assertEquals(entry.swipeDownLabel, reparsed.swipeDownLabel)
+        }
     }
 
     @Test

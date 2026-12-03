@@ -36,7 +36,10 @@ internal object BuiltinLayoutCatalog {
         val source = root["default"] as? JsonObject ?: return null
         val full = source["default"] ?: return null
         fun preset(id: String, name: String, role: KeyboardRole, content: JsonElement) =
-            KeyboardLayoutDefinition(id, name, role, content, author = "万象", alias = "万象")
+            KeyboardLayoutDefinition(
+                id, name, role, content, author = "万象", alias = "万象",
+                uppercaseLetters = role == KeyboardRole.CHINESE,
+            )
         val layouts = mutableListOf(
             preset(CHINESE_ID, "中文26键", KeyboardRole.CHINESE, full),
             preset(ENGLISH_ID, "英文26键", KeyboardRole.ENGLISH, full),
@@ -148,25 +151,64 @@ internal object BuiltinLayoutCatalog {
     ): KeyboardLayoutDefinition {
         val refreshed = refreshLegacyPresetRows(saved, preset)
         val presetRows = defaultRows(preset.content) ?: return refreshed
-        val sharedKeys = buildMap<JsonElement, JsonElement> {
-            for (row in presetRows) {
-                for (key in (row as? JsonArray).orEmpty()) {
-                    if (key is JsonObject && "sharedLetters" in key) {
-                        put(JsonObject(key - "sharedLetters"), key)
-                    }
-                }
-            }
-        }
-        if (sharedKeys.isEmpty()) return refreshed
+        val presetKeys = presetRows.flatMap { (it as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+            .associateWith { it }
+        val sharedKeys = presetKeys.keys.filter { "sharedLetters" in it }.associateBy { JsonObject(it - "sharedLetters") }
         val content = refreshed.content
         val rows = defaultRows(content) ?: return refreshed
-        // Backfill only keys whose saved properties match the bundled key before this field
-        // was introduced. Explicit membership, including an empty list, takes precedence.
+        val hadFixedLetterLabels = saved.id in COMPACT_CHINESE_LAYOUT_IDS
+
+        // Replace only stock keys. Custom labels, actions and explicit shared-letter membership survive.
+        fun refreshKey(key: JsonElement): JsonElement {
+            if (key !is JsonObject || key in presetKeys) return key
+            sharedKeys[key]?.let { return it }
+            val letter = normalizeLegacyLetter(key, hadFixedLetterLabels) ?: return key
+            return presetKeys[letter] ?: sharedKeys[letter] ?: key
+        }
         val updated = JsonArray(rows.map { row ->
-            if (row is JsonArray) JsonArray(row.map { key -> sharedKeys[key] ?: key }) else row
+            if (row is JsonArray) JsonArray(row.map(::refreshKey)) else row
         })
         if (updated == rows) return refreshed
         return refreshed.copy(content = replaceDefaultRows(content, updated))
+    }
+
+    private val legacySymbolNames = mapOf(
+        "@" to "at", "/" to "slash", "`" to "grave", "-" to "minus", "=" to "equal",
+        "'" to "apostrophe", "\"" to "quotedbl", "?" to "question", "\\" to "backslash",
+    )
+
+    private fun legacyTap(code: String) = JsonObject(mapOf("macro" to JsonArray(listOf(
+        JsonObject(mapOf(
+            "type" to JsonPrimitive("tap"),
+            "keys" to JsonArray(listOf(JsonObject(mapOf("fcitx" to JsonPrimitive(code))))),
+        )),
+    ))))
+
+    private fun normalizeLegacyLetter(key: JsonObject, hadFixedLetterLabels: Boolean): JsonObject? {
+        val kind = (key["type"] as? JsonPrimitive)?.content
+        val letterField = when (kind) {
+            "AlphabetKey" -> "main"
+            "MacroKey" -> "label"
+            else -> return null
+        }
+        val previous = key[letterField] as? JsonPrimitive ?: return null
+        val letter = previous.content.singleOrNull()?.takeIf { it in 'A'..'Z' } ?: return null
+        val fields = key.toMutableMap()
+        fields["main"] = JsonPrimitive(letter.lowercaseChar().toString())
+        if (hadFixedLetterLabels && fields["displayText"] == previous) fields.remove("displayText")
+        if (kind == "MacroKey") {
+            if (key["tap"] != legacyTap(letter.toString())) return null
+            fields["type"] = JsonPrimitive("AlphabetKey")
+            fields.remove("label")
+            fields.remove("tap")
+            val alt = fields.remove("altLabel") as? JsonPrimitive
+            if (alt != null) {
+                fields["alt"] = alt
+                val code = legacySymbolNames[alt.content] ?: alt.content
+                if (key["swipe"] == legacyTap(code)) fields.remove("swipe")
+            }
+        }
+        return JsonObject(fields)
     }
 
     private fun defaultRows(content: JsonElement): JsonArray? =

@@ -122,7 +122,7 @@ class BundledPresetsUpgradeTest {
                     org.fcitx.fcitx5.android.data.theme.ThemePreset.Watercolor, last))
         }
         assertEquals(listOf("全", "切", "复", "贴", "撤", "重", "首"),
-            rows[2].jsonArray.mapNotNull { it.jsonObject["altLabel"]?.jsonPrimitive?.content })
+            rows[2].jsonArray.mapNotNull { it.jsonObject["alt"]?.jsonPrimitive?.content })
         assertTrue(appContext.assets.open(BundledPresets.EDIT_ICON_FONT_ASSET).use {
             it.readBytes().isNotEmpty()
         })

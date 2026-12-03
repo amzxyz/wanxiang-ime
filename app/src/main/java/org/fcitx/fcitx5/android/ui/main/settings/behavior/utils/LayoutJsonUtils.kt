@@ -1060,7 +1060,8 @@ object LayoutJsonUtils {
             is AlphabetKey -> {
                 json["main"] = keyDef.character
                 if (keyDef.literalMain) json["literalMain"] = true
-                json["alt"] = keyDef.punctuation
+                keyDef.punctuation.takeIf { it.isNotEmpty() }?.let { json["alt"] = it }
+                keyDef.swipe?.let { json["swipe"] = macroActionToJson(it) }
                 keyDef.swipeUpLabel?.let { json["swipeUpLabel"] = it }
                 keyDef.swipeDownLabel?.let { json["swipeDownLabel"] = it }
                 // 未设置（null / 空串）时不写该字段；显式填写的一律写回，**哪怕取值与 main
@@ -1292,11 +1293,12 @@ object LayoutJsonUtils {
 
         val keyDef = when (key.type) {
             "AlphabetKey" -> AlphabetKey(
-                character = key.main ?: "",
+                character = key.main?.takeIf { it.isNotEmpty() } ?: return null,
                 punctuation = key.alt ?: "",
                 literalMain = key.literalMain,
                 swipeUpLabel = key.swipeUpLabel,
                 swipeDownLabel = key.swipeDownLabel,
+                swipe = key.swipe,
                 // 空串代表「未设置」：字段缺失，或按方案分组但当前方案没有取值。
                 // 是否为 null 决定「回落到主字符 + 保留 Shift」还是「原样显示」，所以这里
                 // 必须用空串兜底——早先用 main 兜底，导致两者再也分不出来。

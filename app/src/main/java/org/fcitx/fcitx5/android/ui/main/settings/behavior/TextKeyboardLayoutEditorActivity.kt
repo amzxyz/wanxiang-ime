@@ -1573,6 +1573,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             val definition = existing ?: if (libraryBlank) {
                 KeyboardLayoutDefinition(id, getString(R.string.keyboard_library_new_layout),
                     KeyboardRole.CHINESE, JsonArray(emptyList()),
+                    uppercaseLetters = false,
                     companions = if (libraryCreatesGroup) KeyboardCompanions() else null)
             } else {
                 val sourceId = requireNotNull(intent.getStringExtra(EXTRA_LIBRARY_LAYOUT_ID))

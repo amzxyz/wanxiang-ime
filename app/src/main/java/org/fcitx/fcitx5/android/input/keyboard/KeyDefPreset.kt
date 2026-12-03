@@ -133,7 +133,8 @@ class AlphabetKey(
     shadowColorMonet: String? = null,
     val literalMain: Boolean = false,
     val swipeUpLabel: String? = null,
-    val swipeDownLabel: String? = null
+    val swipeDownLabel: String? = null,
+    val swipe: MacroAction? = null
 ) : KeyDef(
     Appearance.AltText(
         displayText = displayText?.takeIf { it.isNotEmpty() } ?: character,
@@ -153,12 +154,16 @@ class AlphabetKey(
         keepDisplayTextCase = !displayText.isNullOrEmpty(),
         altText1 = swipeDownLabel
     ).apply { directionalSwipeLabels = swipeUpLabel != null || swipeDownLabel != null },
-    setOf(
-        Behavior.Press(KeyAction.FcitxKeyAction(character, literalMain = literalMain)),
-        Behavior.Swipe(KeyAction.FcitxKeyAction(punctuation))
-    ),
+    buildSet {
+        add(Behavior.Press(KeyAction.FcitxKeyAction(character, literalMain = literalMain)))
+        if (swipe?.hasExecutableStep() == true) {
+            add(Behavior.Swipe(legacyMacro = swipe))
+        } else if (punctuation.isNotEmpty()) {
+            add(Behavior.Swipe(KeyAction.FcitxKeyAction(punctuation)))
+        }
+    },
     popup ?: arrayOf(
-        Popup.AltPreview(character, punctuation),
+        if (punctuation.isEmpty()) Popup.Preview(character) else Popup.AltPreview(character, punctuation),
         Popup.Keyboard.Preset(character)
     ),
     // 字母键的主题图标槽位（keys.letter.<小写字母>）；标点键等非字母返回 null。

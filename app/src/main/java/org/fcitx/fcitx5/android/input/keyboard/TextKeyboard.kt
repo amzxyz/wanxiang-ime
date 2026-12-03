@@ -1651,37 +1651,37 @@ class TextKeyboard private constructor(
             // Emergency fallback for an unreadable APK resource, not a selectable preset.
             return listOf(
                 listOf(
-                    AlphabetKey("Q", "1"),
-                    AlphabetKey("W", "2"),
-                    AlphabetKey("E", "3"),
-                    AlphabetKey("R", "4"),
-                    AlphabetKey("T", "5"),
-                    AlphabetKey("Y", "6"),
-                    AlphabetKey("U", "7"),
-                    AlphabetKey("I", "8"),
-                    AlphabetKey("O", "9"),
-                    AlphabetKey("P", "0")
+                    AlphabetKey("q", "1"),
+                    AlphabetKey("w", "2"),
+                    AlphabetKey("e", "3"),
+                    AlphabetKey("r", "4"),
+                    AlphabetKey("t", "5"),
+                    AlphabetKey("y", "6"),
+                    AlphabetKey("u", "7"),
+                    AlphabetKey("i", "8"),
+                    AlphabetKey("o", "9"),
+                    AlphabetKey("p", "0")
                 ),
                 listOf(
-                    AlphabetKey("A", "@"),
-                    AlphabetKey("S", "*"),
-                    AlphabetKey("D", "+"),
-                    AlphabetKey("F", "-"),
-                    AlphabetKey("G", "="),
-                    AlphabetKey("H", "/"),
-                    AlphabetKey("J", "#"),
-                    AlphabetKey("K", "("),
-                    AlphabetKey("L", ")")
+                    AlphabetKey("a", "@"),
+                    AlphabetKey("s", "*"),
+                    AlphabetKey("d", "+"),
+                    AlphabetKey("f", "-"),
+                    AlphabetKey("g", "="),
+                    AlphabetKey("h", "/"),
+                    AlphabetKey("j", "#"),
+                    AlphabetKey("k", "("),
+                    AlphabetKey("l", ")")
                 ),
                 listOf(
                     CapsKey(),
-                    AlphabetKey("Z", "'"),
-                    AlphabetKey("X", ":"),
-                    AlphabetKey("C", "\""),
-                    AlphabetKey("V", "?"),
-                    AlphabetKey("B", "!"),
-                    AlphabetKey("N", "~"),
-                    AlphabetKey("M", "\\"),
+                    AlphabetKey("z", "'"),
+                    AlphabetKey("x", ":"),
+                    AlphabetKey("c", "\""),
+                    AlphabetKey("v", "?"),
+                    AlphabetKey("b", "!"),
+                    AlphabetKey("n", "~"),
+                    AlphabetKey("m", "\\"),
                     BackspaceKey()
                 ),
                 listOf(

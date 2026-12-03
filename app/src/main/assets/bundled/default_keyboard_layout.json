@@ -3,304 +3,64 @@
     "default": [
       [
         {
-          "type": "MacroKey",
-          "label": "Q",
-          "altLabel": "1",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "Q"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "1"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "q",
+          "alt": "1",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "W",
-          "altLabel": "2",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "W"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "2"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "w",
+          "alt": "2",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "E",
-          "altLabel": "3",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "E"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "3"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "e",
+          "alt": "3",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "R",
-          "altLabel": "4",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "R"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "4"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "r",
+          "alt": "4",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "T",
-          "altLabel": "5",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "T"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "5"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "t",
+          "alt": "5",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "Y",
-          "altLabel": "6",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "Y"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "6"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "y",
+          "alt": "6",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "U",
-          "altLabel": "7",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "U"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "7"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "u",
+          "alt": "7",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "I",
-          "altLabel": "8",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "I"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "8"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "i",
+          "alt": "8",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "O",
-          "altLabel": "9",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "O"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "9"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "o",
+          "alt": "9",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "P",
-          "altLabel": "0",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "P"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "0"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "p",
+          "alt": "0",
+          "weight": 0.1
         }
       ],
       [
@@ -309,274 +69,58 @@
           "weight": 0.05
         },
         {
-          "type": "MacroKey",
-          "label": "A",
-          "altLabel": "@",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "A"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "at"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "a",
+          "alt": "@",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "S",
-          "altLabel": "/",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "S"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "slash"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "s",
+          "alt": "/",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "D",
-          "altLabel": "`",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "D"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "grave"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "d",
+          "alt": "`",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "F",
-          "altLabel": "-",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "F"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "minus"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "f",
+          "alt": "-",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "G",
-          "altLabel": "=",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "G"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "equal"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "g",
+          "alt": "=",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "H",
-          "altLabel": "'",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "H"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "apostrophe"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "h",
+          "alt": "'",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "J",
-          "altLabel": "\"",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "J"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "quotedbl"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "j",
+          "alt": "\"",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "K",
-          "altLabel": "?",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "K"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "question"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "k",
+          "alt": "?",
+          "weight": 0.1
         },
         {
-          "type": "MacroKey",
-          "label": "L",
-          "altLabel": "\\",
-          "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "L"
-                  }
-                ]
-              }
-            ]
-          },
-          "swipe": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "backslash"
-                  }
-                ]
-              }
-            ]
-          }
+          "type": "AlphabetKey",
+          "main": "l",
+          "alt": "\\",
+          "weight": 0.1
         },
         {
           "type": "PlaceholderKey",
@@ -592,22 +136,10 @@
           "textColorMonet": "theme:role.shift.altKeyTextColor"
         },
         {
-          "type": "MacroKey",
-          "label": "Z",
-          "altLabel": "全",
+          "type": "AlphabetKey",
+          "main": "z",
+          "alt": "全",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "Z"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -618,22 +150,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "X",
-          "altLabel": "切",
+          "type": "AlphabetKey",
+          "main": "x",
+          "alt": "切",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "X"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -644,22 +164,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "C",
-          "altLabel": "复",
+          "type": "AlphabetKey",
+          "main": "c",
+          "alt": "复",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "C"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -670,22 +178,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "V",
-          "altLabel": "贴",
+          "type": "AlphabetKey",
+          "main": "v",
+          "alt": "贴",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "V"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -696,22 +192,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "B",
-          "altLabel": "撤",
+          "type": "AlphabetKey",
+          "main": "b",
+          "alt": "撤",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "B"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -722,22 +206,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "N",
-          "altLabel": "重",
+          "type": "AlphabetKey",
+          "main": "n",
+          "alt": "重",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "N"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -748,22 +220,10 @@
           }
         },
         {
-          "type": "MacroKey",
-          "label": "M",
-          "altLabel": "首",
+          "type": "AlphabetKey",
+          "main": "m",
+          "alt": "首",
           "weight": 0.1,
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "M"
-                  }
-                ]
-              }
-            ]
-          },
           "swipe": {
             "macro": [
               {
@@ -1372,15 +832,14 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "Q",
+            "main": "q",
             "alt": "`",
-            "displayText": "Q",
             "weight": 0.14,
             "rowHeightPercent": 21.1
           },
           {
             "type": "AlphabetKey",
-            "main": "W",
+            "main": "w",
             "alt": "\"",
             "displayText": "W E",
             "sharedLetters": ["w", "e"],
@@ -1388,7 +847,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "R",
+            "main": "r",
             "alt": "+",
             "displayText": "R T",
             "sharedLetters": ["r", "t"],
@@ -1396,21 +855,19 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "Y",
+            "main": "y",
             "alt": "-",
-            "displayText": "Y",
             "weight": 0.14
           },
           {
             "type": "AlphabetKey",
-            "main": "U",
+            "main": "u",
             "alt": ":",
-            "displayText": "U",
             "weight": 0.14
           },
           {
             "type": "AlphabetKey",
-            "main": "I",
+            "main": "i",
             "alt": "?",
             "displayText": "I O",
             "sharedLetters": ["i", "o"],
@@ -1418,24 +875,22 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "P",
+            "main": "p",
             "alt": "\\",
-            "displayText": "P",
             "weight": 0.14
           }
         ],
         [
           {
             "type": "AlphabetKey",
-            "main": "A",
+            "main": "a",
             "alt": "@",
-            "displayText": "A",
             "weight": 0.14,
             "rowHeightPercent": 21.1
           },
           {
             "type": "AlphabetKey",
-            "main": "S",
+            "main": "s",
             "alt": "*",
             "displayText": "S D",
             "sharedLetters": ["s", "d"],
@@ -1443,7 +898,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "F",
+            "main": "f",
             "alt": "=",
             "displayText": "F G",
             "sharedLetters": ["f", "g"],
@@ -1451,14 +906,13 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "H",
+            "main": "h",
             "alt": "%",
-            "displayText": "H",
             "weight": 0.14
           },
           {
             "type": "AlphabetKey",
-            "main": "J",
+            "main": "j",
             "alt": "(",
             "displayText": "J K",
             "sharedLetters": ["j", "k"],
@@ -1466,9 +920,8 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "L",
+            "main": "l",
             "alt": ")",
-            "displayText": "L",
             "weight": 0.14
           }
         ],
@@ -1479,23 +932,10 @@
             "rowHeightPercent": 21.1
           },
           {
-            "type": "MacroKey",
-            "displayText": "Z",
-            "label": "Z",
+            "type": "AlphabetKey",
+            "main": "z",
             "swipeDownLabel": "全",
             "weight": 0.14,
-            "tap": {
-              "macro": [
-                {
-                  "type": "tap",
-                  "keys": [
-                    {
-                      "fcitx": "Z"
-                    }
-                  ]
-                }
-              ]
-            },
             "swipeDown": {
               "macro": [
                 {
@@ -1506,24 +946,12 @@
             }
           },
           {
-            "type": "MacroKey",
+            "type": "AlphabetKey",
+            "main": "x",
             "displayText": "X C",
             "sharedLetters": ["x", "c"],
-            "label": "X",
             "swipeDownLabel": "复",
             "weight": 0.14,
-            "tap": {
-              "macro": [
-                {
-                  "type": "tap",
-                  "keys": [
-                    {
-                      "fcitx": "X"
-                    }
-                  ]
-                }
-              ]
-            },
             "swipeDown": {
               "macro": [
                 {
@@ -1534,23 +962,10 @@
             }
           },
           {
-            "type": "MacroKey",
-            "displayText": "V",
-            "label": "V",
+            "type": "AlphabetKey",
+            "main": "v",
             "swipeDownLabel": "贴",
             "weight": 0.14,
-            "tap": {
-              "macro": [
-                {
-                  "type": "tap",
-                  "keys": [
-                    {
-                      "fcitx": "V"
-                    }
-                  ]
-                }
-              ]
-            },
             "swipeDown": {
               "macro": [
                 {
@@ -1561,24 +976,12 @@
             }
           },
           {
-            "type": "MacroKey",
+            "type": "AlphabetKey",
+            "main": "b",
             "displayText": "B N",
             "sharedLetters": ["b", "n"],
-            "label": "B",
             "swipeDownLabel": "切",
             "weight": 0.14,
-            "tap": {
-              "macro": [
-                {
-                  "type": "tap",
-                  "keys": [
-                    {
-                      "fcitx": "B"
-                    }
-                  ]
-                }
-              ]
-            },
             "swipeDown": {
               "macro": [
                 {
@@ -1589,23 +992,10 @@
             }
           },
           {
-            "type": "MacroKey",
-            "displayText": "M",
-            "label": "M",
+            "type": "AlphabetKey",
+            "main": "m",
             "swipeDownLabel": "首",
             "weight": 0.14,
-            "tap": {
-              "macro": [
-                {
-                  "type": "tap",
-                  "keys": [
-                    {
-                      "fcitx": "M"
-                    }
-                  ]
-                }
-              ]
-            },
             "swipeDown": {
               "macro": [
                 {
@@ -2214,7 +1604,7 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "Q",
+            "main": "q",
             "alt": "`",
             "displayText": "Q W",
             "sharedLetters": ["q", "w"],
@@ -2223,7 +1613,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "E",
+            "main": "e",
             "alt": "/",
             "displayText": "E R",
             "sharedLetters": ["e", "r"],
@@ -2231,7 +1621,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "T",
+            "main": "t",
             "alt": "-",
             "displayText": "T Y",
             "sharedLetters": ["t", "y"],
@@ -2239,7 +1629,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "U",
+            "main": "u",
             "alt": "=",
             "displayText": "U I",
             "sharedLetters": ["u", "i"],
@@ -2247,7 +1637,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "O",
+            "main": "o",
             "alt": "'",
             "displayText": "O P",
             "sharedLetters": ["o", "p"],
@@ -2257,7 +1647,7 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "A",
+            "main": "a",
             "alt": "\\",
             "displayText": "A S",
             "sharedLetters": ["a", "s"],
@@ -2266,7 +1656,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "D",
+            "main": "d",
             "alt": ":",
             "displayText": "D F",
             "sharedLetters": ["d", "f"],
@@ -2274,7 +1664,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "G",
+            "main": "g",
             "alt": "+",
             "displayText": "G H",
             "sharedLetters": ["g", "h"],
@@ -2282,7 +1672,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "J",
+            "main": "j",
             "alt": "`",
             "displayText": "J K",
             "sharedLetters": ["j", "k"],
@@ -2290,9 +1680,8 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "L",
+            "main": "l",
             "alt": "/",
-            "displayText": "L",
             "weight": 0.2
           }
         ],
@@ -2304,7 +1693,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "Z",
+            "main": "z",
             "alt": "'",
             "displayText": "Z X",
             "sharedLetters": ["z", "x"],
@@ -2312,7 +1701,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "C",
+            "main": "c",
             "alt": "\"",
             "displayText": "C V",
             "sharedLetters": ["c", "v"],
@@ -2320,7 +1709,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "B",
+            "main": "b",
             "alt": "?",
             "displayText": "B N",
             "sharedLetters": ["b", "n"],
@@ -2328,9 +1717,8 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "M",
+            "main": "m",
             "alt": "\\",
-            "displayText": "M",
             "weight": 0.175
           },
           {
@@ -2517,7 +1905,7 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "Q",
+            "main": "q",
             "alt": "`",
             "displayText": "QW",
             "sharedLetters": ["q", "w"],
@@ -2525,7 +1913,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "E",
+            "main": "e",
             "alt": "%",
             "displayText": "ER",
             "sharedLetters": ["e", "r"],
@@ -2533,14 +1921,13 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "T",
+            "main": "t",
             "alt": "1",
-            "displayText": "T",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "Y",
+            "main": "y",
             "alt": "2",
             "displayText": "YU",
             "sharedLetters": ["y", "u"],
@@ -2548,14 +1935,13 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "I",
+            "main": "i",
             "alt": "3",
-            "displayText": "I",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "O",
+            "main": "o",
             "alt": "/",
             "displayText": "OP",
             "sharedLetters": ["o", "p"],
@@ -2565,7 +1951,7 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "A",
+            "main": "a",
             "alt": "@",
             "displayText": "AS",
             "sharedLetters": ["a", "s"],
@@ -2573,7 +1959,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "D",
+            "main": "d",
             "alt": "\\",
             "displayText": "DF",
             "sharedLetters": ["d", "f"],
@@ -2581,28 +1967,25 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "G",
+            "main": "g",
             "alt": "4",
-            "displayText": "G",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "H",
+            "main": "h",
             "alt": "5",
-            "displayText": "H",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "J",
+            "main": "j",
             "alt": "6",
-            "displayText": "J",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "K",
+            "main": "k",
             "alt": "0",
             "displayText": "KL",
             "sharedLetters": ["k", "l"],
@@ -2612,21 +1995,19 @@
         [
           {
             "type": "AlphabetKey",
-            "main": "Z",
+            "main": "z",
             "alt": "~",
-            "displayText": "Z",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "X",
+            "main": "x",
             "alt": "\"",
-            "displayText": "X",
             "weight": 0.16666666666666666
           },
           {
             "type": "AlphabetKey",
-            "main": "C",
+            "main": "c",
             "alt": "7",
             "displayText": "CV",
             "sharedLetters": ["c", "v"],
@@ -2634,7 +2015,7 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "B",
+            "main": "b",
             "alt": "8",
             "displayText": "BN",
             "sharedLetters": ["b", "n"],
@@ -2642,9 +2023,8 @@
           },
           {
             "type": "AlphabetKey",
-            "main": "M",
+            "main": "m",
             "alt": "9",
-            "displayText": "M",
             "weight": 0.16666666666666666
           },
           {
