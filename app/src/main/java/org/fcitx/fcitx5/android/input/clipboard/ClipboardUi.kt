@@ -13,6 +13,7 @@ import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -267,7 +268,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val width = minOf(row.measuredWidth, (viewport - ctx.dp(16)).coerceAtLeast(ctx.dp(48)))
-        return PopupWindow(categoryScroller(row), width, wrapContent, true).apply {
+        return PopupWindow(categoryScroller(row), width, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
             isOutsideTouchable = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
             elevation = ctx.dp(6).toFloat()
