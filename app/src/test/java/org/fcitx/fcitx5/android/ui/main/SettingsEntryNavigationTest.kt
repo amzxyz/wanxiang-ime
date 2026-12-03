@@ -25,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxAPI
@@ -185,7 +186,10 @@ class SettingsEntryNavigationTest {
 
     @Test fun aboutOpensFromHomeAndFaqFollowsTheGuideAndOpensItsUrl() = page { activity, current ->
         val home = current()
-        home.preferenceScreen.find(activity.getString(R.string.about)).performClick()
+        val aboutEntry = home.preferenceScreen.find(activity.getString(R.string.about))
+        assertEquals(activity.getString(R.string.settings_home_about_version, BuildConfig.VERSION_NAME),
+            aboutEntry.summary.toString())
+        aboutEntry.performClick()
         val about = current() as AboutFragment
         val entries = about.preferenceScreen.entries()
         val guide = entries.indexOfFirst { it.title == activity.getString(R.string.direct_rime_about_guide) }

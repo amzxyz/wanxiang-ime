@@ -33,6 +33,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
+import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.databinding.SettingsHomeRimeActionsBinding
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
@@ -252,21 +253,21 @@ class MainFragment : PaddingPreferenceFragment() {
         @DrawableRes icon: Int,
         route: SettingsRoute,
         @StringRes summary: Int? = null
-    ) {
-        addPreference(object : Preference(requireContext()) {
-            override fun onBindViewHolder(holder: PreferenceViewHolder) {
-                super.onBindViewHolder(holder)
-                (holder.findViewById(android.R.id.summary) as? TextView)?.apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                }
+    ): Preference = object : Preference(requireContext()) {
+        override fun onBindViewHolder(holder: PreferenceViewHolder) {
+            super.onBindViewHolder(holder)
+            (holder.findViewById(android.R.id.summary) as? TextView)?.apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
             }
-        }.apply {
-            setup(getString(title), summary?.let { getString(it) }, icon) {
-                navigateWithAnim(route)
-            }
-            widgetLayoutResource = R.layout.preference_settings_navigation
-        })
+        }
+    }.apply {
+        setup(getString(title), summary?.let { getString(it) }, icon) {
+            navigateWithAnim(route)
+        }
+        widgetLayoutResource = R.layout.preference_settings_navigation
+    }.also {
+        addPreference(it)
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -385,7 +386,7 @@ class MainFragment : PaddingPreferenceFragment() {
                     R.string.about,
                     R.drawable.ic_baseline_info_24,
                     SettingsRoute.About
-                )
+                ).summary = getString(R.string.settings_home_about_version, BuildConfig.VERSION_NAME)
             }
 
             // 结果分类：仅在有查询时可见，条目在每次查询时重建。
