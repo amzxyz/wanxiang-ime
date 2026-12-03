@@ -97,16 +97,16 @@
     <string name="text_editing">文本编辑</string>
     <string name="text_editing_style">文本编辑风格</string>
     <string name="text_editing_style_default">默认风格</string>
-    <string name="text_editing_style_foxy_swipe">Foxy滑动风格</string>
-    <string name="text_editing_cursor_step">Foxy 光标移动步长</string>
-    <string name="text_editing_cursor_long_press_delay">Foxy 长按选取延迟</string>
+    <string name="text_editing_style_foxy_swipe">触控板</string>
+    <string name="text_editing_cursor_step">光标移动步长</string>
+    <string name="text_editing_cursor_long_press_delay">长按选取延迟</string>
     <string name="text_editing_cursor_prompt_move">触控板移动提示</string>
     <string name="text_editing_cursor_prompt_long_press">触控板长按提示</string>
     <string name="text_editing_cursor_prompt_selecting">触控板选取中提示</string>
     <string name="text_editing_cursor_prompt_release_selection">触控板结束选取提示</string>
     <string name="text_editing_prompt_default">留空则使用内置提示文字</string>
-    <string name="text_editing_edit_layout">编辑 Foxy 底部布局</string>
-    <string name="text_editing_edit_layout_summary">在键盘自定义中编辑 text_editor 布局</string>
+    <string name="text_editing_edit_layout">编辑底部按键</string>
+    <string name="text_editing_edit_layout_summary">在键盘自定义中调整文本编辑按键</string>
     <string name="text_keyboard_layout_copy_source_text_editor">text_editor（文本编辑）</string>
     <string name="text_editing_abc">ABC</string>
     <string name="text_editing_select_all_short">全选</string>
@@ -649,8 +649,8 @@
     <string name="emoji_skin_tone_type_6">🏿 深肤色 (Type-6)</string>
     <string name="hide_unsupported_emojis">隐藏不支持的表情</string>
     <string name="symbol_panel_style">符号面板风格</string>
-    <string name="symbol_panel_style_sidebar">左侧分组栏（Foxy 风格）</string>
-    <string name="symbol_panel_style_bottom_bar">底部栏（Gboard 风格）</string>
+    <string name="symbol_panel_style_sidebar">左侧</string>
+    <string name="symbol_panel_style_bottom_bar">底栏</string>
     <string name="key_border_stroke">启用按键边框描边</string>
     <string name="special_key_oval_shape">使用 Gboard 风格的操作按键</string>
 
@@ -910,6 +910,13 @@
     <string name="fontset_sample_comment">注释示例</string>
     <string name="picker_category_fullwidth">全角</string>
     <string name="symbol_panel_recent">最近</string>
+    <string name="symbol_panel_width_full_short">全</string>
+    <string name="symbol_panel_width_half_short">半</string>
+    <string name="symbol_panel_width_mixed_short">混</string>
+    <string name="symbol_panel_width_full">全角</string>
+    <string name="symbol_panel_width_half">半角</string>
+    <string name="symbol_panel_width_mixed">混合全角和半角</string>
+    <string name="symbol_panel_width_key">%1$s，%2$s</string>
     <string name="symbol_catalog_symbols_title">自定义符号数据</string>
     <string name="symbol_catalog_emoji_title">自定义表情数据</string>
     <string name="symbol_catalog_kaomoji_title">自定义颜文字数据</string>

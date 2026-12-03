@@ -18,9 +18,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -129,6 +131,9 @@ class SymbolPanelUi(
         const val TAB_PADDING_H_DP = 12
 
         const val GRID_ITEM_HEIGHT_DP = 40
+        const val SYMBOL_ITEM = 0
+        const val RECENT_SYMBOL_ITEM = 1
+        const val WIDTH_MARK_SIZE_SP = 9f
 
         /** 每个面板保留最近十行记录，颜文字面板也按单列计算。 */
         const val RECENT_ROWS = 10
@@ -178,9 +183,11 @@ class SymbolPanelUi(
         border = KeyDef.Appearance.Border.Default
     )
 
+    private data class GridPage(val items: List<String>, val showWidth: Boolean = false)
+
     private val gridAdapter = object : RecyclerView.Adapter<GridHolder>() {
 
-        var items: List<String> = emptyList()
+        var page = GridPage(emptyList())
             set(value) {
                 if (field == value) return
                 field = value
@@ -188,10 +195,13 @@ class SymbolPanelUi(
                 notifyDataSetChanged()
             }
 
-        override fun getItemCount() = items.size
+        override fun getItemCount() = page.items.size
+
+        override fun getItemViewType(position: Int) = if (page.showWidth) RECENT_SYMBOL_ITEM else SYMBOL_ITEM
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GridHolder {
-            val keyView = TextKeyView(ctx, theme, keyAppearance)
+            val keyView = if (viewType == RECENT_SYMBOL_ITEM) RecentSymbolKey(ctx, theme, keyAppearance)
+                else TextKeyView(ctx, theme, keyAppearance)
             keyView.id = View.generateViewId()
             keyView.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, gridItemHeight
@@ -200,7 +210,47 @@ class SymbolPanelUi(
         }
 
         override fun onBindViewHolder(holder: GridHolder, position: Int) {
-            holder.bind(items[position])
+            holder.bind(page.items[position])
+        }
+    }
+
+    private class RecentSymbolKey(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) :
+        TextKeyView(ctx, theme, def) {
+        private val widthMark = TextView(ctx).apply {
+            id = View.generateViewId()
+            includeFontPadding = false
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setSingleLine(true)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, WIDTH_MARK_SIZE_SP)
+            setTextColor(resolveAltTextColor(theme.altKeyTextColor))
+        }
+
+        init {
+            val params = ConstraintLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                leftMargin = cornerLabelHorizontalSafeInset
+                bottomMargin = cornerLabelTopSafeInset
+            }
+            appearanceView.addView(widthMark, params)
+        }
+
+        override fun updateTheme(newTheme: Theme) {
+            super.updateTheme(newTheme)
+            widthMark.setTextColor(resolveAltTextColor(newTheme.altKeyTextColor))
+        }
+
+        fun bindWidth(text: String) {
+            val width = SymbolWidth.of(text)
+            widthMark.setText(width.mark)
+            contentDescription = context.getString(
+                R.string.symbol_panel_width_key, text, context.getString(width.description)
+            )
         }
     }
 
@@ -210,6 +260,7 @@ class SymbolPanelUi(
         fun bind(raw: String) {
             val text = policy.transform(raw)
             keyView.mainText.text = text
+            (keyView as? RecentSymbolKey)?.bindWidth(text)
             keyView.mainText.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
                 FontProviders.getFontSize("key_main_font", textSize)
@@ -680,7 +731,10 @@ class SymbolPanelUi(
 
     private fun applySelectedGroup() {
         val group = groups.getOrNull(selectedIndex)
-        gridAdapter.items = group?.symbols ?: emptyList()
+        gridAdapter.page = GridPage(
+            group?.symbols.orEmpty(),
+            showWidth = catalogType == SymbolCatalogType.Symbols && hasRecent && selectedIndex == 0
+        )
         if (group != null) {
             gridRecycler.scrollToPosition(0)
         }

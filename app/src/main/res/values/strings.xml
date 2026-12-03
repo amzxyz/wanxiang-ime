@@ -104,16 +104,16 @@
     <string name="text_editing">Text Editing</string>
     <string name="text_editing_style">Text editing style</string>
     <string name="text_editing_style_default">Default style</string>
-    <string name="text_editing_style_foxy_swipe">Foxy swipe style</string>
-    <string name="text_editing_cursor_step">Foxy cursor step</string>
-    <string name="text_editing_cursor_long_press_delay">Foxy long-press selection delay</string>
+    <string name="text_editing_style_foxy_swipe">Touchpad</string>
+    <string name="text_editing_cursor_step">Cursor step</string>
+    <string name="text_editing_cursor_long_press_delay">Long-press selection delay</string>
     <string name="text_editing_cursor_prompt_move">Cursor pad movement prompt</string>
     <string name="text_editing_cursor_prompt_long_press">Cursor pad long-press prompt</string>
     <string name="text_editing_cursor_prompt_selecting">Cursor pad selecting prompt</string>
     <string name="text_editing_cursor_prompt_release_selection">Cursor pad selection release prompt</string>
     <string name="text_editing_prompt_default">Leave empty to use the built-in prompt</string>
-    <string name="text_editing_edit_layout">Edit Foxy bottom layout</string>
-    <string name="text_editing_edit_layout_summary">Edit the text_editor layout in keyboard customization</string>
+    <string name="text_editing_edit_layout">Edit bottom keys</string>
+    <string name="text_editing_edit_layout_summary">Edit the text editing keys in keyboard customization</string>
     <string name="text_keyboard_layout_copy_source_text_editor">text_editor (Text Editing)</string>
     <string name="text_editing_abc">ABC</string>
     <string name="text_editing_select_all_short">All</string>
@@ -662,8 +662,8 @@
     <string name="emoji_skin_tone_type_6">🏿 Type-6</string>
     <string name="hide_unsupported_emojis">Hide unsupported Emojis</string>
     <string name="symbol_panel_style">Symbol panel style</string>
-    <string name="symbol_panel_style_sidebar">Sidebar groups (Foxy style)</string>
-    <string name="symbol_panel_style_bottom_bar">Bottom bar (Gboard style)</string>
+    <string name="symbol_panel_style_sidebar">Left</string>
+    <string name="symbol_panel_style_bottom_bar">Bottom bar</string>
     <string name="key_border_stroke">Enable stroke for key border</string>
     <string name="special_key_oval_shape">Use Gboard-style action keys</string>
     <!-- Text Keyboard Layout Editor -->
@@ -907,6 +907,13 @@
     <string name="fontset_sample_comment">Comment Note</string>
     <string name="picker_category_fullwidth">Fullwidth</string>
     <string name="symbol_panel_recent">Recent</string>
+    <string name="symbol_panel_width_full_short">Full</string>
+    <string name="symbol_panel_width_half_short">Half</string>
+    <string name="symbol_panel_width_mixed_short">Mix</string>
+    <string name="symbol_panel_width_full">Full-width</string>
+    <string name="symbol_panel_width_half">Half-width</string>
+    <string name="symbol_panel_width_mixed">Mixed widths</string>
+    <string name="symbol_panel_width_key">%1$s, %2$s</string>
     <string name="symbol_catalog_symbols_title">Custom symbol data</string>
     <string name="symbol_catalog_emoji_title">Custom emoji data</string>
     <string name="symbol_catalog_kaomoji_title">Custom kaomoji data</string>
