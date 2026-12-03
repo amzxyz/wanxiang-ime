@@ -37,7 +37,7 @@ internal class ClipboardFavoritesMigration(private val context: Context) : Migra
                         null
                     }
                 } ?: continue
-            db.execSQL("UPDATE clipboard SET text=? WHERE id=?", arrayOf(archived, id))
+            db.execSQL("UPDATE clipboard SET text=? WHERE id=?", arrayOf<Any?>(archived, id))
         }
     }
 }
