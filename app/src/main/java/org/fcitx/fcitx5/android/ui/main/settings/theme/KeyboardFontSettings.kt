@@ -58,7 +58,10 @@ internal class KeyboardFontSettings(private val ctx: Context, private val onChan
     private val fontsDir get() = ConfigProviders.provider.fontsetFile()?.parentFile
     private val entries = listOf(
         FontEntry("font", R.string.fontset_entry_font, R.string.fontset_sample_main),
-        FontEntry("key_main_font", R.string.fontset_entry_key_main, R.string.fontset_sample_main, 23f),
+        FontEntry(
+            "key_main_font", R.string.fontset_entry_key_main, R.string.fontset_sample_main,
+            FontProviders.DEFAULT_KEY_MAIN_FONT_SIZE,
+        ),
         FontEntry("key_alt_font", R.string.fontset_entry_key_alt, R.string.fontset_sample_alt, 10.67f),
         FontEntry("cand_font", R.string.fontset_entry_candidate, R.string.fontset_sample_candidate, FontProviders.DEFAULT_CANDIDATE_FONT_SIZE),
         FontEntry(FontProviders.KEY_COMMENT_FONT, R.string.fontset_entry_comment, R.string.fontset_sample_comment, FontProviders.DEFAULT_COMMENT_FONT_SIZE),

@@ -13,6 +13,7 @@ import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.theme.IconTheme
+import org.fcitx.fcitx5.android.input.font.FontProviders.DEFAULT_KEY_MAIN_FONT_SIZE
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
 import org.fcitx.fcitx5.android.input.picker.PickerWindow
@@ -48,7 +49,7 @@ class SymbolKey(
     if (swipeLabel.isNullOrEmpty() && swipeUpLabel.isNullOrEmpty() && swipeDownLabel.isNullOrEmpty()) {
         Appearance.Text(
             displayText = symbol,
-            textSize = 23f,
+            textSize = DEFAULT_KEY_MAIN_FONT_SIZE,
             percentWidth = percentWidth,
             variant = variant,
             textColor = textColor,
@@ -64,7 +65,7 @@ class SymbolKey(
             altText = swipeUpLabel ?: if (swipeDownLabel == null) swipeLabel.orEmpty() else "",
             altText1 = swipeDownLabel,
             character = symbol,
-            textSize = 23f,
+            textSize = DEFAULT_KEY_MAIN_FONT_SIZE,
             percentWidth = percentWidth,
             variant = variant,
             textColor = textColor,
@@ -141,7 +142,7 @@ class AlphabetKey(
         displayText = displayText?.takeIf { it.isNotEmpty() } ?: sharedKeyDisplayText(sharedLetters) ?: character,
         altText = swipeUpLabel ?: if (swipeDownLabel == null) punctuation else "",
         character = character,
-        textSize = 23f,
+        textSize = DEFAULT_KEY_MAIN_FONT_SIZE,
         variant = variant,
         percentWidth = weight ?: 0.1f,
         textColor = textColor,
@@ -386,7 +387,7 @@ class CommaKey(
 ) : KeyDef(
     Appearance.ImageText(
         displayText = ",",
-        textSize = 23f,
+        textSize = DEFAULT_KEY_MAIN_FONT_SIZE,
         percentWidth = percentWidth,
         variant = variant,
         src = R.drawable.ic_baseline_tag_faces_24,
@@ -781,7 +782,7 @@ class MacroKey(
         altText = if (swipeUpLabel != null || swipeDownLabel != null) swipeUpLabel.orEmpty() else altLabel.orEmpty(),
         altText1 = swipeDownLabel,
         character = character,
-        textSize = 23f,
+        textSize = DEFAULT_KEY_MAIN_FONT_SIZE,
         percentWidth = percentWidth,
         variant = variant,
         textColor = textColor,

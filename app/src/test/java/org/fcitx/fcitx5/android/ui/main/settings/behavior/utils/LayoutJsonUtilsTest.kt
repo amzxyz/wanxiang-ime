@@ -38,6 +38,24 @@ class LayoutJsonUtilsTest {
     private fun row(json: String): JsonArray =
         Json.parseToJsonElement(json) as JsonArray
 
+    @Test
+    fun ordinaryKeycapsUseTheReducedDefaultMainFontSize() {
+        val keys = LayoutJsonUtils.parseKeyJsonArray(row("""
+            [
+              {"type": "AlphabetKey", "main": "a"},
+              {"type": "SymbolKey", "label": "。"},
+              {"type": "CommaKey"},
+              {"type": "MacroKey", "label": "快捷",
+                "tap": {"macro": [{"type": "text", "text": "快捷"}]}}
+            ]
+        """.trimIndent()))
+        assertEquals(4, keys.size)
+        for (key in keys) {
+            val appearance = requireNotNull(LayoutJsonUtils.createKeyDef(key)).appearance as KeyDef.Appearance.Text
+            assertEquals(key.type, 22f, appearance.textSize, 0f)
+        }
+    }
+
     /** A1: a row containing non-object elements must not throw. */
     @Test
     fun malformedRowElementsAreSkipped() {

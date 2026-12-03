@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.graphics.Rect
+import android.util.TypedValue
 import androidx.core.view.allViews
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -14,6 +15,8 @@ import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
+import org.fcitx.fcitx5.android.input.font.FontProviderApi
+import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
@@ -110,6 +113,45 @@ class TextKeyboardLabelsTest {
                 keys.forEach { it.performClick() }
                 assertEquals(listOf("q", "W", "e"), sent)
             } finally { keyboard.onDetach() }
+        }
+    }
+
+    @Test fun draftUsesTheCompactPresetKeycapSizesForItsLayoutId() {
+        val rows = Json.parseToJsonElement("""
+            [[
+              {"type":"AlphabetKey","main":"a","alt":"1"},
+              {"type":"AlphabetKey","main":"w","alt":"2","sharedLetters":["w","e"]}
+            ]]
+        """)
+        val context = RuntimeEnvironment.getApplication()
+        SplitKeyboardStateManager.init(context)
+        val ime = InputMethodEntry("draft")
+        val original = FontProviders.provider
+        FontProviders.provider = object : FontProviderApi by original {
+            override val fontSizeMap = mutableMapOf("key_main_font_size" to 25f)
+        }
+        fun keycapSizes(layoutKey: String, layoutId: String): List<Float> {
+            val keyboard = TextKeyboard(
+                context, ThemePreset.PixelLight, ime, isPreview = true,
+                previewEnglishLayout = false, previewUppercaseLetters = true,
+                previewLayout = JsonObject(mapOf(layoutKey to rows)), previewLayoutId = layoutId,
+            )
+            try {
+                keyboard.onInputMethodUpdate(ime)
+                return keyboard.allViews.filterIsInstance<AltTextKeyView>()
+                    .map { it.mainText.textSize }.toList()
+            } finally {
+                keyboard.onDetach()
+            }
+        }
+        fun sp(size: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, context.resources.displayMetrics)
+        try {
+            val compact = listOf(sp(25f * 0.80f), sp(25f * 0.74f))
+            assertEquals(compact, keycapSizes("draft", "builtin-zh-14"))
+            assertEquals(compact, keycapSizes("default", "builtin-zh-14"))
+            assertEquals(listOf(sp(25f), sp(25f)), keycapSizes("draft", "custom"))
+        } finally {
+            FontProviders.provider = original
         }
     }
 

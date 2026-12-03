@@ -890,6 +890,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             composingPreviewProvider = { previewComposing },
             englishLayoutProvider = { libraryLayout?.let { it.role == KeyboardRole.ENGLISH } },
             uppercaseLettersProvider = { libraryLayout?.uppercaseLetters },
+            layoutIdProvider = { libraryLayout?.id },
         )
     
     private val pendingEditorResults = LayoutEditorResultStore()

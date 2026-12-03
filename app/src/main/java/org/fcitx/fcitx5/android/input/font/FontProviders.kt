@@ -30,6 +30,8 @@ interface FontProviderApi {
 }
 
 object FontProviders {
+    const val DEFAULT_KEY_MAIN_FONT_SIZE = 22f
+
     /**
      * Font key for the candidate comment (e.g. Zhuyin / shape-code breakdown).
      * Comments are usually longer than the candidate text itself, so they get
@@ -140,7 +142,7 @@ object FontProviders {
         // First try to get specific font size for this key (e.g., "key_main_font_size"),
         // then fallback to key itself (backward compatibility), finally default.
         // Note: We intentionally do NOT fallback to "font_size" to avoid
-        // overriding specific defaults (e.g., key_main_font=23sp, key_alt_font=10.67sp)
+        // overriding specific defaults (e.g., key_main_font and key_alt_font).
         val specificSize = sizeMap["${key}_size"]
         val size = sizeMap[key]
         val resolved = when {

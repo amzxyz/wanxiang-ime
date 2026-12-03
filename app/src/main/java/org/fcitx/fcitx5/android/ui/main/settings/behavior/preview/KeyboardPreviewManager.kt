@@ -29,6 +29,7 @@ import org.fcitx.fcitx5.android.core.AuxBarAction
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import org.fcitx.fcitx5.android.input.keyboard.LayoutVariant
 import org.fcitx.fcitx5.android.input.editing.FoxyTextEditingUi
@@ -79,6 +80,7 @@ class KeyboardPreviewManager(
     private val composingPreviewProvider: () -> Boolean = { false },
     private val englishLayoutProvider: () -> Boolean? = { null },
     private val uppercaseLettersProvider: () -> Boolean? = { null },
+    private val layoutIdProvider: () -> String? = { null },
 ) {
     private var previewKeyboard: TextKeyboard? = null
     private var previewTextEditingView: View? = null
@@ -104,6 +106,8 @@ class KeyboardPreviewManager(
      */
     private data class PreviewSignature(
         val layoutName: String,
+        val layoutId: String?,
+        val fontGeneration: Long,
         val subModeLabel: String?,
         val effectiveSubModeKey: String?,
         val themeName: String,
@@ -136,6 +140,7 @@ class KeyboardPreviewManager(
         val composingPreview = composingPreviewProvider() && layoutName != TEXT_EDITOR_LAYOUT_NAME
         val englishLayout = englishLayoutProvider()
         val uppercaseLetters = uppercaseLettersProvider()
+        val layoutId = layoutIdProvider()
         // 正在编辑分体布局时，预览的就是那一份。它挂在**当前子布局**下面
         // （`rime:倉頡五代:__variant__:split`），与方案专用布局是并列的两条分支，必须单独解析。
         val variantEntryKey = splitEntryKey(
@@ -177,6 +182,8 @@ class KeyboardPreviewManager(
         // TextKeyboard (see E9).
         val signature = PreviewSignature(
             layoutName = layoutName,
+            layoutId = layoutId,
+            fontGeneration = FontProviders.fontGeneration,
             subModeLabel = previewSubModeLabel,
             effectiveSubModeKey = effectiveLayoutKey,
             themeName = theme.name,
@@ -218,6 +225,7 @@ class KeyboardPreviewManager(
                     englishLayout,
                     uppercaseLetters,
                     tempJson,
+                    layoutId,
                 )
             }
             if (composingPreview) previewKeyboard?.onCompositionStateChanged(true)
@@ -371,6 +379,7 @@ class KeyboardPreviewManager(
         englishLayout: Boolean?,
         uppercaseLetters: Boolean?,
         layoutJson: JsonObject,
+        layoutId: String?,
     ) {
         val theme = ThemeManager.activeTheme
 
@@ -385,9 +394,11 @@ class KeyboardPreviewManager(
             base = TextKeyboard.ime
         )
 
-        previewKeyboard = TextKeyboard(context, theme, previewIme, isPreview = true,
+        previewKeyboard = TextKeyboard(
+            context, theme, previewIme, isPreview = true,
             previewEnglishLayout = englishLayout, previewUppercaseLetters = uppercaseLetters,
-            previewLayout = layoutJson).apply {
+            previewLayout = layoutJson, previewLayoutId = layoutId,
+        ).apply {
             // 形态覆盖要在 [onAttach]/[refreshStyle] **之前**设好：预览容器宽度永远够不到
             // 分体阈值，不覆盖的话第一趟布局就会退回竖屏停靠，多一次重建不说，那一帧的
             // 按键位置也是错的。

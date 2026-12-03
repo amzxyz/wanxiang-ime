@@ -20,6 +20,7 @@ internal class TextKeyboardLayoutState(
     var ime: InputMethodEntry? = null,
     val previewUppercaseLetters: Boolean? = null,
     val previewLayout: JsonObject? = null,
+    val previewLayoutId: String? = null,
 ) {
     // Editor instances can render different drafts under the same layout name.
     val draftKeyDefs = previewLayout?.let { mutableMapOf<String, List<List<KeyDef>>>() }

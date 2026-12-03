@@ -78,8 +78,12 @@ class TextKeyboard private constructor(
         previewEnglishLayout: Boolean? = null,
         previewUppercaseLetters: Boolean? = null,
         previewLayout: JsonObject? = null,
-    ) : this(context, theme, beginConstruction(TextKeyboardLayoutState(initialIme, previewUppercaseLetters, previewLayout)),
-        isPreview, previewEnglishLayout)
+        previewLayoutId: String? = null,
+    ) : this(
+        context, theme,
+        beginConstruction(TextKeyboardLayoutState(initialIme, previewUppercaseLetters, previewLayout, previewLayoutId)),
+        isPreview, previewEnglishLayout
+    )
 
     /**
      * Assigned only after the superclass constructor has returned: [BaseKeyboard]'s init block
@@ -1336,6 +1340,7 @@ class TextKeyboard private constructor(
             val legacyTargetIsUp = legacySwipeTargetIsUp()
             val variant = state.variant
             val draft = state.previewLayout
+            val draftLayoutId = state.previewLayoutId.takeIf { draft != null }
             val json = draft ?: textLayoutJson
             val cache = state.draftKeyDefs ?: cachedKeyDefLayouts
             val cachePrefix = if (draft == null) cacheKeyPrefix() else PREVIEW_CACHE_PREFIX
@@ -1351,6 +1356,19 @@ class TextKeyboard private constructor(
                     variant,
                     subModeCandidates(subModeLabel, schemaId, subModeName)
                 )
+
+            fun parseMainKeyRows(rows: JsonArray, layoutId: String?): List<List<KeyDef>> {
+                val compactLabels = layoutId != null && layoutId in BuiltinLayoutCatalog.COMPACT_CHINESE_LAYOUT_IDS
+                return rows.map { row ->
+                    LayoutJsonUtils.parseKeyJsonArray(row.jsonArray, showLangSwitch).mapNotNull { key ->
+                        LayoutJsonUtils.createKeyDef(key, subModeLabel, schemaId, subModeName, legacyTargetIsUp)
+                            ?.also { def ->
+                                def.appearance.compactKeyLabels = compactLabels &&
+                                    (def is AlphabetKey || def is MacroKey)
+                            }
+                    }
+                }
+            }
 
             // Cache by the display text actually produced, not by the raw schema label.
             // Layouts without schema-specific displayText therefore share one parsed KeyDef
@@ -1514,20 +1532,9 @@ class TextKeyboard private constructor(
                         ?: parseAuxBarConfig(rowsElement)
                     state.auxBarKeys = parseAuxBarKeys(layout.content)
                         .ifEmpty { parseAuxBarKeys(rowsElement) }
-                    val compactLabels = layout.id in BuiltinLayoutCatalog.COMPACT_CHINESE_LAYOUT_IDS
                     val key = "${cachePrefix}layout:${layout.id}:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(rows)}:legacyUp=$legacyTargetIsUp"
                     state.rowCacheKey = key
-                    return cache.getOrPut(key) {
-                        rows.map { row ->
-                            LayoutJsonUtils.parseKeyJsonArray(row.jsonArray, showLangSwitch).mapNotNull {
-                                LayoutJsonUtils.createKeyDef(it, subModeLabel, schemaId, subModeName, legacyTargetIsUp)
-                                    ?.also { def ->
-                                        def.appearance.compactKeyLabels = compactLabels &&
-                                            (def is AlphabetKey || def is MacroKey)
-                                    }
-                            }
-                        }
-                    }
+                    return cache.getOrPut(key) { parseMainKeyRows(rows, layout.id) }
                 }
             }
 
@@ -1573,20 +1580,7 @@ class TextKeyboard private constructor(
                             val cacheSubMode = matchedSubModeKey ?: "default"
                             val cacheKey = "$cachePrefix$layoutKey:$cacheSubMode:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
                             state.rowCacheKey = cacheKey
-                            return cache.getOrPut(cacheKey) {
-                                layoutArray.map { rowElement ->
-                                    LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
-                                        .mapNotNull {
-                                            LayoutJsonUtils.createKeyDef(
-                                                key = it,
-                                                subModeLabel = subModeLabel,
-                                                schemaId = schemaId,
-                                                subModeName = subModeName,
-                                                legacyTargetIsUp = legacyTargetIsUp
-                                            )
-                                        }
-                                }
-                            }
+                            return cache.getOrPut(cacheKey) { parseMainKeyRows(layoutArray, draftLayoutId) }
                         }
                     }
 
@@ -1612,20 +1606,7 @@ class TextKeyboard private constructor(
                         if (layoutArray != null) {
                             val cacheKey = "${cachePrefix}default:${variant.name}:$showLangSwitch:${if (draft == null) lastRawModified else 0L}:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
                             state.rowCacheKey = cacheKey
-                            return cache.getOrPut(cacheKey) {
-                                layoutArray.map { rowElement ->
-                                    LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
-                                        .mapNotNull {
-                                            LayoutJsonUtils.createKeyDef(
-                                                it,
-                                                subModeLabel = subModeLabel,
-                                                schemaId = schemaId,
-                                                subModeName = subModeName,
-                                                legacyTargetIsUp = legacyTargetIsUp
-                                            )
-                                        }
-                                }
-                            }
+                            return cache.getOrPut(cacheKey) { parseMainKeyRows(layoutArray, draftLayoutId) }
                         }
                     }
                 }

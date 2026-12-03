@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,7 @@ class KeyboardFontSettingsTest {
         val context = RuntimeEnvironment.getApplication()
         val default = context.getString(R.string.default_)
         val slots = listOf(
-            Triple("key_main_font", 23f, "23"),
+            Triple("key_main_font", FontProviders.DEFAULT_KEY_MAIN_FONT_SIZE, "22"),
             Triple("key_alt_font", 10.67f, "10.67"),
             Triple("cand_font", 20f, "20"),
             Triple("comment_font", 14f, "14"),
