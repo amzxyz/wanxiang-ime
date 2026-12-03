@@ -8,12 +8,13 @@
     <string name="layout_editor_delete_layout">Delete current arrangement…</string>
     <string name="layout_editor_normal">Regular</string>
     <string name="layout_editor_split">Split arrangement</string>
+    <string name="layout_editor_expand_keyboard_details">Expand keyboard details</string>
+    <string name="layout_editor_collapse_keyboard_details">Collapse keyboard details</string>
     <string name="text_keyboard_layout_composing_preview">Composing</string>
     <string name="text_keyboard_layout_composing_preview_helper">Preview compose-aware key definitions as active. This only changes the preview, not the layout or live keyboard state.</string>
     <string name="layout_editor_inherited">Using the default layout; edits also affect schemas that inherit it.</string>
     <string name="layout_editor_own">Editing this schema’s dedicated layout</string>
     <string name="layout_editor_base">Editing the default layout</string>
-    <string name="layout_editor_save">Save layout</string>
     <string name="layout_editor_dirty">Unsaved changes</string>
     <string name="layout_editor_saved">No unsaved changes</string>
     <string name="layout_editor_undo">Undo</string>
@@ -93,7 +94,6 @@
     <string name="keyboard_library_delete">Delete keyboard</string>
     <string name="keyboard_library_error">Keyboard library operation failed. Check logs.</string>
     <string name="keyboard_library_schema_unavailable">Target scheme or input session unavailable. The current selection was kept.</string>
-    <string name="keyboard_library_details">Keyboard details</string>
     <string name="keyboard_library_save_as">Save as new keyboard</string>
     <string name="keyboard_library_supported">Supported scheme IDs (comma separated)</string>
     <string name="keyboard_library_target">Target scheme ID (optional)</string>
@@ -107,7 +107,6 @@
     <string name="layout_editor_preview_composing">Composing preview</string>
     <string name="layout_editor_uppercase_letters">Uppercase default letter keycaps</string>
     <string name="layout_editor_uppercase_overridden">Custom text overrides keyboard capitalization</string>
-    <string name="layout_editor_cancel_editing">Cancel</string>
     <string name="layout_editor_save_success">Keyboard layout saved</string>
     <string name="layout_editor_edit_details">Name and purpose</string>
     <string name="layout_editor_settings_expanded">Expanded</string>

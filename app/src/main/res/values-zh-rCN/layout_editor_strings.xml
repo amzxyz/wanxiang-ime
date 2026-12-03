@@ -8,12 +8,13 @@
     <string name="layout_editor_delete_layout">删除当前排列…</string>
     <string name="layout_editor_normal">普通排列</string>
     <string name="layout_editor_split">分体排列</string>
+    <string name="layout_editor_expand_keyboard_details">展开键盘信息</string>
+    <string name="layout_editor_collapse_keyboard_details">收起键盘信息</string>
     <string name="text_keyboard_layout_composing_preview">合成中</string>
     <string name="text_keyboard_layout_composing_preview_helper">勾选后在预览中显示合成中按键定义的效果，不会修改布局或当前输入状态。</string>
     <string name="layout_editor_inherited">当前使用默认布局；修改也会影响其他继承它的方案。</string>
     <string name="layout_editor_own">正在编辑当前方案的专用布局</string>
     <string name="layout_editor_base">正在编辑默认布局</string>
-    <string name="layout_editor_save">保存布局</string>
     <string name="layout_editor_dirty">有未保存修改</string>
     <string name="layout_editor_saved">无未保存修改</string>
     <string name="layout_editor_undo">撤销</string>
@@ -93,7 +94,6 @@
     <string name="keyboard_library_delete">删除键盘</string>
     <string name="keyboard_library_error">键盘库操作失败，请查看日志</string>
     <string name="keyboard_library_schema_unavailable">目标方案或输入会话不可用，未改变键盘选择</string>
-    <string name="keyboard_library_details">键盘信息</string>
     <string name="keyboard_library_save_as">另存为新键盘</string>
     <string name="keyboard_library_supported">支持的方案 ID（逗号分隔）</string>
     <string name="keyboard_library_target">目标方案 ID（可留空）</string>
@@ -107,7 +107,6 @@
     <string name="layout_editor_preview_composing">输入中预览</string>
     <string name="layout_editor_uppercase_letters">默认字母键帽显示大写</string>
     <string name="layout_editor_uppercase_overridden">已填写显示文本，此键使用自定义字样</string>
-    <string name="layout_editor_cancel_editing">取消编辑</string>
     <string name="layout_editor_save_success">键盘布局已保存</string>
     <string name="layout_editor_edit_details">名称和用途</string>
     <string name="layout_editor_settings_expanded">已展开</string>

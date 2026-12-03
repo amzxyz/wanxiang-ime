@@ -8,12 +8,13 @@
     <string name="layout_editor_delete_layout">刪除目前排列…</string>
     <string name="layout_editor_normal">一般排列</string>
     <string name="layout_editor_split">分離式排列</string>
+    <string name="layout_editor_expand_keyboard_details">展開鍵盤資訊</string>
+    <string name="layout_editor_collapse_keyboard_details">收合鍵盤資訊</string>
     <string name="text_keyboard_layout_composing_preview">合成中</string>
     <string name="text_keyboard_layout_composing_preview_helper">勾選後在預覽中顯示合成中按鍵定義的效果，不會修改佈局或目前輸入狀態。</string>
     <string name="layout_editor_inherited">目前使用預設配置；修改也會影響其他繼承此配置的方案。</string>
     <string name="layout_editor_own">正在編輯目前方案的專用配置</string>
     <string name="layout_editor_base">正在編輯預設配置</string>
-    <string name="layout_editor_save">儲存配置</string>
     <string name="layout_editor_dirty">有未儲存的修改</string>
     <string name="layout_editor_saved">沒有未儲存的修改</string>
     <string name="layout_editor_undo">復原</string>
@@ -64,7 +65,6 @@
     <string name="layout_editor_preview_composing">輸入中預覽</string>
     <string name="layout_editor_uppercase_letters">預設字母鍵面顯示大寫</string>
     <string name="layout_editor_uppercase_overridden">已填寫顯示文字，此鍵使用自訂字樣</string>
-    <string name="layout_editor_cancel_editing">取消編輯</string>
     <string name="layout_editor_save_success">鍵盤配置已儲存</string>
     <string name="layout_editor_edit_details">名稱與用途</string>
     <string name="layout_editor_settings_expanded">已展開</string>
