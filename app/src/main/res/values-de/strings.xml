@@ -152,7 +152,6 @@
     <string name="theme_name_empty">Themenname darf nicht leer sein</string>
     <string name="skip">Überspringen</string>
     <string name="none">Kein</string>
-    <string name="keep_keyboard_letters_uppercase">Großbuchstaben</string>
     <string name="choose_input_method">Eingabemethode auswählen</string>
     <string name="edit_clipboard">Zwischenablage bearbeiten</string>
     <string name="clipboard_edit_text_hint">Inhalt der Zwischenablage</string>
@@ -268,9 +267,6 @@
     <string name="text_keyboard_layout_key_color_monet_unavailable">Monet-Dynamikfarbe nicht verfügbar</string>
     <string name="text_keyboard_layout_layout_name">Layoutname</string>
     <string name="text_keyboard_layout_layout_name_hint">z. B.: rime, pinyin</string>
-    <string name="numeric_layout_override_title">Tastaturlayout für Zahlenfelder</string>
-    <string name="numeric_layout_override_builtin">Integrierter Ziffernblock</string>
-    <string name="numeric_layout_override_unavailable">%1$s (im aktuellen Profil nicht verfügbar)</string>
     <string name="text_keyboard_layout_copy_from">Aus bestehendem Layout kopieren</string>
     <string name="text_keyboard_layout_name_empty">Layoutname darf nicht leer sein</string>
     <string name="text_keyboard_layout_delete_key_confirm">Diese Taste löschen?</string>

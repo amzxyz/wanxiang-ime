@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import splitties.dimensions.dp
 
@@ -27,6 +28,14 @@ internal class KeyboardEditorWorkspace(
     init {
         isFillViewport = true
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun revealPreview(preview: View) {
+        content.doOnLayout {
+            val rect = Rect(0, 0, preview.width, preview.height)
+            content.offsetDescendantRectToMyCoords(preview, rect)
+            scrollTo(0, rect.top)
+        }
     }
 
     fun revealProperties(properties: View) {

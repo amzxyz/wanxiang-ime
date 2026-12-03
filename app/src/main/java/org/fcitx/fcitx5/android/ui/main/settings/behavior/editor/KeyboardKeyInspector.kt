@@ -8,6 +8,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorForm
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorResultHost
 import android.view.Gravity
 import androidx.appcompat.widget.PopupMenu
+import com.google.android.material.checkbox.MaterialCheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.fcitx.fcitx5.android.R
@@ -36,6 +37,16 @@ internal class KeyboardKeyInspector(context: Context) : LinearLayout(context) {
         addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(moreButton)
         addView(doneButton)
+    }
+
+    private val overriddenUppercase = MaterialCheckBox(context).apply {
+        setText(R.string.layout_editor_uppercase_overridden)
+        isEnabled = false
+        visibility = GONE
+    }
+
+    fun showOverriddenUppercase(show: Boolean) {
+        overriddenUppercase.visibility = if (show) VISIBLE else GONE
     }
 
     private fun showKeyMenu() {
@@ -72,6 +83,7 @@ internal class KeyboardKeyInspector(context: Context) : LinearLayout(context) {
         form = editor
         lastEmitted = editor.validatedDraft(showErrors = false) ?: key
         addView(controls)
+        addView(overriddenUppercase)
         addView(editor.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         editor.onChange = { editor.validatedDraft(showErrors = false)?.let(::publishDraft) }
         resultHost?.bind(editor)

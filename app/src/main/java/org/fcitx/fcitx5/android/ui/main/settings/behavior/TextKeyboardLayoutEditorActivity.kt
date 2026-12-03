@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
 import org.fcitx.fcitx5.android.ui.common.SettingsChoiceDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.setSettingsChoices
+import org.fcitx.fcitx5.android.ui.common.showSettingsChoices
 
 import org.fcitx.fcitx5.android.ui.common.MaterialSpinner
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -24,6 +25,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -81,6 +83,9 @@ import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.ConfigProvider
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
+import org.fcitx.fcitx5.android.input.config.BuiltinLayoutCatalog
+import org.fcitx.fcitx5.android.input.config.KeyboardCompanions
+import org.fcitx.fcitx5.android.input.config.KeyboardLayoutCatalog
 import org.fcitx.fcitx5.android.input.config.KeyboardLayoutDefinition
 import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import kotlinx.serialization.json.Json
@@ -235,32 +240,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
      */
     private var previewComposing: Boolean = false
 
-    private val composingPreviewCheckBox by lazy {
-        com.google.android.material.checkbox.MaterialCheckBox(this).apply {
-            text = getString(R.string.text_keyboard_layout_composing_preview)
-            isChecked = previewComposing
-            minHeight = dp(48)
-            textSize = 12f
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            setOnCheckedChangeListener { _, isChecked -> onComposingPreviewToggled(isChecked) }
-            setOnLongClickListener {
-                showToast(getString(R.string.text_keyboard_layout_composing_preview_helper))
-                true
-            }
+    private val compositionPreviewButton by lazy {
+        EditorUi.button(this, R.string.layout_editor_preview_regular, tonal = true) {
+            onComposingPreviewToggled(!previewComposing)
+        }.apply {
+            setIconResource(R.drawable.ic_baseline_swap_horiz_24)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, getString(R.string.layout_editor_preview_toggle))
         }
     }
 
-    /**
-     * 「分体键盘布局」勾选框，紧跟在子布局下拉框下面。
-     *
-     * 勾上就进入**当前子布局**的分体布局编辑；该子布局还没有分体布局时，先弹一个
-     * 确认框问是否从它当前的排列新建一份——不静默创建，因为"新建"是一次真实的未保存
-     * 修改，用户可能只是想看看有没有。
-     *
-     * 没有做成下拉框里的第三个选项：分体布局不是"另一份子布局"，而是当前子布局的一个
-     * 附加排列。做成下拉项会让"仓颉的分体布局"和"仓颉"看起来是并列的两份，用户很容易
-     * 以为要先把下拉框切到某个选项才能改分体。
-     */
+    /** Switches the edited arrangement of the current layout. */
     private val splitLayoutCheckBox by lazy {
         com.google.android.material.checkbox.MaterialCheckBox(this).apply {
             text = getString(R.string.layout_editor_split)
@@ -279,24 +268,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
     }
 
-    /** 子布局下拉框下面的合成态预览与分体布局选项。 */
-    private val subModeOptionsColumn by lazy {
+    private val splitLayoutOptions by lazy {
         LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(2))
-            addView(
-                composingPreviewCheckBox,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            )
-            addView(
-                splitLayoutCheckBox,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT).apply { weight = 1f }
-            )
-            addView(
-                splitLayoutStatusLabel,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            )
+            addView(splitLayoutCheckBox, LinearLayout.LayoutParams(0, wrapContent, 1f))
+            addView(splitLayoutStatusLabel, LinearLayout.LayoutParams(wrapContent, wrapContent))
         }
     }
 
@@ -338,13 +314,170 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         EditorUi.icon(this, R.drawable.ic_baseline_redo_24, R.string.layout_editor_redo) { restoreHistory(true) }
     }
 
+    private var keyboardSettingsExpanded = false
+    private var updatingLayoutSettings = false
+    private val keyboardSettingsButton by lazy {
+        EditorUi.button(this, R.string.keyboard_library_details) {
+            setKeyboardSettingsExpanded(!keyboardSettingsExpanded)
+        }.apply {
+            iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+            setIconResource(R.drawable.ic_baseline_expand_more_24)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+    }
+    private val uppercaseLettersCheckBox by lazy {
+        com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            setText(R.string.layout_editor_uppercase_letters)
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, checked ->
+                if (!updatingLayoutSettings) {
+                    libraryLayout = libraryLayout?.copy(uppercaseLetters = checked)
+                    currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
+                    updateSaveButtonState()
+                }
+            }
+        }
+    }
+    private val companionButtons by lazy {
+        listOf(KeyboardRole.ENGLISH, KeyboardRole.NUMBER, KeyboardRole.SYMBOL).associateWith { role ->
+            EditorUi.button(this, libraryRoleLabel(role)) {
+                if (finishInlineEdit()) chooseKeyboardCompanion(role)
+            }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setIconResource(R.drawable.ic_baseline_expand_more_24)
+                iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
+            }
+        }
+    }
+    private val groupSettings by lazy {
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(settingsSectionLabel(R.string.keyboard_library_group))
+            companionButtons.values.forEach { addView(it, LinearLayout.LayoutParams(matchParent, wrapContent)) }
+        }
+    }
+    private val keyboardSettings by lazy {
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(uppercaseLettersCheckBox, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(splitLayoutOptions, LinearLayout.LayoutParams(matchParent, wrapContent))
+            if (libraryMode) {
+                addView(groupSettings, LinearLayout.LayoutParams(matchParent, wrapContent))
+                addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.layout_editor_edit_details) {
+                    if (finishInlineEdit()) editLibraryDetails()
+                })
+            }
+            addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.text_keyboard_layout_layout_height_override) {
+                if (finishInlineEdit()) openLayoutHeightOverrideDialog()
+            })
+            addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.text_keyboard_layout_aux_bar) {
+                if (finishInlineEdit()) openAuxBarDialog()
+            })
+        }
+    }
+
+    private fun setKeyboardSettingsExpanded(expanded: Boolean) {
+        keyboardSettingsExpanded = expanded
+        keyboardSettings.visibility = if (expanded) View.VISIBLE else View.GONE
+        keyboardSettingsButton.setIconResource(if (expanded) R.drawable.ic_baseline_expand_less_24
+            else R.drawable.ic_baseline_expand_more_24)
+        androidx.core.view.ViewCompat.setStateDescription(keyboardSettingsButton,
+            getString(if (expanded) R.string.layout_editor_settings_expanded else R.string.layout_editor_settings_collapsed))
+        if (expanded) updateLayoutSettingsControls()
+    }
+
     private val contextContainer by lazy {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), 0)
+            setPadding(dp(16), dp(8), dp(16), 0)
             addView(spinnerContainer)
-            addView(subModeOptionsColumn)
+            addView(keyboardSettingsButton, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(keyboardSettings, LinearLayout.LayoutParams(matchParent, wrapContent))
             addView(createDedicatedButton)
+            addView(compositionPreviewButton, LinearLayout.LayoutParams(matchParent, wrapContent))
+        }
+    }
+
+    private fun hasExplicitDisplayText(key: Map<*, *>): Boolean = when (val text = key["displayText"]) {
+        is String -> text.isNotEmpty()
+        is Map<*, *> -> text.values.any { it is String && it.isNotEmpty() }
+        else -> false
+    }
+
+    private fun isLetterKey(key: Map<*, *>): Boolean {
+        val label = when (key["type"]) {
+            "AlphabetKey" -> key["main"]
+            "MacroKey" -> key["label"]
+            else -> null
+        } as? String
+        if (label?.singleOrNull()?.let { it in 'a'..'z' || it in 'A'..'Z' } != true) return false
+        if (key["type"] == "AlphabetKey") return true
+        val tap = key["tap"] as? Map<*, *> ?: return false
+        val step = (tap["macro"] as? List<*>)?.singleOrNull() as? Map<*, *> ?: return false
+        if (step["type"] != "tap") return false
+        val ref = (step["keys"] as? List<*>)?.singleOrNull() as? Map<*, *> ?: return false
+        val letter = (ref["fcitx"] as? String)?.singleOrNull() ?: return false
+        return letter in 'a'..'z' || letter in 'A'..'Z'
+    }
+
+    private fun updateLayoutSettingsControls() {
+        val selected = selectedKey?.let { entries[selectedLayoutKey]?.getOrNull(it.row)?.getOrNull(it.key) }
+        val shownKey = if (previewComposing) (selected?.get("composeOverride") as? Map<*, *>) ?: selected
+            else selected
+        inspector.showOverriddenUppercase(
+            libraryMode && shownKey != null && isLetterKey(shownKey) && hasExplicitDisplayText(shownKey))
+        if (!keyboardSettingsExpanded) return
+        val layout = libraryLayout
+        updatingLayoutSettings = true
+        uppercaseLettersCheckBox.visibility = if (layout != null) View.VISIBLE else View.GONE
+        fun usesAutomaticLabel(key: Map<*, *>) = isLetterKey(key) && !hasExplicitDisplayText(key)
+        uppercaseLettersCheckBox.isEnabled = layout != null && entries.values.any { rows ->
+            rows.any { row -> row.any { key ->
+                usesAutomaticLabel(key) || (key["composeOverride"] as? Map<*, *>)?.let(::usesAutomaticLabel) == true
+            } }
+        }
+        uppercaseLettersCheckBox.isChecked = layout?.uppercaseLetters == true
+        updatingLayoutSettings = false
+        if (libraryMode) {
+            val group = layout?.takeIf { it.role == KeyboardRole.CHINESE }
+                ?.let { libraryCatalog?.companionsFor(it) }
+            groupSettings.visibility = if (group != null) View.VISIBLE else View.GONE
+            if (group != null) companionButtons.forEach { (role, button) ->
+                val name = companionName(group.layoutId(role))
+                button.text = getString(R.string.keyboard_library_group_member, getString(libraryRoleLabel(role)), name)
+            }
+        }
+    }
+
+    private fun libraryRoleLabel(role: KeyboardRole) = when (role) {
+        KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
+        KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
+        KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
+        KeyboardRole.SYMBOL -> R.string.keyboard_library_role_symbol
+        KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
+    }
+
+    private fun companionName(id: String): String = libraryCatalog?.layouts?.get(id)?.name
+        ?: getString(if (id == BuiltinLayoutCatalog.SYMBOL_PICKER_ID) R.string.keyboard_library_default_symbol_picker
+            else R.string.default_)
+
+    private fun chooseKeyboardCompanion(role: KeyboardRole) {
+        val layout = libraryLayout?.takeIf { it.role == KeyboardRole.CHINESE } ?: return
+        val catalog = libraryCatalog ?: return
+        val group = catalog.companionsFor(layout)
+        val defaultId = BuiltinLayoutCatalog.defaultId(role)
+        val ids = listOf(defaultId) + catalog.layouts.values
+            .filter { it.role == role && it.id != defaultId && it.id != layout.id }
+            .sortedBy { it.name }
+            .map { it.id }
+        showSettingsChoices(this, ids.map(::companionName), ids.indexOf(group.layoutId(role)),
+            title = getString(libraryRoleLabel(role))) { index ->
+            if (group.layoutId(role) != ids[index]) {
+                libraryLayout = layout.copy(companions = group.withLayout(role, ids[index]))
+                updateSaveButtonState()
+            }
         }
     }
 
@@ -365,7 +498,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     deleteSnackbar?.dismiss()
                     inlineTransactionActive = true
                     LayoutKeyOperations.replaceKey(rows[position.row], position.key, draft)
-                    currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+                    currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
                     canvasOverlay.refresh()
                     updateSaveButtonState()
                 }
@@ -385,9 +518,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
     private val canvasOverlay: KeyboardCanvasOverlay by lazy {
         KeyboardCanvasOverlay(this).apply {
+            var keepPreviewVisible = false
             boundsProvider = { previewManager.keyBounds(currentRowsRef) }
-            onSelect = { selectKey(it, reveal = false) }
-            onShowInspector = { workspace.revealProperties(inspector) }
+            onSelect = {
+                val wasExpanded = keyboardSettingsExpanded
+                val selected = selectKey(it, reveal = false)
+                keepPreviewVisible = selected && wasExpanded
+                if (keepPreviewVisible) workspace.revealPreview(previewFrame)
+                selected
+            }
+            onShowInspector = { if (!keepPreviewVisible) workspace.revealProperties(inspector) }
             onMove = { source, target -> moveCanvasKey(source, target) }
         }
     }
@@ -403,6 +543,37 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                         R.string.layout_editor_canvas_unavailable else R.string.layout_editor_hint)
                 }
             }
+        }
+    }
+    private fun settingsSectionLabel(label: Int) = TextView(this).apply {
+        setText(label)
+        textSize = 13f
+        setTextColor(settingsColor(android.R.attr.textColorSecondary))
+        setPadding(dp(8), dp(8), dp(8), dp(4))
+        ViewCompat.setAccessibilityHeading(this, true)
+    }
+    private val splitPreviewTitle by lazy {
+        settingsSectionLabel(R.string.layout_editor_split_preview_active).apply { visibility = View.GONE }
+    }
+    private val referencePreviewContainer by lazy {
+        object : FrameLayout(this) {
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true
+        }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+    }
+    private val splitPreviewReference by lazy {
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(settingsSectionLabel(R.string.layout_editor_split_preview_reference))
+            addView(referencePreviewContainer, LinearLayout.LayoutParams(matchParent, wrapContent))
+        }
+    }
+    private val previewArea by lazy {
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(splitPreviewTitle)
+            addView(previewFrame, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(splitPreviewReference, LinearLayout.LayoutParams(matchParent, wrapContent))
         }
     }
     private val canvasHint by lazy {
@@ -446,7 +617,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
     }
     private val workspace by lazy {
-        KeyboardEditorWorkspace(this, contextContainer, actionStrip, previewFrame, listContainer)
+        KeyboardEditorWorkspace(this, contextContainer, actionStrip, previewArea, listContainer)
     }
     private val ui by lazy {
         LinearLayout(this).apply {
@@ -465,11 +636,13 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     private fun selectKey(position: EditorKeyPosition, reveal: Boolean = true, formState: Bundle? = null): Boolean {
         if (selectedKey == position && selectedLayoutKey == currentEditingLayoutKey()) {
+            if (keyboardSettingsExpanded) setKeyboardSettingsExpanded(false)
             if (reveal) workspace.revealProperties(inspector)
             return true
         }
         if (!finishInlineEdit()) return false
         val key = currentRowsRef.getOrNull(position.row)?.getOrNull(position.key) ?: return false
+        if (keyboardSettingsExpanded) setKeyboardSettingsExpanded(false)
         selectedKey = position
         selectedLayoutKey = currentEditingLayoutKey()
         val options = Intent().apply {
@@ -518,7 +691,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         inlineTransactionActive = false
         clearKeySelection()
         rowsAdapter?.updateRows(currentRowsRef)
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         updateSaveButtonState()
     }
 
@@ -527,17 +700,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // Selection must never remove the controls used to switch layout/schema/variant.
         spinnerContainer.visibility = View.VISIBLE
         addLayoutButton.visibility = if (libraryMode) View.GONE else View.VISIBLE
-        subModeOptionsColumn.visibility = View.VISIBLE
         val supportsCompositionPreview = currentLayout != TEXT_EDITOR_LAYOUT_NAME
-        if (!supportsCompositionPreview && previewComposing) {
-            previewComposing = false
-            composingPreviewCheckBox.setOnCheckedChangeListener(null)
-            composingPreviewCheckBox.isChecked = false
-            composingPreviewCheckBox.setOnCheckedChangeListener { _, isChecked ->
-                onComposingPreviewToggled(isChecked)
-            }
-        }
-        composingPreviewCheckBox.visibility = if (supportsCompositionPreview) View.VISIBLE else View.GONE
+        if (!supportsCompositionPreview) previewComposing = false
+        compositionPreviewButton.visibility = if (supportsCompositionPreview) View.VISIBLE else View.GONE
+        compositionPreviewButton.setText(if (previewComposing) R.string.layout_editor_preview_composing
+            else R.string.layout_editor_preview_regular)
+        updateLayoutSettingsControls()
         createDedicatedButton.visibility = if (previewSubModeLabel != null && currentLayout?.let { resolveExistingSubModeKey(it) == null } == true && !editingSplit) View.VISIBLE else View.GONE
         actionStrip.visibility = if (imeVisible) View.GONE else View.VISIBLE
         exitBackCallback?.isEnabled = !stateLoaded || selectedKey != null || hasChanges()
@@ -546,7 +714,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private fun onComposingPreviewToggled(isChecked: Boolean) {
         if (previewComposing == isChecked) return
         previewComposing = isChecked
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        updateEditingChrome()
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         canvasOverlay.refresh()
     }
 
@@ -555,7 +724,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val moved = LayoutKeyOperations.move(currentRowsRef, source, target) ?: return
         clearKeySelection()
         rowsAdapter?.updateRows(currentRowsRef)
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         updateSaveButtonState()
         selectKey(moved)
     }
@@ -572,7 +741,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         row.add(position.key + 1, copy)
         clearKeySelection()
         rowsAdapter?.notifyRowChanged(position.row)
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         updateSaveButtonState()
         selectKey(EditorKeyPosition(position.row, position.key + 1))
     }
@@ -586,7 +755,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         LayoutKeyOperations.removeKey(row, position.key)
         clearKeySelection()
         rowsAdapter?.notifyRowChanged(position.row)
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         updateSaveButtonState()
         showDeleteUndo()
     }
@@ -676,6 +845,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     private val provider: ConfigProvider = ConfigProviders.provider
     private var layoutFile: File? = null
+    private var libraryCatalog: KeyboardLayoutCatalog? = null
     private var libraryLayout: KeyboardLayoutDefinition? = null
     private var libraryBaseline: KeyboardLayoutDefinition? = null
     private var librarySaving = false
@@ -692,9 +862,29 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private var originalEntries: Map<String, List<List<Map<String, Any?>>>> = emptyMap()
 
     private val previewManager by lazy {
+        createPreviewManager(previewKeyboardContainer) { if (editingSplit) LayoutVariant.Split else LayoutVariant.Docked }
+    }
+    private var referencePreviewManager: KeyboardPreviewManager? = null
+
+    private fun updateKeyboardPreview(layoutName: String, label: String?) {
+        previewManager.updatePreview(layoutName, label, fcitxConnection)
+        val showReference = editingSplit && layoutName != TEXT_EDITOR_LAYOUT_NAME
+        splitPreviewTitle.visibility = if (showReference) View.VISIBLE else View.GONE
+        splitPreviewReference.visibility = splitPreviewTitle.visibility
+        if (showReference) {
+            val reference = referencePreviewManager ?: createPreviewManager(referencePreviewContainer) { LayoutVariant.Docked }
+                .also { referencePreviewManager = it }
+            reference.updatePreview(layoutName, label, fcitxConnection)
+        } else {
+            referencePreviewManager?.clear()
+            referencePreviewManager = null
+        }
+    }
+
+    private fun createPreviewManager(container: ViewGroup, variant: () -> LayoutVariant) =
         KeyboardPreviewManager(
             this,
-            previewKeyboardContainer,
+            container,
             dataManager.entries,
             layoutHeightPercentOverrideProvider = { layoutKey ->
                 val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -721,15 +911,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             subModeNameToIdProvider = {
                 subModeManager.nameToIdMap
             },
-            // 预览键盘宽度永远够不到分体阈值，不强制的话，用户编辑分体布局时看到的
-            // 却是普通排列的渲染——"改了没生效"的经典误判。
-            forcedVariantProvider = {
-                if (editingSplit) LayoutVariant.Split else LayoutVariant.Docked
-            },
+            forcedVariantProvider = variant,
             composingPreviewProvider = { previewComposing },
-            englishLayoutProvider = { libraryLayout?.let { it.role == KeyboardRole.ENGLISH } }
+            englishLayoutProvider = { libraryLayout?.let { it.role == KeyboardRole.ENGLISH } },
+            uppercaseLettersProvider = { libraryLayout?.uppercaseLetters },
         )
-    }
     
     private val pendingEditorResults = LayoutEditorResultStore()
 
@@ -798,7 +984,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
         if (visible) {
             rowsAdapter?.notifyRowChanged(rowIndex)
-            currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+            currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         }
         updateSaveButtonState()
         if (action == KeyEditorActivity.RESULT_ACTION_DELETE) showDeleteUndo()
@@ -825,7 +1011,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
         if (entry == currentEditingLayoutKey()) {
             refreshAuxBarKeysInDialog()
-            currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+            currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         }
         updateSaveButtonState()
     }
@@ -917,6 +1103,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private var pendingManagerAction: String? = null
     private var lastEditingTarget: String? = null
     private var saveMenuItem: MenuItem? = null
+    private var cancelEditingMenuItem: MenuItem? = null
+    private var legacySaving = false
+    private val savingLayout get() = librarySaving || legacySaving
+    private var savedThisEdit = false
     private val qrChunkCollector = QrChunkCollector()
 
     // 缓存 IMEs 用于 spinner 显示
@@ -974,6 +1164,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
             insets
         }
+        setKeyboardSettingsExpanded(savedInstanceState?.getBoolean(STATE_KEYBOARD_SETTINGS_EXPANDED) == true)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setTitle(R.string.edit_text_keyboard_layout)
@@ -1043,7 +1234,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
             pendingInlineKeyState = null
             applyPendingEditorResults()
-            run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+            run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
             if (libraryMode) return@launch
             maybePromptSwitchToFcitxIme()
 
@@ -1095,7 +1286,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // clear() also resets the short-circuit signature, which is required here: the layout
         // JSON is unchanged, so updatePreview alone would return early.
         previewManager.clear()
-        previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection)
+        referencePreviewManager?.clear()
+        updateKeyboardPreview(layoutName, resolvePreviewLabel())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1121,12 +1313,17 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // normalizeEditingSplit() 校验它是否仍然存在。
         outState.putBoolean(STATE_EDITING_SPLIT, editingSplit)
         outState.putBoolean(STATE_PREVIEW_COMPOSING, previewComposing)
+        outState.putBoolean(STATE_KEYBOARD_SETTINGS_EXPANDED, keyboardSettingsExpanded)
         outState.putString(STATE_LAYOUT_PROFILE, currentLayoutProfile)
         libraryLayout?.let {
             outState.putString("library_name", it.name)
             outState.putString("library_role", it.role.name)
             outState.putString("library_author", it.author)
             outState.putString("library_alias", it.alias)
+            outState.putBoolean("library_uppercase_letters", it.uppercaseLetters)
+            it.companions?.let { group ->
+                outState.putStringArray("library_companions", arrayOf(group.englishId, group.numberId, group.symbolId))
+            }
         }
         pendingEditorResults.save(outState)
         if (!stateLoaded) {
@@ -1279,11 +1476,14 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     override fun onDestroy() {
         // A finishing editor's draft can never be restored, so do not leave the file behind.
         if (isFinishing) discardPendingDraft()
+        referencePreviewManager?.clear()
         runCatching { FcitxDaemon.disconnect(FCITX_CONNECTION_NAME) }
         super.onDestroy()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        cancelEditingMenuItem = menu.add(Menu.NONE, MENU_CANCEL_EDIT_ID, Menu.NONE, R.string.layout_editor_cancel_editing)
+        cancelEditingMenuItem?.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
         saveMenuItem = menu.add(Menu.NONE, MENU_SAVE_ID, Menu.NONE, getString(R.string.layout_editor_save))
         menu.add(Menu.NONE, MENU_ADD_ROW_ID, Menu.NONE, R.string.text_keyboard_layout_add_row)
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
@@ -1291,10 +1491,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         saveMenuItem?.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
         if (libraryMode) {
-            menu.add(Menu.NONE, MENU_LIBRARY_DETAILS_ID, Menu.NONE, R.string.keyboard_library_details)
             menu.add(Menu.NONE, MENU_LIBRARY_SAVE_AS_ID, Menu.NONE, R.string.keyboard_library_save_as)
-            menu.add(Menu.NONE, MENU_LAYOUT_HEIGHT_OVERRIDE_ID, Menu.NONE, R.string.text_keyboard_layout_layout_height_override)
-            menu.add(Menu.NONE, MENU_LAYOUT_AUX_BAR_ID, Menu.NONE, R.string.text_keyboard_layout_aux_bar)
             updateSaveButtonState()
             return true
         }
@@ -1305,10 +1502,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         menu.add(Menu.NONE, MENU_LAYOUT_FILE_RENAME_ID, Menu.NONE, getString(R.string.text_keyboard_layout_file_rename))
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         menu.add(Menu.NONE, MENU_LAYOUT_FILE_DELETE_ID, Menu.NONE, getString(R.string.text_keyboard_layout_file_delete))
-            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        menu.add(Menu.NONE, MENU_LAYOUT_HEIGHT_OVERRIDE_ID, Menu.NONE, getString(R.string.text_keyboard_layout_layout_height_override))
-            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        menu.add(Menu.NONE, MENU_LAYOUT_AUX_BAR_ID, Menu.NONE, getString(R.string.text_keyboard_layout_aux_bar))
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         menu.add(Menu.NONE, MENU_QR_EXPORT_ID, Menu.NONE, getString(R.string.text_keyboard_layout_qr_export))
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
@@ -1321,6 +1514,13 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == MENU_CANCEL_EDIT_ID) {
+            if (!savingLayout) {
+                discardPendingDraft()
+                finish()
+            }
+            return true
+        }
         if (item.itemId != android.R.id.home && !finishInlineEdit()) return true
         return when (item.itemId) {
         android.R.id.home -> {
@@ -1336,7 +1536,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             lifecycleScope.launch { saveLayout() }
             true
         }
-        MENU_LIBRARY_DETAILS_ID -> { editLibraryDetails(); true }
         MENU_LIBRARY_SAVE_AS_ID -> { showLibrarySaveAs(); true }
         MENU_LAYOUT_FILE_SWITCH_ID -> {
             if (hasChanges()) {
@@ -1360,14 +1559,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
         MENU_LAYOUT_FILE_DELETE_ID -> {
             confirmDeleteCurrentLayoutFile()
-            true
-        }
-        MENU_LAYOUT_HEIGHT_OVERRIDE_ID -> {
-            openLayoutHeightOverrideDialog()
-            true
-        }
-        MENU_LAYOUT_AUX_BAR_ID -> {
-            openAuxBarDialog()
             true
         }
         MENU_QR_EXPORT_ID -> {
@@ -1425,7 +1616,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
      * the selected runtime layout or the user's old layout files. */
     private suspend fun loadLibraryState(state: Bundle?) {
         val id = currentLayoutProfile
-        val (source, baseline) = withContext(Dispatchers.IO) {
+        val (source, baseline, catalog) = withContext(Dispatchers.IO) {
             val catalog = KeyboardLibraryStore.read()
             val existing = catalog.layouts[id]
             val definition = existing ?: if (libraryBlank) {
@@ -1447,14 +1638,23 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     check(dataManager.lastLoadWarning == null && entries.containsKey("default"))
                 } finally { scratch.delete() }
             }
-            definition to existing
+            Triple(definition, existing, catalog)
         }
+        libraryCatalog = catalog
         libraryBaseline = baseline
+        val role = state?.getString("library_role")?.let(KeyboardRole::valueOf) ?: source.role
         libraryLayout = source.copy(
             name = state?.getString("library_name") ?: source.name,
-            role = state?.getString("library_role")?.let(KeyboardRole::valueOf) ?: source.role,
+            role = role,
             author = state?.getString("library_author") ?: source.author,
-            alias = state?.getString("library_alias") ?: source.alias
+            alias = state?.getString("library_alias") ?: source.alias,
+            uppercaseLetters = state?.getBoolean("library_uppercase_letters", source.uppercaseLetters)
+                ?: source.uppercaseLetters,
+            companions = if (role == KeyboardRole.CHINESE) {
+                state?.getStringArray("library_companions")?.takeIf { it.size == 3 }
+                    ?.let { KeyboardCompanions(it[0], it[1], it[2]) }
+                    ?: source.companions ?: KeyboardCompanions()
+            } else null,
         )
         allImesFromJson = emptyArray()
         currentLayout = "default"
@@ -1475,16 +1675,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             return EditText(this).apply { setSingleLine(); setText(value); panel.addView(this) }
         }
         val name = field(R.string.keyboard_library_name, layout.name)
-        val roles = KeyboardRole.entries
+        val roles = if (layout.id.startsWith("builtin-")) listOf(layout.role) else KeyboardRole.entries
         val role = android.widget.Spinner(this).apply {
             adapter = ArrayAdapter(this@TextKeyboardLayoutEditorActivity,
-                android.R.layout.simple_spinner_dropdown_item, roles.map { getString(when (it) {
-                    KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
-                    KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
-                    KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
-                    KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
-                }) })
+                android.R.layout.simple_spinner_dropdown_item, roles.map { getString(libraryRoleLabel(it)) })
             setSelection(roles.indexOf(layout.role))
+            isEnabled = roles.size > 1
         }
         panel.addView(role)
         val author = field(R.string.keyboard_library_author, layout.author)
@@ -1494,10 +1690,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val title = name.text.toString().trim()
                 if (title.isBlank()) return@setPositiveButton
-                libraryLayout = layout.copy(name = title, role = roles[role.selectedItemPosition],
-                    author = author.text.toString().trim(), alias = alias.text.toString().trim())
+                val pickedRole = roles[role.selectedItemPosition]
+                libraryLayout = layout.copy(name = title, role = pickedRole,
+                    author = author.text.toString().trim(), alias = alias.text.toString().trim(),
+                    companions = if (pickedRole == KeyboardRole.CHINESE) layout.companions ?: KeyboardCompanions() else null)
                 updateToolbarSubtitle()
-                currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+                currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
                 updateSaveButtonState()
             }.show()
     }
@@ -1533,15 +1731,20 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             val saved = layout.copy(
                 id = if (copyName == null) layout.id else KeyboardLibraryStore.newId(),
                 name = copyName ?: layout.name, content = content)
-            withContext(Dispatchers.IO) { KeyboardLibraryStore.saveLayout(saved) }
+            val catalog = withContext(Dispatchers.IO) { KeyboardLibraryStore.saveLayout(saved) }
+            val committed = catalog.layouts.getValue(saved.id)
+            libraryCatalog = catalog
             if (copyName == null) {
                 dataManager.acceptLibrarySave(snapshot)
-                libraryBaseline = saved
+                libraryBaseline = committed
                 // Preserve any later metadata changes made during the write.
-                libraryLayout = libraryLayout?.copy(content = content)
+                libraryLayout = libraryLayout?.let { current ->
+                    if (current == layout) committed else current.copy(content = committed.content)
+                }
                 if (!hasChanges()) discardPendingDraft()
             }
-            showToast(getString(R.string.layout_editor_saved))
+            savedThisEdit = copyName == null
+            showToast(getString(R.string.layout_editor_save_success))
             return true
         } catch (c: kotlinx.coroutines.CancellationException) { throw c }
         catch (e: Exception) {
@@ -1724,7 +1927,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
                 buildRows()
                 updateEditingChrome()
-                run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+                run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
 
                 updateSaveButtonState()
                 // Show toast when switching IME/layout - only if editing target changed
@@ -2003,7 +2206,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         buildSpinner()
         buildSubModeSpinner()
         buildRows()
-        run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+        run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
         updateSaveButtonState()
         showToast(getString(R.string.text_keyboard_layout_editing_default, newName))
     }
@@ -2051,7 +2254,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 try {
                     previewSubModeLabel = selected
                     // Update preview and editor rows to show the selected submode layout
-                    run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+                    run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
                     // 换了子布局，原来勾着的分体布局多半属于上一个子布局：先校验再重建行，
                     // 否则编辑区会显示新子布局的普通排列、副标题却还说"正在编辑分体布局"。
                     normalizeEditingSplit()
@@ -2240,7 +2443,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 buildSpinner()
                 buildSubModeSpinner(forceResetSelection = true)
                 buildRows()
-                run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+                run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
                 updateSaveButtonState()
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -2271,7 +2474,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
                 buildSubModeSpinner(forceResetSelection = true)
                 buildRows()
-                run { val name = currentLayout ?: return@run; previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection) }
+                run { val name = currentLayout ?: return@run; updateKeyboardPreview(name, resolvePreviewLabel()) }
                 updateSaveButtonState()
                 showDeleteUndo()
             }
@@ -2290,7 +2493,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
             buildRows()
             buildSubModeSpinner(forceResetSelection = false)
-            run { val name = currentLayout ?: return@run; previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection) }
+            run { val name = currentLayout ?: return@run; updateKeyboardPreview(name, resolvePreviewLabel()) }
             updateSaveButtonState()
             showToast(getString(R.string.text_keyboard_layout_submode_added, actualLabel))
         } else {
@@ -2345,7 +2548,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 buildSubModeSpinner(forceResetSelection = true)
                 currentRowsRef = entries[validLayout] ?: mutableListOf()
                 rowsAdapter?.updateRows(currentRowsRef)
-                run { val name = currentLayout ?: return@run; previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection) }
+                run { val name = currentLayout ?: return@run; updateKeyboardPreview(name, resolvePreviewLabel()) }
                 updateSaveButtonState()
             } else {
                 android.util.Log.e("TextKeyboardEditor", "No valid layout found in entries")
@@ -2408,7 +2611,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                         // scroll position and any pressed state (see E7/E11).
                         rowsAdapter?.let { it.notifyItemRangeChanged(0, it.itemCount) }
                         currentLayout?.let { name ->
-                            previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                            updateKeyboardPreview(name, resolvePreviewLabel())
                             updateSaveButtonState()
                         }
                     }
@@ -2442,7 +2645,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                             rowsAdapter?.notifyRowChanged(rowIndex)
                         }
                         currentLayout?.let { name ->
-                            previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                            updateKeyboardPreview(name, resolvePreviewLabel())
                             updateSaveButtonState()
                         }
                     }
@@ -2620,7 +2823,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     keys.removeAt(keyIndex)
                     refreshAuxBarKeysInDialog()
                     currentLayout?.let { name ->
-                        previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                        updateKeyboardPreview(name, resolvePreviewLabel())
                         updateSaveButtonState()
                     }
                 }
@@ -2763,7 +2966,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 LayoutKeyOperations.setSplitBoundary(row, (boundary.selectedItemPosition - 1).takeIf { it >= 0 })
                 clearKeySelection()
                 rowsAdapter?.notifyRowChanged(rowIndex)
-                currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+                currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
                 updateSaveButtonState()
                 dialog.dismiss()
             }
@@ -2790,7 +2993,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     rowsAdapter?.notifyRowRemoved(rowIndex)
                     // Update preview
                     currentLayout?.let { name ->
-                        previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                        updateKeyboardPreview(name, resolvePreviewLabel())
                         updateSaveButtonState()
                         showDeleteUndo()
                     }
@@ -2821,7 +3024,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         rowsRecyclerView.scrollToPosition(newPosition)
         // Update preview
         currentLayout?.let { name ->
-            previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+            updateKeyboardPreview(name, resolvePreviewLabel())
             updateSaveButtonState()
         }
     }
@@ -2833,7 +3036,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val row = currentRowsRef.removeAt(rowIndex)
         currentRowsRef.add(targetIndex, row)
         rowsAdapter?.notifyRowMoved(rowIndex, targetIndex)
-        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+        currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
         updateSaveButtonState()
     }
 
@@ -3097,7 +3300,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 buildSpinner()
                 buildSubModeSpinner()
                 buildRows()
-                run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+                run { val layoutName = currentLayout ?: return@run; updateKeyboardPreview(layoutName, resolvePreviewLabel()) }
                 updateSaveButtonState() // Update save button state
                 
                 // Show toast for new IME layout
@@ -3111,7 +3314,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     /** Suspend because validation, backup, serialization and the write happen on IO (see D7). */
     private suspend fun saveLayout(): Boolean {
-        if (!finishInlineEdit()) return false
+        if (savingLayout || !finishInlineEdit()) return false
         if (libraryMode) return saveLibraryLayout()
         val file = layoutFile ?: run {
             showToast(getString(R.string.cannot_resolve_text_keyboard_layout))
@@ -3140,7 +3343,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
 
         // 使用 dataManager 保存（IO 线程）
-        if (dataManager.saveToFileAsync(file)) {
+        legacySaving = true
+        updateSaveButtonState()
+        val saved = try {
+            dataManager.saveToFileAsync(file)
+        } finally {
+            legacySaving = false
+            updateSaveButtonState()
+        }
+        if (saved) {
+            savedThisEdit = true
             // The saved file is now the source of truth; a draft of it is dead weight.
             if (!dataManager.hasChanges()) discardPendingDraft()
             showToast(getString(R.string.text_keyboard_layout_file_saved, file.name))
@@ -3194,7 +3406,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private fun refreshPreviewFromSpinnerSelection() {
         syncEditingTargetFromSpinnerSelection()
         currentLayout?.let { layoutName ->
-            previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection)
+            updateKeyboardPreview(layoutName, resolvePreviewLabel())
         }
     }
 
@@ -3318,7 +3530,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 dataManager.setLayoutHeightPercentOverride(layoutName, portraitSection.readCurrentPercent())
                 dataManager.setLayoutHeightPercentOverrideLandscape(layoutName, landscapeSection.readCurrentPercent())
                 currentLayout?.let { name ->
-                    previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                    updateKeyboardPreview(name, resolvePreviewLabel())
                 }
                 updateSaveButtonState()
                 dialog.dismiss()
@@ -3486,7 +3698,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 } else null
                 dataManager.setLayoutAuxBarConfig(layoutName, config)
                 currentLayout?.let { name ->
-                    previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+                    updateKeyboardPreview(name, resolvePreviewLabel())
                 }
                 updateSaveButtonState()
                 dialog.dismiss()
@@ -3594,7 +3806,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         buildRows()
         updateLayoutButtonBehavior()
         currentLayout?.let { name ->
-            previewManager.updatePreview(name, resolvePreviewLabel(), fcitxConnection)
+            updateKeyboardPreview(name, resolvePreviewLabel())
         }
         updateSaveButtonState()
         updateToolbarSubtitle()
@@ -3656,7 +3868,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             buildRows()
             applyPendingEditorResults()
             currentLayout?.let { layoutName ->
-                previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection)
+                updateKeyboardPreview(layoutName, resolvePreviewLabel())
             }
             updateSaveButtonState()
             if (showSwitchToast) {
@@ -4219,6 +4431,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
 
     private fun updateSaveButtonState() {
+        cancelEditingMenuItem?.isEnabled = !savingLayout
+        if (stateLoaded) updateLayoutSettingsControls()
         exitBackCallback?.isEnabled = !stateLoaded || selectedKey != null || hasChanges()
         if (!stateLoaded) return
         if (!restoringHistory && !inlineTransactionActive) {
@@ -4227,16 +4441,21 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             editHistory.record(document, editTarget())
         }
         val dirty = hasChanges()
+        if (dirty) savedThisEdit = false
         if (dirty && !inlineTransactionActive) {
             editHistory.current?.document?.let(historyModel.draftJson::prepare)
         } else if (!dirty) {
             historyModel.draftJson.clear()
         }
         saveMenuItem?.apply {
-            isEnabled = dirty && !librarySaving
+            isEnabled = dirty && !savingLayout
             title = getString(R.string.layout_editor_save)
         }
-        saveStatus.setText(if (dirty) R.string.layout_editor_dirty else R.string.layout_editor_saved)
+        saveStatus.setText(when {
+            dirty -> R.string.layout_editor_dirty
+            savedThisEdit -> R.string.layout_editor_save_success
+            else -> R.string.layout_editor_saved
+        })
         undoButton.isEnabled = editHistory.canUndo || inlineTransactionActive
         redoButton.isEnabled = editHistory.canRedo && !inlineTransactionActive
         undoButton.alpha = if (undoButton.isEnabled) 1f else 0.35f
@@ -4261,7 +4480,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             normalizeEditingSplit()
             buildRows()
             previewManager.clear()
-            currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+            referencePreviewManager?.clear()
+            currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
             refreshAuxBarKeysInDialog()
             updateSaveButtonState()
         } finally {
@@ -4335,7 +4555,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private suspend fun captureLayoutPreviewForQrShare(): android.graphics.Bitmap? = withContext(Dispatchers.Main) {
         val layoutName = currentLayout ?: return@withContext null
         // Ensure preview is refreshed to current editing target before capture.
-        previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection)
+        updateKeyboardPreview(layoutName, resolvePreviewLabel())
         repeat(10) {
             previewKeyboardContainer.requestLayout()
             previewKeyboardContainer.invalidate()
@@ -4527,7 +4747,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     buildSubModeSpinner(forceResetSelection = true)
                     buildRows()
                     currentLayout?.let { layoutName ->
-                        previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection)
+                        updateKeyboardPreview(layoutName, resolvePreviewLabel())
                     }
                     updateSaveButtonState()
                     val profileLabel = displayProfile(targetProfile)
@@ -4548,7 +4768,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         const val EXTRA_LIBRARY_LAYOUT_ID = "keyboard_library_layout_id"
         const val EXTRA_LIBRARY_COPY = "keyboard_library_copy"
         const val EXTRA_LIBRARY_BLANK = "keyboard_library_blank"
-        private const val MENU_LIBRARY_DETAILS_ID = 3013
         private const val MENU_LIBRARY_SAVE_AS_ID = 3014
         const val EXTRA_INITIAL_PROFILE = "text_keyboard_layout_initial_profile"
         const val EXTRA_MANAGER_ACTION = "text_keyboard_layout_manager_action"
@@ -4562,12 +4781,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         private const val MENU_ADD_ROW_ID = 3012
         private const val MENU_DELETE_ARRANGEMENT_ID = 3011
         private const val MENU_SAVE_ID = 3001
+        private const val MENU_CANCEL_EDIT_ID = 3015
         private const val MENU_LAYOUT_FILE_SWITCH_ID = 3002
         private const val MENU_LAYOUT_FILE_CREATE_ID = 3003
         private const val MENU_LAYOUT_FILE_RENAME_ID = 3004
         private const val MENU_LAYOUT_FILE_DELETE_ID = 3005
-        private const val MENU_LAYOUT_HEIGHT_OVERRIDE_ID = 3006
-        private const val MENU_LAYOUT_AUX_BAR_ID = 3010
         private const val MENU_QR_EXPORT_ID = 3007
         private const val MENU_QR_IMPORT_SCAN_ID = 3008
         private const val MENU_QR_IMPORT_IMAGE_ID = 3009
@@ -4581,6 +4799,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         private const val STATE_PREVIEW_SUBMODE_IS_DEFAULT_ITEM = "preview_submode_is_default_item"
         private const val STATE_EDITING_SPLIT = "editing_split"
         private const val STATE_PREVIEW_COMPOSING = "preview_composing"
+        private const val STATE_KEYBOARD_SETTINGS_EXPANDED = "keyboard_settings_expanded"
         private const val STATE_LAYOUT_PROFILE = "layout_profile"
 
         /** Draft snapshots live here, under noBackupFilesDir: transient, never worth backing up. */

@@ -162,7 +162,6 @@ object SettingsSearchIndex {
         R.string.popup_on_key_press to "popup_on_key_press",
         R.string.keyboard_long_press_delay to "keyboard_long_press_delay",
         R.string.swipe_symbol_behavior to "swipe_symbol_behavior",
-        R.string.keep_keyboard_letters_uppercase to "keep_keyboard_letters_uppercase",
         R.string.reset_keyboard_on_focus_change to "reset_keyboard_on_focus_change",
         R.string.space_long_press_behavior to "space_long_press_behavior",
         R.string.space_swipe_move_cursor to "space_swipe_move_cursor",
@@ -655,11 +654,6 @@ object SettingsSearchIndex {
             route = keyboard(BEHAVIOR)
         ),
         SettingsSearchEntry(
-            R.string.keep_keyboard_letters_uppercase, P_KEYBOARD,
-            listOf("uppercase", "大写", "daxie"),
-            route = keyboard(BEHAVIOR)
-        ),
-        SettingsSearchEntry(
             R.string.reset_keyboard_on_focus_change, P_KEYBOARD,
             listOf("focus", "焦点", "jiaodian", "切换"),
             route = keyboard(BEHAVIOR)
@@ -898,14 +892,9 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.keyboard_library_title, P_LAYOUT,
             listOf("layout manager", "layout editor", "布局管理", "布局文件",
-                "键盘定义", "布局编辑", "自定义键盘"),
+                "键盘定义", "布局编辑", "自定义键盘", "键盘组", "数字键盘", "符号键盘"),
             route = keyboard(EDITORS),
             preferenceKey = "tool_text_layout_manager"
-        ),
-        SettingsSearchEntry(
-            R.string.numeric_layout_override_title, P_LAYOUT,
-            listOf("numeric", "数字键盘", "shuzi", "数字布局"),
-            route = keyboard(EDITORS)
         ),
         SettingsSearchEntry(
             R.string.web_editor_bridge_title, P_LAYOUT,

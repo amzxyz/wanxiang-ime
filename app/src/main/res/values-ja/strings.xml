@@ -180,7 +180,6 @@
     <string name="skip">スキップ</string>
     <string name="none">なし</string>
     <string name="theme_migrated">テーマは現在のバージョンに以降されました</string>
-    <string name="keep_keyboard_letters_uppercase">キーボードの文字を大文字にする</string>
     <string name="choose_input_method">インプットメゾッドを選択</string>
     <string name="edit_clipboard">クリップボードを編集</string>
     <string name="clipboard_edit_text_hint">クリップボードのコンテンツ</string>
@@ -364,9 +363,6 @@
     <string name="text_keyboard_layout_key_color_monet_unavailable">Monet の動的色は利用できません</string>
     <string name="text_keyboard_layout_layout_name">レイアウト名</string>
     <string name="text_keyboard_layout_layout_name_hint">例：rime、pinyin</string>
-    <string name="numeric_layout_override_title">数字入力のキーボードレイアウト</string>
-    <string name="numeric_layout_override_builtin">内蔵の数字キーボード</string>
-    <string name="numeric_layout_override_unavailable">%1$s（現在のプロファイルでは利用できません）</string>
     <string name="text_keyboard_layout_copy_from">既存レイアウトからコピー</string>
     <string name="text_keyboard_layout_name_empty">レイアウト名は空にできません</string>
     <string name="text_keyboard_layout_delete_key_confirm">このキーを削除しますか？</string>

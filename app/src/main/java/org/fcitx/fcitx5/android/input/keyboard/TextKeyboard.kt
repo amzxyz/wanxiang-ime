@@ -75,8 +75,9 @@ class TextKeyboard private constructor(
         theme: Theme,
         initialIme: InputMethodEntry? = null,
         isPreview: Boolean = false,
-        previewEnglishLayout: Boolean? = null
-    ) : this(context, theme, beginConstruction(TextKeyboardLayoutState(initialIme)), isPreview,
+        previewEnglishLayout: Boolean? = null,
+        previewUppercaseLetters: Boolean? = null,
+    ) : this(context, theme, beginConstruction(TextKeyboardLayoutState(initialIme, previewUppercaseLetters)), isPreview,
         previewEnglishLayout)
 
     /**
@@ -600,7 +601,7 @@ class TextKeyboard private constructor(
 
         /**
          * Set the layout used for numeric-only editors of the current input session
-         * (resolved from the numeric_layout_override preference). Called from
+         * (resolved from the current keyboard group). Called from
          * [KeyboardWindow.onStartInput] after layer latches have been cleared, so a single
          * update covers both transitions. `null` restores the default resolution path.
          */
@@ -713,10 +714,7 @@ class TextKeyboard private constructor(
         /**
          * Resolve the layout used for numeric-only editors.
          *
-         * 解析顺序固定为：显式偏好（键盘 → 数字键盘布局，能解析时）→
-         * 当前布局自带的数字层（__layer__:数字 / 数字 / 123 / ?123 这类层子布局）→
-         * 内置数字键盘。成套主题只要在自己的布局文件里带一个数字层，用户就不必再手填布局键；
-         * 换套装之后解析结果随 [textLayoutJson] 自然更新。
+         * 使用当前键盘组的数字布局。旧格式沿用自己的数字层，再回退到内置数字键盘。
          *
          * 偏好解析不出来时退回自动发现：换套装后残留的旧布局键很常见，
          * 让它静默变成内置键盘，用户只会觉得数字键盘「坏了」。
@@ -724,13 +722,17 @@ class TextKeyboard private constructor(
         @Synchronized
         fun resolveNumericLayoutKey(): String? {
             val json = textLayoutJson ?: return null
-            val preference = AppPrefs.getInstance().keyboard.numericLayoutOverride.getValue()
             libraryProjection()?.takeIf { it.json === json }?.let { source ->
-                if (preference == NumericLayoutResolver.BUILTIN) return null
-                if (source.catalog.layouts[preference]?.role == KeyboardRole.NUMBER) return preference
-                return "数字".takeIf { json.containsKey(it) }
+                return source.catalog.resolve(KeyboardRole.NUMBER, ime?.schemaId, source.bindings)?.id
             }
-            return NumericLayoutResolver.resolve(json, preference, numericLayoutPreferredBases())
+            return NumericLayoutResolver.autoDetect(json, numericLayoutPreferredBases())
+        }
+
+        @Synchronized
+        internal fun resolveSymbolLayoutKey(): String? {
+            if (passwordDefaultLayout || ime?.subMode == DEPLOYMENT_INPUT_SUB_MODE) return null
+            val source = libraryProjection() ?: return null
+            return source.catalog.resolve(KeyboardRole.SYMBOL, ime?.schemaId, source.bindings)?.id
         }
 
         /** 当前输入法对应的基线，按优先级排列；自动发现用于多基线并存时的取舍。 */
@@ -753,9 +755,10 @@ class TextKeyboard private constructor(
          */
         @Synchronized
         fun revalidateNumericLayoutOverride(): Boolean {
-            val sessionDropped = numericOverride.revalidateSession(resolveNumericLayoutKey())
+            val resolved = resolveNumericLayoutKey()
+            val sessionDropped = numericOverride.revalidateSession(resolved)
             val manualDropped = numericOverride.manualKey?.let { manualKey ->
-                numericOverride.revalidateManual(textLayoutJson?.let { containsLayoutKey(it, manualKey) } == true)
+                numericOverride.revalidateManual(manualKey == resolved)
             } ?: false
             if (forcedLayoutKey != numericOverride.forcedKey) {
                 forcedLayoutKey = numericOverride.forcedKey
@@ -971,6 +974,18 @@ class TextKeyboard private constructor(
             val normalized = target.trim()
             if (normalized.isEmpty()) return null
             val json = textLayoutJson ?: return null
+            libraryProjection()?.takeIf { it.json === json }?.let { source ->
+                if (normalized == "default") return presetLayout(json, ime)?.id
+                if (NumericLayoutResolver.isNumericLayerLabel(normalized)) {
+                    return source.catalog.resolve(KeyboardRole.NUMBER, ime?.schemaId, source.bindings)?.id
+                }
+                val role = source.catalog.layouts[normalized]?.role
+                if (role == KeyboardRole.ENGLISH || role == KeyboardRole.NUMBER || role == KeyboardRole.SYMBOL) {
+                    return normalized.takeIf {
+                        source.catalog.resolve(role, ime?.schemaId, source.bindings)?.id == it
+                    }
+                }
+            }
             val base = currentBaseLayoutKey() ?: return null
             if (normalized.contains(':')) {
                 val subModeFromTarget = normalized.substringAfter(':', "")
@@ -1315,6 +1330,7 @@ class TextKeyboard private constructor(
             val legacyTargetIsUp = legacySwipeTargetIsUp()
             val variant = state.variant
             val json = textLayoutJson
+            state.uppercaseLetters = !isDirectKeyboardInput(ime, passwordDefaultLayout, previewLayoutOverride != null)
 
             fun recordHeightOverride(value: Int?) {
                 if (!prepareDefault) resolvedLayoutHeightPercentOverride = value
@@ -1375,6 +1391,12 @@ class TextKeyboard private constructor(
                             subModeName = subModeName
                         ) ?: forcedElement
                         val forcedRows = parseLayoutArray(rowsElement) ?: forcedLayout
+                        val catalog = libraryProjection()?.takeIf { it.json === json }?.catalog
+                        val layout = when (baseName) {
+                            "default" -> catalog?.resolve(KeyboardRole.ENGLISH)
+                            else -> catalog?.layouts?.get(baseName)
+                        }
+                        if (layout != null) state.uppercaseLetters = layout.uppercaseLetters
                         val cacheKey = "${cacheKeyPrefix()}forced:$forced:${state.variant.name}:$showLangSwitch:${layoutDisplayContextKey(parseLayoutArray(forcedRows))}:legacyUp=$legacyTargetIsUp"
                         recordHeightOverride(if (forcedSub.isNotEmpty()) {
                             parseLayoutHeightPercentOverride(rowsElement)
@@ -1452,7 +1474,11 @@ class TextKeyboard private constructor(
                                 }
                             }
                             // A row made only of spacers cannot enter a password.
-                            if (keys.any { row -> row.any { it !is PlaceholderKey } }) return keys
+                            if (keys.any { row -> row.any { it !is PlaceholderKey } }) {
+                                val catalog = libraryProjection()?.takeIf { it.json === json }?.catalog
+                                state.uppercaseLetters = catalog?.resolve(KeyboardRole.ENGLISH)?.uppercaseLetters == true
+                                return keys
+                            }
                         } catch (e: Exception) {
                             // A valid JSON object can still contain malformed key definitions.
                             // Keep the password keyboard usable, including before first unlock.
@@ -1472,6 +1498,7 @@ class TextKeyboard private constructor(
                 val rowsElement = presetRows(layout, variant)
                 val rows = parseLayoutArray(rowsElement)
                 if (rows != null) {
+                    state.uppercaseLetters = layout.uppercaseLetters
                     recordHeightOverride(parseLayoutHeightPercentOverride(rowsElement)
                         ?: parseLayoutHeightPercentOverride(layout.content))
                     state.auxBarConfig = parseAuxBarConfig(layout.content)
@@ -1764,8 +1791,6 @@ class TextKeyboard private constructor(
         // 图标层与主字符共用同一套让位规则，开关变化时一起重排。
         refreshAltLabelVisibility()
     }
-
-    private val keepLettersUppercase by AppPrefs.getInstance().keyboard.keepLettersUppercase
 
     /**
      * Cached list of text keys, invalidated whenever the key views may have been recreated.
@@ -2492,75 +2517,25 @@ class TextKeyboard private constructor(
     }
 
     private fun updateAlphabetKeys() {
-        val displayUppercase = isDisplayCapsOn()
+        val uppercase = isDisplayCapsOn() || (layoutState.previewUppercaseLetters ?: layoutState.uppercaseLetters)
         val direct = usesDirectKeyPresentation()
-        val defaultUppercase = keepLettersUppercase || !direct
-        textKeys.forEach {
-            val keyDef = it.renderedAppearance
-            // 纯外观键（空白占位键）：文字是用户指定的装饰内容，不参与任何状态改写。
-            // 放在最前面短路，键面上写 "G" 就恒定是 "G"，不跟着 Shift/Caps 变。
-            if (keyDef.staticDisplay) return@forEach
-            // 空格键的键面是「方案名 / 中英状态 / 用户自定义标签」，不是参与 Shift/Caps 的
-            // 字母键：标签写成单个字母（"a"）时不能跟着大小写改写。按视图 tag 判断而不是
-            // 看文本形态，标签内容可以是任何东西。
-            if (it.tag == R.id.button_space) return@forEach
-            if (keyDef is KeyDef.Appearance.AltText) {
-                val displayText = keyDef.displayText
-                val character = keyDef.character
-                // Direct text macros are literal, even if their output is a single letter.
-                // A normal letter tap still follows actual Shift/Caps; custom displayText wins.
-                if (direct && !keyDef.keepDisplayTextCase &&
-                    displayText.length == 1 && displayText[0].isAsciiLetter()) {
-                    val press = it.boundBehaviors.firstNotNullOfOrNull { behavior ->
-                        (behavior as? KeyDef.Behavior.Press)?.action
-                    }
-                    val literal = press.literalMacroText(direct = true)
-                    if (literal != null && literal.length == 1) {
-                        it.mainText.text = literal
-                        return@forEach
-                    }
-                    val output = press.directKeyText()
-                    if (output != null && output.length == 1 && output[0].isAsciiLetter()) {
-                        it.mainText.text = if (displayUppercase || keepLettersUppercase) output.uppercase()
-                            else output.lowercase()
-                        return@forEach
-                    }
-                }
-                val displayIsSingleLetter = displayText.length == 1
-                    && (displayText[0] in 'A'..'Z' || displayText[0] in 'a'..'z')
-                // 用户显式设置的 displayText（MacroKey）按原样显示：这里绝不能把它改写成小写，
-                // 否则设成 "A" 的键在 Shift 关闭时仍显示 "a"，跟 AlphabetKey 毫无区别，
-                // 显示文本这个设置就等于没生效。但 Shift/Caps 的"小写变大写"仍然保留（见下方
-                // 的兼容注释），所以只应用大写那一支，不应用小写那一支。
-                if (keyDef.keepDisplayTextCase) {
-                    it.mainText.text = if (
-                        displayIsSingleLetter && (displayUppercase || keepLettersUppercase)
-                    ) {
-                        displayText.uppercase()
-                    } else {
-                        displayText
-                    }
-                    return@forEach
-                }
-                val characterIsSingleLetter = character.length == 1
-                    && (character[0] in 'A'..'Z' || character[0] in 'a'..'z')
-
-                it.mainText.text = when {
-                    displayIsSingleLetter -> if (defaultUppercase || displayUppercase) {
-                        displayText.uppercase()
-                    } else displayText.lowercase()
-                    keepLettersUppercase -> displayText
-                    !displayUppercase -> displayText
-                    characterIsSingleLetter -> character.uppercase()
-                    else -> displayText
-                }
-            } else if (keyDef is KeyDef.Appearance.Text) {
-                val str = keyDef.displayText
-                if (str.length == 1 && (str[0] in 'A'..'Z' || str[0] in 'a'..'z')) {
-                    it.mainText.text = if (defaultUppercase || displayUppercase) {
-                        str.uppercase()
-                    } else str.lowercase()
-                }
+        textKeys.forEach { key ->
+            val appearance = key.renderedAppearance as? KeyDef.Appearance.AltText ?: return@forEach
+            if (appearance.staticDisplay || appearance.keepDisplayTextCase || key.tag == R.id.button_space) {
+                return@forEach
+            }
+            val label = appearance.displayText
+            if (label.singleOrNull()?.isAsciiLetter() != true) return@forEach
+            val press = key.boundBehaviors.firstNotNullOfOrNull { (it as? KeyDef.Behavior.Press)?.action }
+            val literal = if (direct) press.literalMacroText(direct = true) else null
+            val letter = press?.takeIf { it.isSingleVirtualLetterTap() }?.let {
+                if (direct) it.directKeyText() else label
+            }
+            key.mainText.text = when {
+                literal?.length == 1 -> literal
+                letter == null -> label
+                uppercase -> letter.uppercase()
+                else -> letter.lowercase()
             }
         }
     }

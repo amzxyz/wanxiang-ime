@@ -16,6 +16,7 @@ internal object BuiltinLayoutCatalog {
     const val CHINESE_ID = "builtin-zh-26"
     const val ENGLISH_ID = "builtin-en-26"
     const val NUMBER_ID = "builtin-number"
+    const val SYMBOL_PICKER_ID = "builtin-symbol-picker"
     val COMPACT_CHINESE_LAYOUT_IDS = setOf("builtin-zh-9", "builtin-zh-14", "builtin-zh-17", "builtin-zh-18")
     val DEFAULT_CHINESE_SCHEMA_IDS = listOf(
         "wanxiang_9key",
@@ -194,6 +195,7 @@ internal object BuiltinLayoutCatalog {
     fun defaultId(role: KeyboardRole, schemaId: String? = null): String = when (role) {
         KeyboardRole.ENGLISH -> ENGLISH_ID
         KeyboardRole.NUMBER -> NUMBER_ID
+        KeyboardRole.SYMBOL -> SYMBOL_PICKER_ID
         KeyboardRole.FUNCTION -> "builtin-editor"
         KeyboardRole.CHINESE -> when (schemaId) {
             "wanxiang_9key" -> "builtin-zh-9"

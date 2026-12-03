@@ -6,7 +6,29 @@ import kotlinx.serialization.json.JsonElement
 
 /** Usage is structural; an alias is display metadata, never a selection rule. */
 @Serializable
-internal enum class KeyboardRole { CHINESE, ENGLISH, NUMBER, FUNCTION }
+internal enum class KeyboardRole { CHINESE, ENGLISH, NUMBER, SYMBOL, FUNCTION }
+
+/** Companion layouts belong to the main layout. Its split arrangement shares that layout ID. */
+@Serializable
+internal data class KeyboardCompanions(
+    val englishId: String = BuiltinLayoutCatalog.ENGLISH_ID,
+    val numberId: String = BuiltinLayoutCatalog.NUMBER_ID,
+    val symbolId: String = BuiltinLayoutCatalog.SYMBOL_PICKER_ID,
+) {
+    fun layoutId(role: KeyboardRole) = when (role) {
+        KeyboardRole.ENGLISH -> englishId
+        KeyboardRole.NUMBER -> numberId
+        KeyboardRole.SYMBOL -> symbolId
+        else -> error("No companion layout for $role")
+    }
+
+    fun withLayout(role: KeyboardRole, id: String) = when (role) {
+        KeyboardRole.ENGLISH -> copy(englishId = id)
+        KeyboardRole.NUMBER -> copy(numberId = id)
+        KeyboardRole.SYMBOL -> copy(symbolId = id)
+        else -> error("No companion layout for $role")
+    }
+}
 
 @Serializable
 internal data class KeyboardLayoutDefinition(
@@ -18,6 +40,8 @@ internal data class KeyboardLayoutDefinition(
     val alias: String = "",
     val themeId: String? = null,
     val fontId: String? = null,
+    val uppercaseLetters: Boolean = role == KeyboardRole.CHINESE,
+    val companions: KeyboardCompanions? = if (role == KeyboardRole.CHINESE) KeyboardCompanions() else null,
 )
 
 @Serializable
@@ -32,14 +56,32 @@ internal data class KeyboardLayoutLibrary(val layouts: List<KeyboardLayoutDefini
 internal class KeyboardLayoutCatalog(library: KeyboardLayoutLibrary) {
     val layouts = library.layouts.associateBy { it.id }
 
+    fun companionsFor(main: KeyboardLayoutDefinition?): KeyboardCompanions {
+        val set = main?.takeIf { it.role == KeyboardRole.CHINESE }?.companions ?: return KeyboardCompanions()
+        val english = set.englishId.takeIf { layouts[it]?.role == KeyboardRole.ENGLISH }
+            ?: BuiltinLayoutCatalog.ENGLISH_ID
+        val number = set.numberId.takeIf { layouts[it]?.role == KeyboardRole.NUMBER }
+            ?: BuiltinLayoutCatalog.NUMBER_ID
+        val symbols = set.symbolId.takeIf { layouts[it]?.role == KeyboardRole.SYMBOL }
+            ?: BuiltinLayoutCatalog.SYMBOL_PICKER_ID
+        return KeyboardCompanions(english, number, symbols)
+    }
+
+    private fun primary(schemaId: String?, bindings: Map<String, String>): KeyboardLayoutDefinition? {
+        val bound = schemaId?.let(bindings::get)?.let(layouts::get)
+        return bound?.takeIf { it.role == KeyboardRole.CHINESE }
+            ?: layouts[BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, schemaId)]
+                ?.takeIf { it.role == KeyboardRole.CHINESE }
+            ?: layouts[BuiltinLayoutCatalog.CHINESE_ID]?.takeIf { it.role == KeyboardRole.CHINESE }
+    }
+
     fun resolve(role: KeyboardRole, schemaId: String? = null,
                 bindings: Map<String, String> = emptyMap()): KeyboardLayoutDefinition? {
-        if (role == KeyboardRole.CHINESE) {
-            val bound = schemaId?.let(bindings::get)?.let(layouts::get)
-            bound?.takeIf { it.role == KeyboardRole.CHINESE || it.role == KeyboardRole.ENGLISH }
-                ?.let { return it }
+        if (role == KeyboardRole.CHINESE) return primary(schemaId, bindings)
+        if (role != KeyboardRole.FUNCTION && !schemaId.isNullOrBlank()) {
+            val id = primary(schemaId, bindings)?.companions?.layoutId(role)
+            id?.let(layouts::get)?.takeIf { it.role == role }?.let { return it }
         }
-        return layouts[BuiltinLayoutCatalog.defaultId(role, schemaId)]?.takeIf { it.role == role }
-            ?: layouts[BuiltinLayoutCatalog.defaultId(role)]?.takeIf { it.role == role }
+        return layouts[BuiltinLayoutCatalog.defaultId(role)]?.takeIf { it.role == role }
     }
 }

@@ -28,12 +28,35 @@ class KeyboardLayoutCatalogTest {
             mapOf("other" to "builtin-number"))?.id)
     }
 
-    @Test fun asciiAndNumericContextsIgnoreChineseSchemeBindings() {
-        val bindings = mapOf("wanxiang" to "custom")
-        assertEquals("builtin-en-26", catalog.resolve(KeyboardRole.ENGLISH, "wanxiang", bindings)?.id)
-        assertEquals("builtin-number", catalog.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
-        assertEquals("builtin-en-26", catalog.resolve(KeyboardRole.CHINESE, "english-schema",
-            mapOf("english-schema" to "builtin-en-26"))?.id)
+    @Test fun schemeBindingSelectsAllGroupMembers() {
+        val companions = KeyboardCompanions("english", "number", "symbols")
+        val grouped = KeyboardLayoutCatalog(KeyboardLayoutLibrary(catalog.layouts.values.toList() + listOf(
+            keyboard("main").copy(companions = companions),
+            keyboard("english", KeyboardRole.ENGLISH),
+            keyboard("number", KeyboardRole.NUMBER),
+            keyboard("symbols", KeyboardRole.SYMBOL),
+        )))
+        val bindings = mapOf("wanxiang" to "main", "wanxiang_9key" to "builtin-zh-9")
+        assertEquals("main", grouped.resolve(KeyboardRole.CHINESE, "wanxiang", bindings)?.id)
+        assertEquals("english", grouped.resolve(KeyboardRole.ENGLISH, "wanxiang", bindings)?.id)
+        assertEquals("number", grouped.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
+        assertEquals("symbols", grouped.resolve(KeyboardRole.SYMBOL, "wanxiang", bindings)?.id)
+        assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH, "wanxiang_9key", bindings)?.id)
+        assertEquals("builtin-number", grouped.resolve(KeyboardRole.NUMBER, "wanxiang_9key", bindings)?.id)
+        assertNull(grouped.resolve(KeyboardRole.SYMBOL, "wanxiang_9key", bindings))
+        assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH)?.id)
+    }
+
+    @Test fun missingAndWrongRoleMembersUseDefaultAndCannotBindAsMain() {
+        val invalid = KeyboardCompanions("builtin-number", "missing", "builtin-en-26")
+        val main = keyboard("main").copy(companions = invalid)
+        val grouped = KeyboardLayoutCatalog(KeyboardLayoutLibrary(catalog.layouts.values.toList() + main))
+        assertEquals(KeyboardCompanions(), grouped.companionsFor(main))
+        val bindings = mapOf("wanxiang" to "main", "other" to "builtin-en-26")
+        assertEquals("builtin-zh-26", grouped.resolve(KeyboardRole.CHINESE, "other", bindings)?.id)
+        assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH, "wanxiang", bindings)?.id)
+        assertEquals("builtin-number", grouped.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
+        assertNull(grouped.resolve(KeyboardRole.SYMBOL, "wanxiang", bindings))
     }
 
     @Test fun compactPresetBottomRowsUseThe26KeyPunctuationAndSpaceActions() {
@@ -237,7 +260,8 @@ class KeyboardLayoutCatalogTest {
     }
 
     @Test fun metadataRoundTripsWithoutAffectingResourceIdentity() {
-        val layout = keyboard("stable").copy(name = "中文26键", alias = "声笔", author = "作者")
+        val layout = keyboard("stable").copy(name = "中文26键", alias = "声笔", author = "作者",
+            uppercaseLetters = false, companions = KeyboardCompanions(numberId = "numpad"))
         val source = KeyboardLibraryFile(library = KeyboardLayoutLibrary(listOf(layout)))
         val json = Json.encodeToString(source)
         assertEquals(source, Json.decodeFromString<KeyboardLibraryFile>(json))
@@ -253,5 +277,7 @@ class KeyboardLayoutCatalogTest {
         val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<KeyboardLibraryFile>(old)
         assertEquals("old", decoded.library.layouts.single().id)
         assertEquals(rows, decoded.library.layouts.single().content)
+        assertEquals(KeyboardCompanions(), decoded.library.layouts.single().companions)
+        assertTrue(decoded.library.layouts.single().uppercaseLetters)
     }
 }

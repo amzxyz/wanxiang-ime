@@ -114,6 +114,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
                         KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
                         KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
                         KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
+                        KeyboardRole.SYMBOL -> R.string.keyboard_library_role_symbol
                         KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
                     })
                     textSize = 13f

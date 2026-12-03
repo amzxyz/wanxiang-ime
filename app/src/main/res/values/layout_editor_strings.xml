@@ -98,6 +98,22 @@
     <string name="keyboard_library_author">Author</string>
     <string name="keyboard_library_alias">Alias</string>
     <string name="keyboard_library_summary">Create and edit keyboards</string>
-    <string name="rime_schema_keyboard">Keyboard layout</string>
+    <string name="rime_schema_keyboard">Keyboard group</string>
     <string name="rime_schema_keyboard_default">Default (%1$s)</string>
+    <string name="layout_editor_preview_regular">Normal keycaps preview</string>
+    <string name="layout_editor_preview_composing">Composing keycaps preview</string>
+    <string name="layout_editor_preview_toggle">Switch preview state</string>
+    <string name="layout_editor_uppercase_letters">Uppercase default letter keycaps</string>
+    <string name="layout_editor_uppercase_overridden">Custom text overrides keyboard capitalization</string>
+    <string name="layout_editor_cancel_editing">Cancel</string>
+    <string name="layout_editor_save_success">Keyboard layout saved</string>
+    <string name="layout_editor_edit_details">Edit keyboard details</string>
+    <string name="layout_editor_settings_expanded">Expanded</string>
+    <string name="layout_editor_settings_collapsed">Collapsed</string>
+    <string name="layout_editor_split_preview_active">Editing split arrangement</string>
+    <string name="layout_editor_split_preview_reference">Normal arrangement (reference)</string>
+    <string name="keyboard_library_group">Keyboard group</string>
+    <string name="keyboard_library_group_member">%1$s · %2$s</string>
+    <string name="keyboard_library_role_symbol">Symbols</string>
+    <string name="keyboard_library_default_symbol_picker">Built-in symbol picker</string>
 </resources>

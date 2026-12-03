@@ -219,9 +219,6 @@
     <string name="text_keyboard_layout_key_color_monet_unavailable">Color dinámico de Monet no disponible</string>
     <string name="text_keyboard_layout_layout_name">Nombre de la distribución</string>
     <string name="text_keyboard_layout_layout_name_hint">p. ej., rime, pinyin</string>
-    <string name="numeric_layout_override_title">Diseño de teclado numérico</string>
-    <string name="numeric_layout_override_builtin">Teclado numérico integrado</string>
-    <string name="numeric_layout_override_unavailable">%1$s (no disponible en el perfil actual)</string>
     <string name="text_keyboard_layout_copy_from">Copiar de una distribución existente</string>
     <string name="text_keyboard_layout_name_empty">El nombre de la distribución no puede estar vacío</string>
     <string name="text_keyboard_layout_delete_key_confirm">¿Eliminar esta tecla?</string>
@@ -603,7 +600,6 @@
     <string name="invalid_plugin_descriptor">Descriptor de complemento invalido</string>
     <string name="invalid_table_dict">Diccionario invalido:
 %1$s</string>
-    <string name="keep_keyboard_letters_uppercase">Mantener mayusculas en letras del teclado</string>
     <string name="key_border">Habilitar borde de tecla</string>
     <string name="key_border_stroke">Habilitar contorno del borde de tecla</string>
     <string name="special_key_oval_shape">Usar teclas de acción estilo Gboard</string>

@@ -60,4 +60,22 @@
     <string name="layout_editor_key_menu">按鍵操作</string>
     <string name="layout_editor_delete_row">刪除整列</string>
     <string name="layout_editor_row_title">第 %1$d 行</string>
+    <string name="layout_editor_preview_regular">一般鍵面預覽</string>
+    <string name="layout_editor_preview_composing">輸入中鍵面預覽</string>
+    <string name="layout_editor_preview_toggle">切換預覽狀態</string>
+    <string name="layout_editor_uppercase_letters">預設字母鍵面顯示大寫</string>
+    <string name="layout_editor_uppercase_overridden">已填寫顯示文字，此鍵使用自訂字樣</string>
+    <string name="layout_editor_cancel_editing">取消編輯</string>
+    <string name="layout_editor_save_success">鍵盤配置已儲存</string>
+    <string name="layout_editor_edit_details">編輯名稱與用途</string>
+    <string name="layout_editor_settings_expanded">已展開</string>
+    <string name="layout_editor_settings_collapsed">已收合</string>
+    <string name="layout_editor_split_preview_active">分體排列（編輯中）</string>
+    <string name="layout_editor_split_preview_reference">一般排列（對照）</string>
+    <string name="keyboard_library_group">鍵盤組</string>
+    <string name="keyboard_library_group_member">%1$s · %2$s</string>
+    <string name="keyboard_library_role_symbol">符號鍵盤</string>
+    <string name="keyboard_library_default_symbol_picker">內建符號面板</string>
+    <string name="rime_schema_keyboard">鍵盤組</string>
+    <string name="rime_schema_keyboard_default">預設（%1$s）</string>
 </resources>

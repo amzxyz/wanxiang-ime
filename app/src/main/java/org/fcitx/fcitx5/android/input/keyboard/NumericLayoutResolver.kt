@@ -10,19 +10,12 @@ import kotlinx.serialization.json.JsonObject
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
 
 /**
- * 数字输入框（PIN、验证码、手机号这一类）使用哪套键盘布局的解析规则。
- *
- * 优先级固定为：显式偏好（能解析时）→ 当前布局自带的数字层 → 内置数字键盘。
- * 显式偏好解析不出来时退回自动发现：换成套主题、删掉层之后残留的旧值很常见，
- * 让它静默变成「内置数字键盘」比自动选一层更让人费解。
+ * 为旧布局查找数字排列。新版布局库按键盘组选择数字成员。
  *
  * 布局里表达数字键盘有两种写法，自动发现两种都认：
  * - **层**：基线（通常是 rime）下面的子布局，如 "rime": { "__layer__:数字": [...] }；
  * - **独立条目**：整个文件里另起一项，如 独立条目的 "数字": { "default": [...] }。
  *   这一项本身就是布局键（forcedLayoutKey 可以直接用 "数字"），不需要基线前缀。
- *
- * 做成纯逻辑对象是因为它被三处读取，且都不该各自实现一套匹配规则：
- * 运行时 [TextKeyboard.resolveNumericLayoutKey]、设置页的摘要与选择对话框。
  */
 internal object NumericLayoutResolver {
 
@@ -109,7 +102,7 @@ internal object NumericLayoutResolver {
         return select(candidates, preferredBases)
     }
 
-    private fun autoDetect(layoutJson: JsonObject, preferredBases: List<String>): String? {
+    fun autoDetect(layoutJson: JsonObject, preferredBases: List<String>): String? {
         val candidates = buildList {
             layoutJson.forEach { (base, element) ->
                 if (isNumericName(base) && hasRows(element)) {

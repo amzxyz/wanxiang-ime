@@ -177,7 +177,7 @@ class TextKeyboardLabelsTest {
                     keyboard.onInputMethodUpdate(english)
                     assertEquals(listOf("a", "b", "c", "D", "x"), labels())
                     keyboard.caps()
-                    assertEquals(listOf("A", "B", "C", "D", "x"), labels())
+                    assertEquals(listOf("A", "B", "c", "D", "x"), labels())
                     keyboard.caps()
                     assertEquals(listOf("a", "b", "c", "D", "x"), labels())
                     keyboard.onInputMethodUpdate(chinese)
@@ -187,6 +187,38 @@ class TextKeyboardLabelsTest {
                 } finally {
                     keyboard.onDetach()
                 }
+            }
+        }
+    }
+
+    @Test fun layoutCaseSettingKeepsCustomTextAndPunctuationLiteral() {
+        val rows = Json.parseToJsonElement("""
+            {"default":[[
+              {"type":"AlphabetKey","main":"a","alt":"!"},
+              {"type":"MacroKey","label":"b","tap":{"macro":[{"type":"tap","keys":[{"fcitx":"b"}]}]}},
+              {"type":"AlphabetKey","main":"c","displayText":"c","alt":"#"},
+              {"type":"AlphabetKey","main":"j","displayText":"J j","alt":"@"},
+              {"type":"SymbolKey","label":"。"}
+            ]]}
+        """).jsonObject
+        val context = RuntimeEnvironment.getApplication()
+        SplitKeyboardStateManager.init(context)
+        val ime = InputMethodEntry("default")
+        TextKeyboard.withPreviewLayout(rows) {
+            for (uppercase in listOf(false, true)) {
+                val keyboard = TextKeyboard(context, ThemePreset.Pulan, ime,
+                    isPreview = true, previewUppercaseLetters = uppercase)
+                fun labels() = keyboard.allViews.filterIsInstance<TextKeyView>().map { it.mainText.text.toString() }.toList()
+                try {
+                    keyboard.onInputMethodUpdate(ime)
+                    val fixed = listOf("c", "J j", "。")
+                    val automatic = if (uppercase) listOf("A", "B") else listOf("a", "b")
+                    assertEquals(automatic + fixed, labels())
+                    keyboard.caps()
+                    assertEquals(listOf("A", "B") + fixed, labels())
+                    keyboard.caps()
+                    assertEquals(automatic + fixed, labels())
+                } finally { keyboard.onDetach() }
             }
         }
     }

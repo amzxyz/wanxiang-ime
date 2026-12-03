@@ -231,9 +231,8 @@ class GenericMultiSelectFragment : Fragment() {
                 val catalog = withContext(Dispatchers.IO) { KeyboardLibraryStore.read() }
                 keyboardCatalog = catalog
                 if (!isAdded) return@launch
-                val layouts = catalog.layouts.values.filter {
-                    it.role == KeyboardRole.CHINESE || it.role == KeyboardRole.ENGLISH
-                }.sortedWith(compareBy({ it.name }, { it.alias }))
+                val layouts = catalog.layouts.values.filter { it.role == KeyboardRole.CHINESE }
+                    .sortedWith(compareBy({ it.name }, { it.alias }))
                 val current = KeyboardLibraryStore.bindings()[item.id]
                 val default = catalog.resolve(KeyboardRole.CHINESE, item.id)?.name.orEmpty()
                 val labels = listOf(getString(R.string.rime_schema_keyboard_default, default)) +

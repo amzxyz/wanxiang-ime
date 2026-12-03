@@ -186,7 +186,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     /**
      * Whether a numeric layout is on screen: either the built-in number keyboard, or the text
      * keyboard rendering a numeric override (session or manual) resolved from the
-     * "numeric_layout_override" preference. Callers must have an attached layout, since an empty
+     * keyboard group. Callers must have an attached layout, since an empty
      * [currentKeyboardName] cannot tell the two apart.
      */
     private fun numericLayoutShowing(): Boolean =
@@ -223,6 +223,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         // last onStartInput. Drop it first so the refresh below does not render the stale
         // (or now-different) layout, and fall back to the built-in number keyboard.
         TextKeyboard.handleLayoutSourceChanged()
+        layerHistory.removeAll { TextKeyboard.resolveLayerTargetKey(it) == null }
+        val latched = latchedLayerKey?.takeIf { TextKeyboard.resolveLayerTargetKey(it) != null }
+        val oneShot = oneShotLayerKey?.takeIf { TextKeyboard.resolveLayerTargetKey(it) != null }
+        if (latched != latchedLayerKey || oneShot != oneShotLayerKey) {
+            latchedLayerKey = latched
+            oneShotLayerKey = oneShot
+            applyEffectiveTextLayer()
+        }
         keyboards.values.forEach { it.refreshStyle() }
         reapplyReturnKeyDrawable()
         if (windowManager.isAttached(this)) notifyBarLayoutChanged()
@@ -356,6 +364,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         restartKeepingLayout: Boolean = false
     ) {
         val requestedTarget = to.ifEmpty { lastSymbolType }
+        val pickerKey = when (requestedTarget) {
+            TextKeyboard.Name, NumberKeyboard.Name -> null
+            else -> PickerWindow.Key.ofName(requestedTarget) ?: PickerWindow.Key.Symbol
+        }
+        if (!restartKeepingLayout && pickerKey == PickerWindow.Key.Symbol && openCompanionSymbolLayout()) {
+            if (remember) lastSymbolType = PickerWindow.Key.Symbol.name
+            return
+        }
         var target = requestedTarget
         // A restart re-affirming the layout the user is already looking at must not run either
         // branch below: activateManualNumericLayout would newly latch a manual override the user
@@ -454,11 +470,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                 if (windowManager.isAttached(this)) {
                     notifyBarLayoutChanged()
                 }
-            } else {
-                // 符号面板：目标名取自 PickerWindow.Key（Symbol / Emoji / Kaomoji）。
-                // 早先这里写死 Key.Symbol，导致布局或宏里指定 Emoji / 颜文字也只能
-                // 打开符号面板；现在按名字路由。
-                val pickerKey = PickerWindow.Key.ofName(requestedTarget) ?: PickerWindow.Key.Symbol
+            } else if (pickerKey != null) {
                 if (remember) {
                     lastSymbolType = pickerKey.name
                 }
@@ -532,14 +544,15 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         switchLayout(TextKeyboard.Name, remember = false)
     }
 
-    private fun handleLayerSwitchAction(action: KeyAction.LayerSwitchAction) {
+    private fun handleLayerSwitchAction(action: KeyAction.LayerSwitchAction, resolvedLayoutKey: String? = null) {
         // 目标是符号面板（Symbol / Emoji / Kaomoji）时走窗口切换，而不是文本层层切换：
         // 面板不是文本键盘的一层，塞进 TextKeyboard.resolveLayerTargetKey 只会解析失败
         // 并被当成「无此层」丢弃。仅 TO 模式有意义 —— OSL 是「用完即回」的一次性层，
         // 面板本身已经是独立窗口，没有可回退的层语义。
-        if (action.mode == KeyAction.LayerSwitchMode.TO) {
+        if (resolvedLayoutKey == null && action.mode == KeyAction.LayerSwitchMode.TO) {
             val pickerKey = PickerWindow.Key.ofName(action.target)
             if (pickerKey != null) {
+                if (pickerKey == PickerWindow.Key.Symbol && openCompanionSymbolLayout()) return
                 prepareCompanionKeyboardHeightPercentOverride()
                 windowManager.attachWindow(pickerKey)
                 return
@@ -567,7 +580,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             applyLayerOverridesAndRelayout(hadAuxBarConfig, heightBefore)
             return
         }
-        val resolved = TextKeyboard.resolveLayerTargetKey(action.target)
+        val resolved = resolvedLayoutKey ?: TextKeyboard.resolveLayerTargetKey(action.target)
         if (resolved == null) {
             if (action.mode == KeyAction.LayerSwitchMode.TO) {
                 clearAllLayerOverrides()
@@ -601,6 +614,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             }
         }
         applyLayerOverridesAndRelayout(hadAuxBarConfig, heightBefore)
+    }
+
+    private fun openCompanionSymbolLayout(): Boolean {
+        val layoutId = TextKeyboard.resolveSymbolLayoutKey() ?: return false
+        handleLayerSwitchAction(KeyAction.LayerSwitchAction(KeyAction.LayerSwitchMode.TO, layoutId), layoutId)
+        return true
     }
 
     private fun applyLayerOverridesAndRelayout(hadAuxBarConfig: Boolean, heightBefore: Int?) {
@@ -721,8 +740,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                 numericLayoutShowing = numericLayoutShowing(),
                 numericLayoutExpected = isNumericClass
             )
-        // A restart keeping the same editor may still arrive after the layout profile or the
-        // "numeric_layout_override" preference changed. Re-resolve the override before honouring
+        // A restart keeping the same editor may still arrive after the keyboard group
+        // changed. Re-resolve the override before honouring
         // the request: once it no longer resolves, EditorInfo must be re-applied so the editor
         // falls back to the built-in number keyboard instead of a stale custom layout.
         val overrideInvalidated = keepLayoutRequested && TextKeyboard.isNumericLayoutShowing() &&
@@ -738,8 +757,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             TextKeyboard.clearForcedLayoutKey()
             currentKeyboardName
         } else {
-            // Numeric editors short-circuit the built-in number keyboard when the app
-            // preference "numeric_layout_override" names a resolvable custom layout. PIN-style
+            // Numeric editors prefer the number layout selected by this keyboard group. PIN-style
             // numeric password fields are included; their candidate bar stays empty via the
             // Password capability flag, mirroring text password fields.
             val numericLayoutKey =
@@ -781,7 +799,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         val attached = windowManager.isAttached(this)
         val heightBefore = if (attached) TextKeyboard.currentLayoutHeightPercentOverride() else null
         val rowHeightScaleBefore = if (attached) currentKeyboardHeightScaleFactor() else 1f
-        if (inputLifecycleTracker.onInputMethodUpdate(keyboardIme)) {
+        val changed = inputLifecycleTracker.onInputMethodUpdate(keyboardIme)
+        if (changed) {
             // Defer rebuilding until the new IME and cleared layer state are applied together.
             TextKeyboard.releaseManualNumericLayoutOnImeUpdate(deferRefresh = true)
             clearAllLayerOverrides(deferRefresh = true)
@@ -789,6 +808,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         // Publish the new input method before resolving the height again: the comparison below
         // relies on currentLayoutHeightPercentOverride() seeing the updated entry.
         syncCurrentInputMethod(keyboardIme)
+        if (changed) TextKeyboard.revalidateNumericLayoutOverride()
         currentKeyboard?.onInputMethodUpdate(keyboardIme)
         // Detached keyboards can prepare their next layout while a panel remains visible.
         // The window manager will size the container once when the keyboard is attached.

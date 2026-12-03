@@ -28,9 +28,6 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceFragment
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
-import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
-import org.fcitx.fcitx5.android.input.config.KeyboardRole
-import org.fcitx.fcitx5.android.input.keyboard.NumericLayoutResolver
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.webeditor.ImeWebEditorBridgeServer
@@ -49,7 +46,6 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
     private val viewModel: MainViewModel by activityViewModels()
 
     private var webEditorBridgePreference: Preference? = null
-    private var numericLayoutOverridePreference: Preference? = null
     private var customKeySoundPreference: Preference? = null
 
     private val customKeySoundLauncher = registerForActivityResult(
@@ -76,11 +72,6 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
             addTool(screen, "tool_text_layout_manager",
                 R.string.keyboard_library_title, getString(R.string.keyboard_library_summary)
             ) { startActivity(Intent(requireContext(), TextKeyboardLayoutProfileManagerActivity::class.java)) }
-
-            numericLayoutOverridePreference = addTool(screen, "tool_numeric_layout_override",
-                R.string.numeric_layout_override_title,
-                buildNumericLayoutOverrideSummary()
-            ) { showNumericLayoutOverrideDialog() }
 
             // 2026-09-29 由「外观」移来：它编辑的是**长按按键弹出的字符映射**，
             // 属于键盘的内容定义，与「布局编辑」同类；放在外观下与「主题/图标」
@@ -130,7 +121,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "keyboard_bottom_padding" -> R.drawable.ic_baseline_arrow_downward_24
                 "expand_keypress_area", "popup_on_key_press" -> R.drawable.ic_settings_touch
                 "keyboard_long_press_delay", "button_vibration_press_milliseconds" -> R.drawable.ic_baseline_access_time_24
-                "keep_keyboard_letters_uppercase", "candidate_index_badge_content" -> R.drawable.ic_baseline_text_format_24
+                "candidate_index_badge_content" -> R.drawable.ic_baseline_text_format_24
                 "reset_keyboard_on_focus_change" -> R.drawable.ic_baseline_settings_backup_restore_24
                 "space_long_press_behavior" -> R.drawable.ic_baseline_space_bar_24
                 "space_swipe_move_cursor", "candidate_index_badge_position" -> R.drawable.ic_cursor_move
@@ -141,7 +132,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "inline_suggestions", "horizontal_candidate_style", "expanded_candidate_style" -> R.drawable.ic_baseline_list_alt_24
                 "toolbar_num_row_on_password" -> R.drawable.ic_settings_password
                 "highlight_first_candidate" -> R.drawable.ic_baseline_auto_awesome_24
-                "show_candidate_index_badge", "tool_numeric_layout_override" -> R.drawable.ic_number_pad
+                "show_candidate_index_badge" -> R.drawable.ic_number_pad
                 "show_voice_input_button", "preferred_voice_input" -> R.drawable.ic_baseline_keyboard_voice_24
                 "tool_text_layout_manager" -> R.drawable.ic_settings_folder_manage
                 "tool_popup_editor" -> R.drawable.ic_baseline_emoji_symbols_24
@@ -167,7 +158,6 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
             customKeySoundPreference?.summary = buildCustomKeySoundSummary()
         }
         if (group == GROUP_EDITORS) {
-            numericLayoutOverridePreference?.summary = buildNumericLayoutOverrideSummary()
             updateWebEditorBridgeStatus()
         }
     }
@@ -246,38 +236,6 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
         }
     }
 
-    private fun buildNumericLayoutOverrideSummary(): String {
-        val value = AppPrefs.getInstance().keyboard.numericLayoutOverride.getValue().trim()
-        val source = KeyboardLibraryStore.activeProjection()
-        val selected = source?.catalog?.layouts?.get(value)?.takeIf { it.role == KeyboardRole.NUMBER }
-        val default = source?.catalog?.resolve(KeyboardRole.NUMBER)?.name
-            ?: getString(R.string.numeric_layout_override_builtin)
-        return when {
-            value == NumericLayoutResolver.BUILTIN -> getString(R.string.numeric_layout_override_builtin)
-            selected != null -> selected.name
-            else -> getString(R.string.numeric_layout_override_auto_summary, default)
-        }
-    }
-
-    private fun showNumericLayoutOverrideDialog() {
-        val layouts = KeyboardLibraryStore.activeProjection()?.catalog?.layouts?.values.orEmpty()
-            .filter { it.role == KeyboardRole.NUMBER }.sortedBy { it.name }
-        val items = listOf(getString(R.string.numeric_layout_override_auto),
-            getString(R.string.numeric_layout_override_builtin)) +
-            layouts.map { it.name + if (it.alias.isBlank()) "" else " · " + it.alias }
-        val ids = listOf("", NumericLayoutResolver.BUILTIN) + layouts.map { it.id }
-        val current = AppPrefs.getInstance().keyboard.numericLayoutOverride.getValue().trim()
-        SettingsChoiceDialogBuilder(requireContext())
-            .setTitle(R.string.numeric_layout_override_title)
-            .setSettingsChoices(items.toTypedArray(), ids.indexOf(current).coerceAtLeast(0)) { dialog, index ->
-                AppPrefs.getInstance().keyboard.numericLayoutOverride.setValue(ids[index])
-                numericLayoutOverridePreference?.summary = buildNumericLayoutOverrideSummary()
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     private fun toggleWebEditorBridge() {
         val session = ImeWebEditorBridgeServer.currentSession()
         if (session != null) {
@@ -354,7 +312,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
             ),
             GROUP_BEHAVIOR to setOf(
                 "popup_on_key_press", "keyboard_long_press_delay",
-                "swipe_symbol_behavior", "keep_keyboard_letters_uppercase",
+                "swipe_symbol_behavior",
                 "reset_keyboard_on_focus_change",
                 "space_long_press_behavior",
                 "space_swipe_move_cursor", "show_lang_switch_key",

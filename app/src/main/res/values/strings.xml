@@ -285,7 +285,6 @@
     <string name="skip">Skip</string>
     <string name="none">None</string>
     <string name="theme_migrated">Theme has been migrated to the current version</string>
-    <string name="keep_keyboard_letters_uppercase">Keep keyboard letters uppercase</string>
     <string name="choose_input_method">Choose input method</string>
     <string name="rime_schema_menu">Rime schemas</string>
     <string name="rime_runtime_settings">Scheme settings</string>
@@ -768,11 +767,6 @@
     <string name="text_keyboard_layout_key_color_monet_unavailable">Monet dynamic color is unavailable on this device</string>
     <string name="text_keyboard_layout_layout_name">Layout Name</string>
     <string name="text_keyboard_layout_layout_name_hint">e.g., rime, pinyin</string>
-    <string name="numeric_layout_override_title">Numeric keyboard layout</string>
-    <string name="numeric_layout_override_builtin">Built-in number keypad</string>
-    <string name="numeric_layout_override_unavailable">%1$s (unavailable in current profile)</string>
-    <string name="numeric_layout_override_auto" tools:ignore="MissingTranslation">Automatic (follow keyboard layout)</string>
-    <string name="numeric_layout_override_auto_summary" tools:ignore="MissingTranslation">Automatic: %1$s</string>
     <string name="text_keyboard_layout_copy_from">Copy from existing layout</string>
     <string name="text_keyboard_layout_name_empty">Layout name cannot be empty</string>
     <string name="text_keyboard_layout_delete_key_confirm">Delete this key?</string>

@@ -266,7 +266,6 @@
     <string name="skip">跳過</string>
     <string name="none">無</string>
     <string name="theme_migrated">主題已遷移至目前版本</string>
-    <string name="keep_keyboard_letters_uppercase">鍵盤字母保持大寫</string>
     <string name="choose_input_method">選擇輸入法</string>
     <string name="rime_schema_menu">Rime 方案選單</string>
     <string name="rime_runtime_settings">方案設定</string>
@@ -602,9 +601,6 @@
     <string name="text_keyboard_layout_key_color_monet_unavailable">Monet 動態顏色目前不可用</string>
     <string name="text_keyboard_layout_layout_name">佈局名稱</string>
     <string name="text_keyboard_layout_layout_name_hint">例如：rime、pinyin</string>
-    <string name="numeric_layout_override_title">數字鍵盤佈局</string>
-    <string name="numeric_layout_override_builtin">內建數字鍵盤</string>
-    <string name="numeric_layout_override_unavailable">%1$s（目前設定中不可用）</string>
     <string name="text_keyboard_layout_layout_name_exists">佈局名稱已存在</string>
     <string name="text_keyboard_layout_copy_from">從現有佈局複製</string>
     <string name="text_keyboard_layout_name_empty">佈局名稱不能為空</string>

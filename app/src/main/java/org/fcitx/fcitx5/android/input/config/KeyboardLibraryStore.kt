@@ -52,7 +52,7 @@ internal object KeyboardLibraryStore {
         require(schemaId.isNotBlank())
         if (layoutId != null) {
             val layout = requireNotNull(read().layouts[layoutId])
-            require(layout.role == KeyboardRole.CHINESE || layout.role == KeyboardRole.ENGLISH)
+            require(layout.role == KeyboardRole.CHINESE)
         }
         val previous = bindings()
         val next = previous.toMutableMap()
@@ -116,7 +116,12 @@ internal object KeyboardLibraryStore {
 
     private fun checked(library: KeyboardLayoutLibrary): KeyboardLayoutCatalog {
         require(library.layouts.all { validContent(it.content) }) { "Keyboard has no valid rows" }
-        return KeyboardLayoutCatalog(library)
+        val catalog = KeyboardLayoutCatalog(library)
+        val layouts = library.layouts.map { layout ->
+            val companions = if (layout.role == KeyboardRole.CHINESE) catalog.companionsFor(layout) else null
+            if (companions == layout.companions) layout else layout.copy(companions = companions)
+        }
+        return if (library.layouts == layouts) catalog else KeyboardLayoutCatalog(KeyboardLayoutLibrary(layouts))
     }
 
     internal fun validContent(content: JsonElement): Boolean {
@@ -146,17 +151,28 @@ internal object KeyboardLibraryStore {
             atomic.failWrite(output)
             throw e
         }
-        val relevant = bindings().values.toSet() + BuiltinKeyboardLayout.catalog?.layouts.orEmpty().keys +
-            AppPrefs.getInstance().keyboard.numericLayoutOverride.getValue()
-        val affectsActive = relevant.any { before.layouts[it]?.content != after.layouts[it]?.content ||
-            before.layouts[it]?.role != after.layouts[it]?.role }
+        val primaryIds = bindings().values.toSet() + BuiltinKeyboardLayout.catalog?.layouts.orEmpty().keys
+        val relevant = buildSet {
+            addAll(primaryIds)
+            for (id in primaryIds) {
+                for (set in listOf(before.layouts[id]?.companions, after.layouts[id]?.companions).filterNotNull()) {
+                    add(set.englishId)
+                    add(set.numberId)
+                    add(set.symbolId)
+                }
+            }
+        }
+        fun sameRendering(old: KeyboardLayoutDefinition?, new: KeyboardLayoutDefinition?) =
+            old?.content == new?.content && old?.role == new?.role &&
+                old?.uppercaseLetters == new?.uppercaseLetters && old?.companions == new?.companions
+        val affectsActive = relevant.any { !sameRendering(before.layouts[it], after.layouts[it]) }
         cached = after
         cachedFile = path
         // Preserve a render snapshot on metadata-only changes. For other rows
         // rebuild the lookup index, but only relevant rendering changes notify the IME.
         val oldProjection = projected
         val sameRows = before.layouts.keys == after.layouts.keys && before.layouts.all { (id, old) ->
-            after.layouts[id]?.let { it.content == old.content && it.role == old.role } == true
+            sameRendering(old, after.layouts[id])
         }
         projected = if (sameRows) oldProjection?.copy(catalog = after) else null
         if (affectsActive) ConfigProviders.notifyKeyboardLibraryChanged()
@@ -215,32 +231,39 @@ internal object KeyboardLibraryStore {
         idFor: (String) -> String,
     ): KeyboardLayoutCatalog = update { library ->
             val layouts = mutableListOf<KeyboardLayoutDefinition>()
-            fun add(key: String, name: String, role: KeyboardRole, rows: JsonElement) {
-                if (validContent(rows)) layouts += KeyboardLayoutDefinition(
-                    idFor(key), name, role, rows, alias = profile)
-            }
+        fun imported(key: String, name: String, role: KeyboardRole, rows: JsonElement) =
+            if (validContent(rows)) KeyboardLayoutDefinition(idFor(key), name, role, rows, alias = profile) else null
+        fun isOwnEntry(key: String) =
+            key == "default" || key.isEmpty() || key == "__meta__" || key.startsWith("__variant__:")
             root.forEach { (base, element) ->
                 val role = when {
                     base == "text_editor" -> KeyboardRole.FUNCTION
                     NumericLayoutResolver.isNumericLayerLabel(base) -> KeyboardRole.NUMBER
+                    isSymbolLayerLabel(base) -> KeyboardRole.SYMBOL
                     else -> KeyboardRole.CHINESE
                 }
                 val obj = element as? JsonObject
-                val own = obj?.let { JsonObject(it.filterKeys { k ->
-                    k == "default" || k.isEmpty() || k == "__meta__" || k.startsWith("__variant__:")
-                }) } ?: element
-                add(base, base, role, own)
-                obj?.forEach { (key, content) ->
-                    if (key != "default" && key.isNotEmpty() && key != "__meta__" &&
-                        !key.startsWith("__variant__:")) {
-                        val subRole = when {
-                            NumericLayoutResolver.isNumericLayerLabel(key) -> KeyboardRole.NUMBER
-                            key.startsWith("__layer__:") -> KeyboardRole.FUNCTION
-                            else -> KeyboardRole.CHINESE
-                        }
-                        add("$base:$key", key.removePrefix("__layer__:"), subRole, content)
+            val own = obj?.let { JsonObject(it.filterKeys(::isOwnEntry)) } ?: element
+            val children = obj.orEmpty().mapNotNull { (key, content) ->
+                if (isOwnEntry(key)) return@mapNotNull null
+                val subRole = when {
+                    NumericLayoutResolver.isNumericLayerLabel(key) -> KeyboardRole.NUMBER
+                    isSymbolLayerLabel(key) -> KeyboardRole.SYMBOL
+                    key.startsWith("__layer__:") -> KeyboardRole.FUNCTION
+                    else -> KeyboardRole.CHINESE
                     }
+                imported("$base:$key", key.removePrefix("__layer__:"), subRole, content)
+            }
+            imported(base, base, role, own)?.let { layout ->
+                val group = layout.companions?.let { defaults ->
+                    defaults.copy(
+                        numberId = children.singleOrNull { it.role == KeyboardRole.NUMBER }?.id ?: defaults.numberId,
+                        symbolId = children.singleOrNull { it.role == KeyboardRole.SYMBOL }?.id ?: defaults.symbolId,
+                    )
                 }
+                layouts += layout.copy(companions = group)
+                }
+            layouts += children
             }
             require(layouts.isNotEmpty()) { "No valid keyboards in profile" }
             library.copy(layouts = library.layouts + layouts.filter { candidate ->
@@ -250,6 +273,9 @@ internal object KeyboardLibraryStore {
 
     private fun legacyId(profile: String, key: String): String =
         "import-" + UUID.nameUUIDFromBytes(("$profile\u0000$key").toByteArray(Charsets.UTF_8))
+
+    private fun isSymbolLayerLabel(label: String) =
+        label.removePrefix("__layer__:").let { it == "符号" || it.equals("Symbol", ignoreCase = true) }
 
     /** A cached, in-memory adapter for existing render/temporary-layer APIs.
      * The authoritative disk format is the flat library, not this projection. */

@@ -212,11 +212,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.allow_ime_in_password_fields_summary
         )
         val popupOnKeyPress = switch(R.string.popup_on_key_press, "popup_on_key_press", true)
-        val keepLettersUppercase = switch(
-            R.string.keep_keyboard_letters_uppercase,
-            "keep_keyboard_letters_uppercase",
-            false
-        )
 
         val showVoiceInputButton =
             switch(R.string.show_voice_input_button, "show_voice_input_button", false)
@@ -258,20 +253,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         /** Frontend scheme_id -> layout_id overrides; empty uses bundled defaults. */
         val schemaKeyboardBindings = ManagedPreference.PString(
             sharedPreferences, "schema_keyboard_bindings", "{}"
-        ).apply { register() }
-
-        /**
-         * 数字输入框使用的键盘布局。
-         *
-         * 留空表示自动：优先当前布局文件里自带的数字层（__layer__:数字 / 数字 / 123 / ?123
-         * 这类层子布局），没有才回落到内置数字键盘；换成套主题后自动跟随。
-         * [org.fcitx.fcitx5.android.input.keyboard.NumericLayoutResolver.BUILTIN] 表示强制内置键盘，
-         * 其他值按布局键（rime:__layer__:数字）或裸层名（数字）解析。
-         */
-        val numericLayoutOverride = ManagedPreference.PString(
-            sharedPreferences,
-            "numeric_layout_override",
-            ""
         ).apply { register() }
 
         val keyboardHeightPercent: ManagedPreference.PInt

@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.config.BuiltinLayoutCatalog
+import org.fcitx.fcitx5.android.input.config.KeyboardCompanions
+import org.fcitx.fcitx5.android.input.config.KeyboardLayoutDefinition
 import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
 import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
@@ -110,6 +112,31 @@ class LayoutProfilePresentationTest {
         } finally {
             dialog?.dismiss()
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun symbolLayoutCanOnlyApplyThroughAGroupAndDeletionRestoresTheDefault() {
+        val layout = KeyboardLayoutStore.read().layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
+        val mainId = KeyboardLibraryStore.newId()
+        val symbolId = KeyboardLibraryStore.newId()
+        val schema = "test-layout-group"
+        val symbol = KeyboardLayoutDefinition(symbolId, "测试符号", KeyboardRole.SYMBOL, layout.content)
+        KeyboardLibraryStore.saveLayout(symbol)
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                KeyboardLibraryStore.bind(schema, symbolId)
+            }
+            KeyboardLibraryStore.saveLayout(layout.copy(id = mainId,
+                companions = KeyboardCompanions(symbolId = symbolId)))
+            KeyboardLibraryStore.bind(schema, mainId)
+            val bindings = KeyboardLibraryStore.bindings()
+            assertEquals(symbolId, KeyboardLibraryStore.read().resolve(KeyboardRole.SYMBOL, schema, bindings)?.id)
+            val updated = KeyboardLibraryStore.deleteLayout(symbolId)
+            assertNull(updated.resolve(KeyboardRole.SYMBOL, schema, bindings))
+            assertEquals(BuiltinLayoutCatalog.SYMBOL_PICKER_ID, updated.layouts.getValue(mainId).companions?.symbolId)
+        } finally {
+            KeyboardLibraryStore.deleteLayout(mainId)
+            KeyboardLibraryStore.deleteLayout(symbolId)
         }
     }
 }

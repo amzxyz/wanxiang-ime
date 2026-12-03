@@ -76,7 +76,8 @@ class KeyboardPreviewManager(
     private val forcedVariantProvider: () -> LayoutVariant? = { null },
     /** Whether the layout preview should render compose-aware keys in their active state. */
     private val composingPreviewProvider: () -> Boolean = { false },
-    private val englishLayoutProvider: () -> Boolean? = { null }
+    private val englishLayoutProvider: () -> Boolean? = { null },
+    private val uppercaseLettersProvider: () -> Boolean? = { null },
 ) {
     private var previewKeyboard: TextKeyboard? = null
     private var previewTextEditingView: View? = null
@@ -110,6 +111,7 @@ class KeyboardPreviewManager(
         val forcedVariant: String?,
         val composingPreview: Boolean,
         val englishLayout: Boolean?,
+        val uppercaseLetters: Boolean?,
         val dimensions: KeyboardPreviewDimensions
     )
     private var lastPreviewSignature: PreviewSignature? = null
@@ -131,6 +133,7 @@ class KeyboardPreviewManager(
         val forcedVariant = forcedVariantProvider()
         val composingPreview = composingPreviewProvider() && layoutName != TEXT_EDITOR_LAYOUT_NAME
         val englishLayout = englishLayoutProvider()
+        val uppercaseLetters = uppercaseLettersProvider()
         // 正在编辑分体布局时，预览的就是那一份。它挂在**当前子布局**下面
         // （`rime:倉頡五代:__variant__:split`），与方案专用布局是并列的两条分支，必须单独解析。
         val variantEntryKey = splitEntryKey(
@@ -180,6 +183,7 @@ class KeyboardPreviewManager(
             forcedVariant = forcedVariant?.name,
             composingPreview = composingPreview,
             englishLayout = englishLayout,
+            uppercaseLetters = uppercaseLetters,
             dimensions = dimensions
         )
         if ((previewKeyboard != null || previewTextEditingView != null) && signature == lastPreviewSignature) return
@@ -210,7 +214,8 @@ class KeyboardPreviewManager(
                         previewSubModeLabel,
                         forcedVariant,
                         dimensions.keyboardHeightPx,
-                        englishLayout
+                        englishLayout,
+                        uppercaseLetters,
                     )
                 }
             }
@@ -362,7 +367,8 @@ class KeyboardPreviewManager(
         previewSubModeLabel: String?,
         forcedVariant: LayoutVariant?,
         keyboardHeight: Int,
-        englishLayout: Boolean?
+        englishLayout: Boolean?,
+        uppercaseLetters: Boolean?,
     ) {
         val theme = ThemeManager.activeTheme
 
@@ -378,7 +384,7 @@ class KeyboardPreviewManager(
         )
 
         previewKeyboard = TextKeyboard(context, theme, previewIme, isPreview = true,
-            previewEnglishLayout = englishLayout).apply {
+            previewEnglishLayout = englishLayout, previewUppercaseLetters = uppercaseLetters).apply {
             // 形态覆盖要在 [onAttach]/[refreshStyle] **之前**设好：预览容器宽度永远够不到
             // 分体阈值，不覆盖的话第一趟布局就会退回竖屏停靠，多一次重建不说，那一帧的
             // 按键位置也是错的。
