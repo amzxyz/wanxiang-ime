@@ -41,8 +41,12 @@ internal data class KeyboardLayoutDefinition(
     val themeId: String? = null,
     val fontId: String? = null,
     val uppercaseLetters: Boolean = role == KeyboardRole.CHINESE,
+    // A missing field in an older layout keeps its default group. New standalone Chinese
+    // layouts persist an explicit null until they become the main keyboard of a group.
     val companions: KeyboardCompanions? = if (role == KeyboardRole.CHINESE) KeyboardCompanions() else null,
-)
+) {
+    val isGroup: Boolean get() = role == KeyboardRole.CHINESE && companions != null
+}
 
 @Serializable
 internal data class KeyboardLayoutLibrary(val layouts: List<KeyboardLayoutDefinition>) {
@@ -69,10 +73,10 @@ internal class KeyboardLayoutCatalog(library: KeyboardLayoutLibrary) {
 
     private fun primary(schemaId: String?, bindings: Map<String, String>): KeyboardLayoutDefinition? {
         val bound = schemaId?.let(bindings::get)?.let(layouts::get)
-        return bound?.takeIf { it.role == KeyboardRole.CHINESE }
+        return bound?.takeIf { it.isGroup }
             ?: layouts[BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, schemaId)]
-                ?.takeIf { it.role == KeyboardRole.CHINESE }
-            ?: layouts[BuiltinLayoutCatalog.CHINESE_ID]?.takeIf { it.role == KeyboardRole.CHINESE }
+                ?.takeIf { it.isGroup }
+            ?: layouts[BuiltinLayoutCatalog.CHINESE_ID]?.takeIf { it.isGroup }
     }
 
     fun resolve(role: KeyboardRole, schemaId: String? = null,

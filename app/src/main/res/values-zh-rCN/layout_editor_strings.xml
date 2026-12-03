@@ -74,7 +74,7 @@
     <string name="keyboard_library_create_from_existing">复制已有键盘编辑</string>
     <string name="keyboard_library_unbound">未设置</string>
     <string name="keyboard_library_legacy">旧版布局</string>
-    <string name="keyboard_library_import_legacy">导入旧版布局组</string>
+    <string name="keyboard_library_import_legacy">导入旧布局</string>
     <string name="keyboard_library_role_chinese">中文键盘</string>
     <string name="keyboard_library_role_english">英文键盘</string>
     <string name="keyboard_library_role_number">数字键盘</string>
@@ -88,6 +88,8 @@
     <string name="keyboard_library_use_layout">仅使用键盘</string>
     <string name="keyboard_library_use_associated">使用键盘并切换目标方案</string>
     <string name="keyboard_library_copy">创建副本</string>
+    <string name="keyboard_library_copy_named">复制 %1$s</string>
+    <string name="keyboard_library_edit_named">编辑 %1$s</string>
     <string name="keyboard_library_delete">删除键盘</string>
     <string name="keyboard_library_error">键盘库操作失败，请查看日志</string>
     <string name="keyboard_library_schema_unavailable">目标方案或输入会话不可用，未改变键盘选择</string>

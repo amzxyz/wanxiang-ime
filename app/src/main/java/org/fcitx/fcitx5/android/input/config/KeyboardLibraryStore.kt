@@ -51,8 +51,7 @@ internal object KeyboardLibraryStore {
     fun bind(schemaId: String, layoutId: String?) {
         require(schemaId.isNotBlank())
         if (layoutId != null) {
-            val layout = requireNotNull(read().layouts[layoutId])
-            require(layout.role == KeyboardRole.CHINESE)
+            require(read().layouts[layoutId]?.isGroup == true)
         }
         val previous = bindings()
         val next = previous.toMutableMap()
@@ -118,7 +117,7 @@ internal object KeyboardLibraryStore {
         require(library.layouts.all { validContent(it.content) }) { "Keyboard has no valid rows" }
         val catalog = KeyboardLayoutCatalog(library)
         val layouts = library.layouts.map { layout ->
-            val companions = if (layout.role == KeyboardRole.CHINESE) catalog.companionsFor(layout) else null
+            val companions = if (layout.isGroup) catalog.companionsFor(layout) else null
             if (companions == layout.companions) layout else layout.copy(companions = companions)
         }
         return if (library.layouts == layouts) catalog else KeyboardLayoutCatalog(KeyboardLayoutLibrary(layouts))
@@ -186,12 +185,13 @@ internal object KeyboardLibraryStore {
         library.copy(layouts = library.layouts.filterNot { it.id == saved.id } + saved)
     }
 
-    fun saveCompanions(mainId: String, companions: KeyboardCompanions) = update { library ->
-        require(library.layouts.any { it.id == mainId && it.role == KeyboardRole.CHINESE })
-        library.copy(layouts = library.layouts.map {
-            if (it.id == mainId) it.copy(companions = companions) else it
-        })
-    }
+    fun updateCompanions(mainId: String, transform: (KeyboardCompanions?) -> KeyboardCompanions) =
+        update { library ->
+            val main = requireNotNull(library.layouts.firstOrNull { it.id == mainId })
+            require(main.role == KeyboardRole.CHINESE)
+            val updated = main.copy(companions = transform(main.companions))
+            library.copy(layouts = library.layouts.map { if (it.id == mainId) updated else it })
+        }
 
     fun setHeight(layoutId: String, key: String, percent: Int): Boolean {
         require(percent in 10..90)

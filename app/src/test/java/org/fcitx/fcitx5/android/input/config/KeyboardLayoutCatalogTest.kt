@@ -62,6 +62,17 @@ class KeyboardLayoutCatalogTest {
         assertNull(grouped.resolve(KeyboardRole.SYMBOL, "wanxiang", bindings))
     }
 
+    @Test fun standaloneChineseKeyboardSurvivesReloadAndDoesNotResolveAsAGroup() {
+        val standalone = keyboard("standalone").copy(companions = null)
+        val file = KeyboardLibraryFile(library = KeyboardLayoutLibrary(catalog.layouts.values.toList() + standalone))
+        val reopened = KeyboardLayoutCatalog(Json.decodeFromString<KeyboardLibraryFile>(Json.encodeToString(file)).library)
+        assertEquals(standalone, reopened.layouts[standalone.id])
+        assertFalse(reopened.layouts.getValue(standalone.id).isGroup)
+        assertEquals(BuiltinLayoutCatalog.CHINESE_ID, reopened.resolve(
+            KeyboardRole.CHINESE, "other", mapOf("other" to standalone.id)
+        )?.id)
+    }
+
     @Test fun compactPresetBottomRowsUseThe26KeyPunctuationAndSpaceActions() {
         val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
         val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))

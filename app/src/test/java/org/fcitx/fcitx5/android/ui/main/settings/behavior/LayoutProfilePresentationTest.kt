@@ -2,10 +2,13 @@
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.descendants
+import com.google.android.material.button.MaterialButton
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import kotlinx.serialization.json.Json
@@ -33,30 +36,55 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [35], qualifiers = "zh-rCN-w393dp-h851dp-mdpi", application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class])
 class LayoutProfilePresentationTest {
-    private fun awaitList(activity: TextKeyboardLayoutProfileManagerActivity): LinearLayout {
+    private fun awaitList(
+        activity: TextKeyboardLayoutProfileManagerActivity, ready: (LinearLayout) -> Boolean = { it.childCount > 0 }
+    ): LinearLayout {
         val list = ReflectionHelpers.getField<LinearLayout>(activity, "list")
         val deadline = System.nanoTime() + 10_000_000_000L
-        while (list.childCount == 0 && System.nanoTime() < deadline) {
+        while (!ready(list) && System.nanoTime() < deadline) {
             Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle()
         }
-        assertTrue(list.childCount > 0)
+        assertTrue(ready(list))
         return list
     }
 
-    @Test fun libraryShowsGroupsBeforeCreateKeyboardWithoutChangingSelectionOnEntry() {
+    @Test fun libraryExpandsGroupsInPlaceAboveCreationAndIndependentKeyboards() {
         val prefs = AppPrefs.getInstance().keyboard
         val bindings = prefs.schemaKeyboardBindings.getValue()
         val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
         try {
             val activity = controller.get()
             val list = awaitList(activity)
-            val groupsEntry = list.getChildAt(0) as TextView
-            assertEquals(activity.getString(R.string.keyboard_library_groups), groupsEntry.text.toString())
-            assertEquals(activity.getString(R.string.keyboard_library_new_layout), (list.getChildAt(1) as TextView).text.toString())
+            val groups = list.getChildAt(0) as LinearLayout
+            assertEquals(activity.getString(R.string.keyboard_library_groups), (groups.getChildAt(0) as TextView).text.toString())
+            assertEquals(activity.getString(R.string.keyboard_library_new_group), (groups.getChildAt(1) as TextView).text.toString())
+            val actions = (list.getChildAt(1) as ViewGroup).descendants.filterIsInstance<TextView>()
+                .map { it.text.toString() }.toList()
+            assertEquals(listOf(activity.getString(R.string.keyboard_library_new_layout),
+                activity.getString(R.string.keyboard_library_import_legacy)), actions)
+            assertEquals(activity.getString(R.string.keyboard_library_layouts), (list.getChildAt(2) as TextView).text.toString())
+
+            val toggle = groups.descendants.filterIsInstance<TextView>().single { it.text == "中文14键 · 万象" }
+            val members = (toggle.parent as LinearLayout).getChildAt(1) as LinearLayout
+            assertEquals(View.GONE, members.visibility)
+            toggle.performClick()
+            assertEquals(View.VISIBLE, members.visibility)
+            assertTrue(members.paddingStart > 0)
+            assertEquals(listOf("中文键盘", "英文键盘", "数字键盘", "符号键盘"),
+                (0 until members.childCount).map {
+                    val row = members.getChildAt(it) as LinearLayout
+                    val fields = row.getChildAt(0) as LinearLayout
+                    (fields.getChildAt(0) as TextView).text.toString()
+                })
+            assertTrue(members.descendants.filterIsInstance<TextView>().any { it.text == "内置符号面板" })
+            assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
+            toggle.performClick()
+            assertEquals(View.GONE, members.visibility)
+
             val labels = list.descendants.filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertTrue(labels.contains("万象"))
             for (name in listOf("中文26键", "中文9键", "中文14键", "中文17键", "中文18键", "英文26键", "数字键盘")) {
-                assertTrue("Missing keyboard: $name", labels.any { it == name || it.startsWith("$name · ") })
+                assertTrue("Missing keyboard: $name", labels.contains(name))
             }
             val title = list.descendants.filterIsInstance<TextView>().first { it.text == "中文18键" }
             val column = title.parent as LinearLayout
@@ -65,16 +93,44 @@ class LayoutProfilePresentationTest {
             assertEquals("万象", (row.getChildAt(1) as TextView).text.toString())
             assertTrue(labels.contains("英文键盘"))
             assertTrue(labels.contains("功能键盘"))
-            groupsEntry.performClick()
-            val dialog = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
-            try {
-                val choices = requireNotNull(dialog.listView).adapter
-                val groups = (0 until choices.count).map { choices.getItem(it).toString() }
-                assertTrue(groups.any { it.startsWith("中文26键") })
-                assertFalse(groups.any { it.startsWith("英文26键") || it.startsWith("数字键盘") })
-            } finally { dialog.dismiss() }
             assertEquals(bindings, prefs.schemaKeyboardBindings.getValue())
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun newGroupPromotesAnIndependentKeyboardAndExpandsItInPlace() {
+        val builtin = KeyboardLibraryStore.read().layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
+        val main = builtin.copy(id = KeyboardLibraryStore.newId(), name = "自定义主键盘", alias = "", companions = null)
+        KeyboardLibraryStore.saveLayout(main)
+        val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val list = awaitList(activity)
+            val groups = list.getChildAt(0) as LinearLayout
+            assertFalse(groups.descendants.filterIsInstance<MaterialButton>().any { it.text == main.name })
+            assertTrue(list.descendants.filterIsInstance<TextView>().any { it.text == main.name })
+            groups.descendants.filterIsInstance<MaterialButton>().single {
+                it.text == activity.getString(R.string.keyboard_library_new_group)
+            }.performClick()
+
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            val options = requireNotNull(dialog.listView)
+            val choices = options.adapter
+            val position = (0 until choices.count).single { choices.getItem(it).toString() == main.name }
+            options.performItemClick(null, position, choices.getItemId(position))
+            awaitList(activity) { root ->
+                (root.getChildAt(0) as? ViewGroup)?.descendants?.filterIsInstance<MaterialButton>()
+                    ?.any { it.text == main.name } == true
+            }
+            val group = (list.getChildAt(0) as LinearLayout).descendants.filterIsInstance<MaterialButton>()
+                .single { it.text == main.name }
+            val members = (group.parent as LinearLayout).getChildAt(1)
+            assertEquals(View.VISIBLE, members.visibility)
+            val persisted = KeyboardLibraryStore.read().layouts.getValue(main.id)
+            assertEquals(main.copy(companions = KeyboardCompanions()), persisted)
+        } finally {
+            controller.pause().stop().destroy()
+            KeyboardLibraryStore.deleteLayout(main.id)
+        }
     }
 
     @Test fun schemeBindingsSaveBuiltInAndImportedKeyboardsAndClearDeletedLayouts() {
@@ -107,9 +163,7 @@ class LayoutProfilePresentationTest {
         try {
             val activity = controller.get()
             val list = awaitList(activity)
-            val label = list.descendants.filterIsInstance<TextView>().first {
-                it.text.toString().substringBefore(" · ") == "中文9键"
-            }
+            val label = list.descendants.filterIsInstance<TextView>().single { it.text == "中文9键" }
             ((label.parent as LinearLayout).parent as LinearLayout).performLongClick()
             val shown = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
             dialog = shown
@@ -136,9 +190,14 @@ class LayoutProfilePresentationTest {
             assertThrows(IllegalArgumentException::class.java) {
                 KeyboardLibraryStore.bind(schema, symbolId)
             }
-            val main = layout.copy(id = mainId)
-            KeyboardLibraryStore.saveLayout(main)
-            val groupSaved = KeyboardLibraryStore.saveCompanions(mainId, KeyboardCompanions(symbolId = symbolId))
+            val main = layout.copy(id = mainId, companions = null)
+            val standalone = KeyboardLibraryStore.saveLayout(main)
+            assertFalse(standalone.layouts.getValue(mainId).isGroup)
+            assertThrows(IllegalArgumentException::class.java) {
+                KeyboardLibraryStore.bind(schema, mainId)
+            }
+            val groupSaved = KeyboardLibraryStore.updateCompanions(mainId) { KeyboardCompanions(symbolId = symbolId) }
+            assertTrue(groupSaved.layouts.getValue(mainId).isGroup)
             assertEquals(main.content, groupSaved.layouts.getValue(mainId).content)
             val staleEdit = KeyboardLibraryStore.saveLayout(main.copy(name = "测试主键盘"), preserveCompanions = true)
             assertEquals(symbolId, staleEdit.layouts.getValue(mainId).companions?.symbolId)

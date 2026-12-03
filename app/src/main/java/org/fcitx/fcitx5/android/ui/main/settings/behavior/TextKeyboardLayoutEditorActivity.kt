@@ -803,6 +803,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private var libraryBaseline: KeyboardLayoutDefinition? = null
     private var librarySaving = false
     private val libraryBlank get() = intent.getBooleanExtra(EXTRA_LIBRARY_BLANK, false)
+    private val libraryCreatesGroup get() = intent.getBooleanExtra(EXTRA_LIBRARY_CREATE_GROUP, false)
     private val libraryMode get() = libraryBlank || intent.hasExtra(EXTRA_LIBRARY_LAYOUT_ID)
     private var currentLayoutProfile: String = UserConfigFiles.DEFAULT_TEXT_KEYBOARD_LAYOUT_PROFILE
     private val fcitxConnection: FcitxConnection by lazy {
@@ -1571,11 +1572,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             val existing = catalog.layouts[id]
             val definition = existing ?: if (libraryBlank) {
                 KeyboardLayoutDefinition(id, getString(R.string.keyboard_library_new_layout),
-                    KeyboardRole.CHINESE, JsonArray(emptyList()))
+                    KeyboardRole.CHINESE, JsonArray(emptyList()),
+                    companions = if (libraryCreatesGroup) KeyboardCompanions() else null)
             } else {
                 val sourceId = requireNotNull(intent.getStringExtra(EXTRA_LIBRARY_LAYOUT_ID))
                 val template = requireNotNull(catalog.layouts[sourceId])
-                template.copy(id = id, name = template.name + " · " + getString(R.string.keyboard_library_copy))
+                template.copy(
+                    id = id,
+                    name = template.name + " · " + getString(R.string.keyboard_library_copy),
+                    companions = if (libraryCreatesGroup) template.companions ?: KeyboardCompanions() else null
+                )
             }
             if (libraryBlank && existing == null) {
                 entries.clear()
@@ -1599,7 +1605,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             alias = state?.getString("library_alias") ?: source.alias,
             uppercaseLetters = state?.getBoolean("library_uppercase_letters", source.uppercaseLetters)
                 ?: source.uppercaseLetters,
-            companions = if (role == KeyboardRole.CHINESE) source.companions ?: KeyboardCompanions() else null,
+            companions = source.companions.takeIf { role == KeyboardRole.CHINESE },
         )
         allImesFromJson = emptyArray()
         currentLayout = "default"
@@ -1620,7 +1626,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             return EditText(this).apply { setSingleLine(); setText(value); panel.addView(this) }
         }
         val name = field(R.string.keyboard_library_name, layout.name)
-        val roles = if (layout.id.startsWith("builtin-")) listOf(layout.role) else KeyboardRole.entries
+        val roles = if (layout.id.startsWith("builtin-") || libraryCreatesGroup) listOf(layout.role)
+            else KeyboardRole.entries
         val role = android.widget.Spinner(this).apply {
             adapter = ArrayAdapter(this@TextKeyboardLayoutEditorActivity,
                 android.R.layout.simple_spinner_dropdown_item, roles.map { getString(EditorUi.keyboardRoleLabel(it)) })
@@ -1638,7 +1645,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 val pickedRole = roles[role.selectedItemPosition]
                 libraryLayout = layout.copy(name = title, role = pickedRole,
                     author = author.text.toString().trim(), alias = alias.text.toString().trim(),
-                    companions = if (pickedRole == KeyboardRole.CHINESE) layout.companions ?: KeyboardCompanions() else null)
+                    companions = layout.companions.takeIf { pickedRole == KeyboardRole.CHINESE })
                 updateToolbarSubtitle()
                 currentLayout?.let { updateKeyboardPreview(it, resolvePreviewLabel()) }
                 updateSaveButtonState()
@@ -1675,7 +1682,9 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 .jsonObject.getValue("default")
             val saved = layout.copy(
                 id = if (copyName == null) layout.id else KeyboardLibraryStore.newId(),
-                name = copyName ?: layout.name, content = content)
+                name = copyName ?: layout.name,
+                content = content,
+                companions = layout.companions.takeIf { copyName == null })
             val catalog = withContext(Dispatchers.IO) {
                 KeyboardLibraryStore.saveLayout(saved, preserveCompanions = copyName == null)
             }
@@ -4708,6 +4717,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         const val EXTRA_LIBRARY_LAYOUT_ID = "keyboard_library_layout_id"
         const val EXTRA_LIBRARY_COPY = "keyboard_library_copy"
         const val EXTRA_LIBRARY_BLANK = "keyboard_library_blank"
+        const val EXTRA_LIBRARY_CREATE_GROUP = "keyboard_library_create_group"
         private const val MENU_LIBRARY_SAVE_AS_ID = 3014
         const val EXTRA_INITIAL_PROFILE = "text_keyboard_layout_initial_profile"
         const val EXTRA_MANAGER_ACTION = "text_keyboard_layout_manager_action"

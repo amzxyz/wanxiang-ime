@@ -68,13 +68,13 @@
     <string name="keyboard_library_new_group">New group</string>
     <string name="keyboard_library_active">In use</string>
     <string name="keyboard_library_follow">Main keyboard: %1$s (tap to follow scheme)</string>
-    <string name="keyboard_library_layouts">Keyboards</string>
+    <string name="keyboard_library_layouts">Individual keyboards</string>
     <string name="keyboard_library_new_layout">Create keyboard</string>
     <string name="keyboard_library_create_blank">Start from scratch</string>
     <string name="keyboard_library_create_from_existing">Copy an existing keyboard</string>
     <string name="keyboard_library_unbound">Not set</string>
     <string name="keyboard_library_legacy">Legacy layouts</string>
-    <string name="keyboard_library_import_legacy">Import legacy layout group</string>
+    <string name="keyboard_library_import_legacy">Import legacy layouts</string>
     <string name="keyboard_library_role_chinese">Chinese</string>
     <string name="keyboard_library_role_english">English</string>
     <string name="keyboard_library_role_number">Number</string>
@@ -88,6 +88,8 @@
     <string name="keyboard_library_use_layout">Use keyboard only</string>
     <string name="keyboard_library_use_associated">Use keyboard and target scheme</string>
     <string name="keyboard_library_copy">Create copy</string>
+    <string name="keyboard_library_copy_named">Copy %1$s</string>
+    <string name="keyboard_library_edit_named">Edit %1$s</string>
     <string name="keyboard_library_delete">Delete keyboard</string>
     <string name="keyboard_library_error">Keyboard library operation failed. Check logs.</string>
     <string name="keyboard_library_schema_unavailable">Target scheme or input session unavailable. The current selection was kept.</string>
