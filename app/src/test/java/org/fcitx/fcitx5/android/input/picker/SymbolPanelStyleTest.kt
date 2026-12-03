@@ -19,6 +19,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
+import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.assertEquals
@@ -116,12 +117,22 @@ class SymbolPanelStyleTest {
         assertTrue(groups.all { it.symbols.size == it.symbols.toSet().size })
     }
 
-    @Test fun recentSymbolsShowWidthAtTheBottomLeftAndCommitTheOriginalPunctuation() {
+    private fun withEmptySymbolHistory(block: (String) -> Unit) {
         val key = SymbolCatalogType.Symbols.recentKey
+        val countsKey = "$key.counts"
         val preferences = FcitxApplication.getInstance().directBootAwareContext
             .getSharedPreferences(RecentlyUsed.PREFERENCE_NAME, Context.MODE_PRIVATE)
-        val saved = preferences.getString(key, null)
-        preferences.edit().remove(key).commit()
+        val history = preferences.getString(key, null)
+        val counts = preferences.getString(countsKey, null)
+        preferences.edit().remove(key).remove(countsKey).commit()
+        try {
+            block(key)
+        } finally {
+            preferences.edit().putString(key, history).putString(countsKey, counts).commit()
+        }
+    }
+
+    @Test fun recentSymbolsShowWidthAtTheBottomLeftAndCommitTheOriginalPunctuation() = withEmptySymbolHistory { key ->
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             val fixture = listOf(
@@ -161,7 +172,43 @@ class SymbolPanelStyleTest {
             assertNotEquals(recentType, grid.adapter!!.getItemViewType(0))
             assertNull(bindItem(grid, 0).contentDescription)
         } finally {
-            preferences.edit().putString(key, saved).commit()
+            controller.destroy()
+        }
+    }
+
+    @Test fun recentSymbolsRefreshInTheSamePanelAndRankByClickCount() = withEmptySymbolHistory { key ->
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val panel = panel(controller.get())
+            val recyclers = (panel.root as ViewGroup).descendants.filterIsInstance<RecyclerView>().toList()
+            val grid = recyclers.single { it.layoutManager is GridLayoutManager }
+            val tabs = recyclers.single { it !== grid }
+            val catalogTabs = tabs.adapter!!.itemCount
+            val chineseItems = grid.adapter!!.itemCount
+            fun displayedSymbols() = (0 until grid.adapter!!.itemCount).map {
+                (bindItem(grid, it) as TextKeyView).mainText.text.toString()
+            }
+
+            assertTrue(bindItem(grid, 1).performClick()) // 。
+            assertEquals(catalogTabs + 1, tabs.adapter!!.itemCount)
+            assertEquals(chineseItems, grid.adapter!!.itemCount)
+            assertTrue(bindItem(tabs, 0).performClick())
+            assertEquals(listOf("。"), displayedSymbols())
+
+            assertTrue(bindItem(tabs, 1).performClick())
+            assertTrue(bindItem(grid, 1).performClick()) // 。
+            assertTrue(bindItem(grid, 0).performClick()) // ，
+            assertTrue(bindItem(tabs, 0).performClick())
+            val periodFirst = listOf("。", "，")
+            assertEquals(periodFirst, displayedSymbols())
+            assertEquals(periodFirst, RecentlyUsed(key, 60, rankByFrequency = true).items)
+
+            repeat(2) { assertTrue(bindItem(grid, 1).performClick()) }
+            assertEquals(periodFirst, displayedSymbols())
+            assertTrue(bindItem(tabs, 1).performClick())
+            assertTrue(bindItem(tabs, 0).performClick())
+            assertEquals(listOf("，", "。"), displayedSymbols())
+        } finally {
             controller.destroy()
         }
     }

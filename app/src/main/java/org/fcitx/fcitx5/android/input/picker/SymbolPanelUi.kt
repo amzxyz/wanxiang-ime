@@ -164,7 +164,10 @@ class SymbolPanelUi(
      */
     private var catalog: SymbolCatalog = SymbolCatalog(emptyList(), multiLine = false)
 
-    private val recentlyUsed = RecentlyUsed(catalogType.recentKey, columns * RECENT_ROWS)
+    private val recentlyUsed = RecentlyUsed(
+        catalogType.recentKey, columns * RECENT_ROWS,
+        rankByFrequency = catalogType == SymbolCatalogType.Symbols
+    )
 
     private var groups: List<SymbolGroup> = emptyList()
     private var selectedIndex = 0
@@ -679,7 +682,6 @@ class SymbolPanelUi(
         val configuration = ctx.resources.configuration
         val appearanceChanged = nextFont != fontGeneration || appearanceConfiguration != configuration
         val filterChanged = catalog !== nextCatalog || filterKey != nextKey || appearanceChanged
-        val oldCatalogIndex = selectedIndex - if (hasRecent) 1 else 0
         if (filterChanged) {
             catalog = nextCatalog
             filterKey = nextKey
@@ -688,27 +690,35 @@ class SymbolPanelUi(
                 if (filtered.isEmpty()) null else SymbolGroup(group.name, filtered)
             }
         }
-        val recent = recentlyUsed.items.filter(policy::filter)
-        val nextGroups = if (recent.isEmpty()) filteredGroups else
-            listOf(SymbolGroup(ctx.getString(R.string.symbol_panel_recent), recent)) + filteredGroups
-        val nextHasRecent = recent.isNotEmpty()
-        if (groups != nextGroups) {
-            val wasEmpty = groups.isEmpty()
-            groups = nextGroups
-            // Adding/removing the recent tab must not select a different catalog group.
-            selectedIndex = (if (wasEmpty) 0 else oldCatalogIndex + if (nextHasRecent) 1 else 0)
-                .coerceIn(0, (groups.size - 1).coerceAtLeast(0))
-            hasRecent = nextHasRecent
-            @Suppress("NotifyDataSetChanged")
-            sidebarAdapter.notifyDataSetChanged()
-            applySelectedGroup()
-        }
+        updateGroups()
         if (filterChanged) {
             @Suppress("NotifyDataSetChanged")
             gridAdapter.notifyDataSetChanged() // also applies skin-tone and font-only changes
         }
         fontGeneration = nextFont
         appearanceConfiguration = Configuration(configuration)
+    }
+
+    private fun updateGroups() {
+        val recent = recentlyUsed.items.filter(policy::filter)
+        val nextHasRecent = recent.isNotEmpty()
+        val nextGroups = if (!nextHasRecent) filteredGroups else
+            listOf(SymbolGroup(ctx.getString(R.string.symbol_panel_recent), recent)) + filteredGroups
+        if (groups == nextGroups && hasRecent == nextHasRecent) return
+        val previousGroup = groups.getOrNull(selectedIndex)
+        val oldCatalogIndex = selectedIndex - if (hasRecent) 1 else 0
+        val tabsChanged = hasRecent != nextHasRecent || groups.size != nextGroups.size ||
+            groups.indices.any { groups[it].name != nextGroups[it].name }
+        // Keep the selected catalog group and its scroll position when the Recent tab appears.
+        selectedIndex = (if (groups.isEmpty()) 0 else oldCatalogIndex + if (nextHasRecent) 1 else 0)
+            .coerceIn(0, (nextGroups.size - 1).coerceAtLeast(0))
+        groups = nextGroups
+        hasRecent = nextHasRecent
+        if (tabsChanged) {
+            @Suppress("NotifyDataSetChanged")
+            sidebarAdapter.notifyDataSetChanged()
+        }
+        applySelectedGroup(resetScroll = previousGroup != groups.getOrNull(selectedIndex))
     }
 
     /** Refresh recents each time; filter the catalog only when its inputs change. */
@@ -718,6 +728,7 @@ class SymbolPanelUi(
     }
 
     private fun selectGroup(index: Int) {
+        if (hasRecent && index == 0) updateGroups()
         selectedIndex = index
         @Suppress("NotifyDataSetChanged")
         sidebarAdapter.notifyDataSetChanged()
@@ -729,13 +740,13 @@ class SymbolPanelUi(
         applySelectedGroup()
     }
 
-    private fun applySelectedGroup() {
+    private fun applySelectedGroup(resetScroll: Boolean = true) {
         val group = groups.getOrNull(selectedIndex)
         gridAdapter.page = GridPage(
             group?.symbols.orEmpty(),
             showWidth = catalogType == SymbolCatalogType.Symbols && hasRecent && selectedIndex == 0
         )
-        if (group != null) {
+        if (group != null && resetScroll) {
             gridRecycler.scrollToPosition(0)
         }
     }
@@ -758,6 +769,9 @@ class SymbolPanelUi(
             if (code in DigitRange || code in FullWidthDigitRange) return
         }
         recentlyUsed.insert(text)
+        // Show the first Recent tab immediately. Reorder its keys on entry, so repeated taps
+        // on an already visible key still enter the same symbol.
+        if (!hasRecent) updateGroups()
     }
 
     private fun onPopupChangeFocus(viewId: Int, x: Float, y: Float): Boolean {
