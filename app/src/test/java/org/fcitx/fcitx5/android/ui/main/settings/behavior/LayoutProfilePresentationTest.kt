@@ -126,7 +126,7 @@ class LayoutProfilePresentationTest {
     }
 
     @Test fun symbolLayoutCanOnlyApplyThroughAGroupAndDeletionRestoresTheDefault() {
-        val layout = KeyboardLayoutStore.read().layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
+        val layout = KeyboardLibraryStore.read().layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
         val mainId = KeyboardLibraryStore.newId()
         val symbolId = KeyboardLibraryStore.newId()
         val schema = "test-layout-group"
