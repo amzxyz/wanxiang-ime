@@ -32,6 +32,7 @@ import org.fcitx.fcitx5.android.data.theme.SystemColorResourceId
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeMonet
 import org.fcitx.fcitx5.android.input.keyboard.alphabetMainForEditing
+import org.fcitx.fcitx5.android.input.keyboard.customSharedMacroLabel
 import org.fcitx.fcitx5.android.input.keyboard.normalizeSharedKeyLetters
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder.Companion.SHARED_KEY_TYPE
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
@@ -551,9 +552,12 @@ class KeyEditorForm(
             "MacroKey" -> {
                 val isSharedKey = selectedType == SHARED_KEY_TYPE
                 if (isSharedKey) addSharedLettersField(required = true)
+                val rawLabel = keyData["label"] as? String
+                val label = if (isSharedKey) customSharedMacroLabel(rawLabel, keyData["sharedLetters"] as? List<*>)
+                    else rawLabel
                 val labelEdit = uiBuilder.createEditField(
                     getString(R.string.text_keyboard_layout_key_label),
-                    keyData["label"] as? String ?: ""
+                    label.orEmpty()
                 )
                 if (isSharedKey) {
                     (labelEdit.first.getChildAt(0) as TextInputLayout).placeholderText =
@@ -1936,10 +1940,7 @@ class KeyEditorForm(
             }
 
             "MacroKey" -> {
-                val baseLabel = macroLabelEdit?.text?.toString().orEmpty()
-                newKey["label"] = if (isSharedKey && baseLabel.isBlank()) {
-                    sharedLetters.orEmpty().joinToString(" ") { it.uppercase() }
-                } else baseLabel
+                newKey["label"] = macroLabelEdit?.text?.toString().orEmpty()
 
                 val longPressLabel = macroLongPressLabelEdit?.text?.toString().orEmpty()
                 if (longPressLabel.isNotEmpty()) newKey["longPressLabel"] = longPressLabel

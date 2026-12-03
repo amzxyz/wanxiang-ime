@@ -18,7 +18,8 @@ open class KeyDef(
      * When non-null and the active IconTheme provides a value,
      * it replaces the built-in drawable resource.
      */
-    val iconSlot: String? = null
+    val iconSlot: String? = null,
+    sharedLetters: List<String>? = null
 ) {
     var behaviors: Set<Behavior> = behaviors
         private set
@@ -127,20 +128,22 @@ open class KeyDef(
      */
     var iconSlotOverride: String? = null
 
-    private var sharedLetterIconSlots: List<String> = emptyList()
-
     // A missing field allows built-in defaults to be added. An empty list explicitly opts out.
-    var sharedLetters: List<String>? = null
-        set(value) {
-            field = value?.let(::normalizeSharedKeyLetters)
-            sharedLetterIconSlots = field?.mapNotNull { IconTheme.letterSlotOf(it) } ?: emptyList()
-        }
+    val sharedLetters: List<String>? = sharedLetters?.let(::normalizeSharedKeyLetters)
+    private val sharedLetterIconSlots = this.sharedLetters?.mapNotNull { IconTheme.letterSlotOf(it) }.orEmpty()
 
     val effectiveIconSlot: String?
         get() = iconSlotOverride ?: iconSlot.takeIf { sharedLetterIconSlots.isEmpty() }
 
     val effectiveSharedLetterSlots: List<String>
         get() = if (iconSlotOverride == null) sharedLetterIconSlots else emptyList()
+
+    internal fun automaticSharedKeyLabel(uppercase: Boolean): String? {
+        if (sharedLetters.isNullOrEmpty()) return null
+        val text = appearance as? Appearance.AltText ?: return null
+        if (text.keepDisplayTextCase) return null
+        return if (uppercase) text.displayText.uppercase() else text.displayText
+    }
 
     sealed class Appearance(
         val percentWidth: Float,

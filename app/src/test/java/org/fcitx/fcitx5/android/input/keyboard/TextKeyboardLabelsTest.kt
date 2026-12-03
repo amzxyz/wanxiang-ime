@@ -293,6 +293,39 @@ class TextKeyboardLabelsTest {
         }
     }
 
+    @Test fun sharedKeycapsFollowLayoutCaseInNormalAndComposingPreviews() {
+        val rows = Json.parseToJsonElement("""
+            {"draft":[[
+              {"type":"AlphabetKey","main":"q","sharedLetters":["w","e"],
+                "composeOverride":{"type":"AlphabetKey","main":"z","sharedLetters":["x","c"]}},
+              {"type":"MacroKey","sharedLetters":["a","b","c"],
+                "tap":{"macro":[{"type":"tap","keys":[{"fcitx":"2"}]}]}},
+              {"type":"AlphabetKey","main":"j","displayText":"j J","sharedLetters":["j","k"]}
+            ]]}
+        """).jsonObject
+        val context = RuntimeEnvironment.getApplication()
+        SplitKeyboardStateManager.init(context)
+        val ime = InputMethodEntry("draft")
+        for (uppercase in listOf(null, false, true)) {
+            val keyboard = TextKeyboard(context, ThemePreset.PixelLight, ime, isPreview = true,
+                previewEnglishLayout = false, previewUppercaseLetters = uppercase, previewLayout = rows)
+            fun labels() = keyboard.allViews.filterIsInstance<AltTextKeyView>().map { it.mainText.text.toString() }.toList()
+            try {
+                keyboard.onInputMethodUpdate(ime)
+                val macro = if (uppercase == true) "A B C" else "a b c"
+                val normal = if (uppercase == true) "W E" else "w e"
+                val composing = if (uppercase == true) "X C" else "x c"
+                assertEquals(listOf(normal, macro, "j J"), labels())
+                keyboard.onCompositionStateChanged(true)
+                assertEquals(listOf(composing, macro, "j J"), labels())
+                keyboard.onCompositionStateChanged(false)
+                assertEquals(listOf(normal, macro, "j J"), labels())
+            } finally {
+                keyboard.onDetach()
+            }
+        }
+    }
+
     @Test fun independentEnglishLayoutPreviewUsesHalfWidthPunctuationWithoutAnAsciiIme() {
         val context = RuntimeEnvironment.getApplication()
         SplitKeyboardStateManager.init(context)

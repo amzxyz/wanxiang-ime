@@ -17,6 +17,12 @@ class CompactKeyLabelSizingTest {
         }
     }
 
+    @Test fun automaticSharedLetterGroupsKeepTheirSizeInEitherCase() {
+        for (label in listOf("q w", "Q W", "a b c", "A B C")) {
+            assertEquals(label, 0.74f, compactKeyLabelScale(label, automaticSharedKeycap = true), 0f)
+        }
+    }
+
     @Test fun compactTextActionsUseTheGroupedLetterSize() {
         for (label in listOf("分词", "重输", "空格")) {
             assertEquals(label, compactKeyLabelScale("AB"), compactKeyLabelScale(label), 0f)

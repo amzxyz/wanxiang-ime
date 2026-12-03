@@ -89,6 +89,8 @@ import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
 import org.fcitx.fcitx5.android.input.config.KeyboardCompanions
 import org.fcitx.fcitx5.android.input.config.KeyboardLayoutDefinition
 import org.fcitx.fcitx5.android.input.config.KeyboardRole
+import org.fcitx.fcitx5.android.input.keyboard.customSharedMacroLabel
+import org.fcitx.fcitx5.android.input.keyboard.normalizeSharedKeyLetters
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -408,7 +410,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         else -> false
     }
 
+    private fun hasSharedLetters(key: Map<*, *>): Boolean =
+        (key["type"] == "AlphabetKey" || key["type"] == "MacroKey") &&
+            !(key["sharedLetters"] as? List<*>)?.let(::normalizeSharedKeyLetters).isNullOrEmpty()
+
+    private fun hasCustomLetterLabel(key: Map<*, *>): Boolean = hasExplicitDisplayText(key) ||
+        (key["type"] == "MacroKey" && hasSharedLetters(key) &&
+            customSharedMacroLabel(key["label"] as? String, key["sharedLetters"] as? List<*>) != null)
+
     private fun isLetterKey(key: Map<*, *>): Boolean {
+        if (hasSharedLetters(key)) return true
         val label = when (key["type"]) {
             "AlphabetKey" -> key["main"]
             "MacroKey" -> key["label"]
@@ -429,12 +440,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val shownKey = if (previewComposing) (selected?.get("composeOverride") as? Map<*, *>) ?: selected
             else selected
         inspector.showOverriddenUppercase(
-            libraryMode && shownKey != null && isLetterKey(shownKey) && hasExplicitDisplayText(shownKey))
+            libraryMode && shownKey != null && isLetterKey(shownKey) && hasCustomLetterLabel(shownKey))
         if (!keyboardSettingsExpanded) return
         val layout = libraryLayout
         updatingLayoutSettings = true
         uppercaseLettersSwitch.visibility = if (layout != null) View.VISIBLE else View.GONE
-        fun usesAutomaticLabel(key: Map<*, *>) = isLetterKey(key) && !hasExplicitDisplayText(key)
+        fun usesAutomaticLabel(key: Map<*, *>) = isLetterKey(key) && !hasCustomLetterLabel(key)
         uppercaseLettersSwitch.isEnabled = layout != null && entries.values.any { rows ->
             rows.any { row -> row.any { key ->
                 usesAutomaticLabel(key) || (key["composeOverride"] as? Map<*, *>)?.let(::usesAutomaticLabel) == true
@@ -1472,12 +1483,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         updateSaveButtonState()
         return true
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val prepared = super.onPrepareOptionsMenu(menu)
-        menu.findItem(R.id.keyboard_test_entry)?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        return prepared
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

@@ -56,7 +56,15 @@ class BuiltinLayoutCatalogTest {
                 assertTrue(letter.getValue("main").jsonPrimitive.content.single() in 'a'..'z')
                 assertFalse("tap" in letter)
                 assertFalse("literalMain" in letter)
-                letter["displayText"]?.let { assertTrue(it.jsonPrimitive.content.length > 1) }
+                assertFalse("displayText" in letter)
+            }
+            val groups = letters.mapNotNull { key -> key["sharedLetters"] as? JsonArray }
+            val expectedGroups = mapOf("builtin-zh-14" to 12, "builtin-zh-17" to 9, "builtin-zh-18" to 8)
+            assertEquals(id, expectedGroups[id] ?: 0, groups.size)
+            for (group in groups) {
+                val members = group.map { it.jsonPrimitive.content.single() }
+                assertEquals(2, members.toSet().size)
+                assertTrue(members.all { it in 'a'..'z' })
             }
             assertFalse(keys.any { key ->
                 key["type"] == JsonPrimitive("MacroKey") &&
@@ -104,19 +112,24 @@ class BuiltinLayoutCatalogTest {
             "alt" to JsonPrimitive("1"),
             "displayText" to JsonPrimitive("Q W")
         ))
-        val presetKey = JsonObject(oldKey + mapOf(
+        val members = JsonArray(listOf(JsonPrimitive("q"), JsonPrimitive("w")))
+        val presetKey = JsonObject(oldKey - "displayText" + mapOf(
             "main" to JsonPrimitive("q"),
-            "sharedLetters" to JsonArray(listOf(JsonPrimitive("q"), JsonPrimitive("w"))),
+            "sharedLetters" to members,
         ))
-        val customKey = JsonObject(oldKey + ("displayText" to JsonPrimitive("快捷")))
-        val disabledKey = JsonObject(oldKey + ("sharedLetters" to JsonArray(emptyList())))
-        val explicitKey = JsonObject(oldKey + ("sharedLetters" to JsonArray(listOf(JsonPrimitive("w"), JsonPrimitive("e")))))
+        val fixedKey = JsonObject(oldKey + mapOf("main" to JsonPrimitive("q"), "sharedLetters" to members))
+        val customKey = JsonObject(fixedKey + ("displayText" to JsonPrimitive("快捷")))
+        val disabledKey = JsonObject(fixedKey + ("sharedLetters" to JsonArray(emptyList())))
+        val explicitKey = JsonObject(fixedKey + ("sharedLetters" to JsonArray(listOf(JsonPrimitive("w"), JsonPrimitive("e")))))
         val layout = KeyboardLayoutDefinition("builtin-zh-14", "14键", KeyboardRole.CHINESE,
-            JsonArray(listOf(JsonArray(listOf(oldKey, customKey, disabledKey, explicitKey)))))
-        val preset = layout.copy(content = JsonArray(listOf(JsonArray(listOf(presetKey)))))
+            JsonArray(listOf(JsonArray(listOf(oldKey, fixedKey, customKey, disabledKey, explicitKey)))),
+            uppercaseLetters = false)
+        val preset = layout.copy(content = JsonArray(listOf(JsonArray(listOf(presetKey)))), uppercaseLetters = true)
 
         val refreshed = BuiltinLayoutCatalog.refreshPresetRows(layout, preset)
-        assertEquals(listOf(presetKey, customKey, disabledKey, explicitKey), refreshed.content.jsonArray.single().jsonArray)
+        assertEquals(listOf(presetKey, presetKey, customKey, disabledKey, explicitKey),
+            refreshed.content.jsonArray.single().jsonArray)
+        assertFalse(refreshed.uppercaseLetters)
         assertSame(refreshed, BuiltinLayoutCatalog.refreshPresetRows(refreshed, preset))
     }
 

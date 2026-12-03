@@ -362,7 +362,7 @@ class KeyEditorFormTest {
         val saved = requireNotNull(recreated.validatedDraft(false))
         assertEquals("MacroKey", saved["type"])
         assertEquals(listOf("c", "a", "b"), saved["sharedLetters"])
-        assertEquals("C A B", saved["label"])
+        assertEquals("", saved["label"])
         assertEquals("快捷", saved["displayText"])
         assertEquals(steps, (saved["tap"] as Map<*, *>)["macro"])
 

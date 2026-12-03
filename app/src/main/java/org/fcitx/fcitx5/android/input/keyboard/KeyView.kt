@@ -633,7 +633,9 @@ open class TextKeyView(
         // The normal keyboard compensates its default size only. Compact presets use
         // smaller proportions for uppercase groups and multi-character key actions.
         val defaultSize = textAppearance.textSize * if (uppercaseLetter) 0.92f else 1f
-        val compactScale = if (compactLabels) compactKeyLabelScale(label) else 1f
+        val compactScale = if (compactLabels) {
+            compactKeyLabelScale(label, boundKeyDef?.automaticSharedKeyLabel(uppercase = false) != null)
+        } else 1f
         val size = resolveBaseMainTextSizeSp(defaultSize) * mainTextScale * compactScale
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
         if (mainText.textSize == px) return false

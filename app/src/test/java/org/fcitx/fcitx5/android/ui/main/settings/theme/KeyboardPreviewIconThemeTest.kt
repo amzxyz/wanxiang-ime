@@ -101,7 +101,7 @@ class KeyboardPreviewIconThemeTest {
         val preview = KeyboardPreviewUi(activity, ThemePreset.PixelLight)
         val sharedLayout = Json.parseToJsonElement("""
             {"rime":{"default":[[
-              {"type":"AlphabetKey","main":"q","alt":"1","displayText":"快捷",
+              {"type":"AlphabetKey","main":"q","alt":"1",
                 "sharedLetters":["e","w"],"weight":1}
             ]]}}
         """.trimIndent()).jsonObject
@@ -118,7 +118,7 @@ class KeyboardPreviewIconThemeTest {
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(View.GONE, alphabet.img.visibility)
                 assertEquals(View.VISIBLE, alphabet.mainText.visibility)
-                assertEquals("快捷", alphabet.mainText.text.toString())
+                assertEquals("e w", alphabet.mainText.text.toString())
 
                 IconThemeManager.selectTheme(IconTheme(
                     name = "preview-shared-complete", icons = partial + ("keys.letter.w" to svg("#00FFFF"))

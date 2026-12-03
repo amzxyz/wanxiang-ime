@@ -34,6 +34,7 @@ import org.fcitx.fcitx5.android.input.keyboard.LayoutVariant
 import org.fcitx.fcitx5.android.input.editing.FoxyTextEditingUi
 import org.fcitx.fcitx5.android.input.editing.TextEditingLayoutLoader
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
+import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
 import org.fcitx.fcitx5.android.ui.main.settings.preview.PreviewInputMethodEntry
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
 import splitties.dimensions.dp
@@ -90,7 +91,8 @@ class KeyboardPreviewManager(
             if (key.view.width <= 0 || key.view.height <= 0 || !key.view.isShown) return@mapNotNull null
             val rect = Rect(0, 0, key.view.width, key.view.height)
             previewContainer.offsetDescendantRectToMyCoords(key.view, rect)
-            val label = (data["displayText"] as? String) ?: (data["label"] as? String)
+            val label = (key.view as? TextKeyView)?.mainText?.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: (data["displayText"] as? String) ?: (data["label"] as? String)
                 ?: (data["main"] as? String) ?: (data["type"] as? String).orEmpty()
             EditorKeyBounds(EditorKeyPosition(key.row, key.key), RectF(rect), label, data["splitAfter"] == true)
         }

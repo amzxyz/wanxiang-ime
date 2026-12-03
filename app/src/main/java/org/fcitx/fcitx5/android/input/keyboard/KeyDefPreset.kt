@@ -109,8 +109,8 @@ class SymbolKey(
  * 「主字符大写 Q + 显示文本大写 Q」这种合理诉求静默丢掉——编辑器存不住该字段，手改
  * 配置文件也不生效，用户只能绕道把主字符改成小写。同值不等于没有意图。
  *
- * 未设置时（字段缺失，或按方案分组但当前方案没有取值）回落到 [character]，并保留
- * 字母键固有的 Shift 大小写切换。
+ * 未设置时（字段缺失，或按方案分组但当前方案没有取值），共键显示成员字母，
+ * 普通字母键回落到 [character] 并保留固有的 Shift 大小写切换。
  *
  * @param character 实际输入的字符
  * @param punctuation 划动输入的备选字符
@@ -134,10 +134,11 @@ class AlphabetKey(
     val literalMain: Boolean = false,
     val swipeUpLabel: String? = null,
     val swipeDownLabel: String? = null,
-    val swipe: MacroAction? = null
+    val swipe: MacroAction? = null,
+    sharedLetters: List<String>? = null
 ) : KeyDef(
     Appearance.AltText(
-        displayText = displayText?.takeIf { it.isNotEmpty() } ?: character,
+        displayText = displayText?.takeIf { it.isNotEmpty() } ?: sharedKeyDisplayText(sharedLetters) ?: character,
         altText = swipeUpLabel ?: if (swipeDownLabel == null) punctuation else "",
         character = character,
         textSize = 23f,
@@ -167,8 +168,8 @@ class AlphabetKey(
         Popup.Keyboard.Preset(character)
     ),
     // 字母键的主题图标槽位（keys.letter.<小写字母>）；标点键等非字母返回 null。
-    // 主题没配该槽位时键面行为完全不变（图标层 GONE，主字符照常显示）。
-    IconTheme.letterSlotOf(character)
+    IconTheme.letterSlotOf(character),
+    sharedLetters = sharedLetters
 )
 
 class CapsKey(
@@ -772,10 +773,11 @@ class MacroKey(
     backgroundColor: Int? = null,
     backgroundColorMonet: String? = null,
     shadowColor: Int? = null,
-    shadowColorMonet: String? = null
+    shadowColorMonet: String? = null,
+    sharedLetters: List<String>? = null
 ) : KeyDef(
     Appearance.AltText(
-        displayText = displayText?.takeIf { it.isNotEmpty() } ?: label,
+        displayText = resolveLabel(displayText, label, sharedLetters),
         altText = if (swipeUpLabel != null || swipeDownLabel != null) swipeUpLabel.orEmpty() else altLabel.orEmpty(),
         altText1 = swipeDownLabel,
         character = character,
@@ -790,19 +792,25 @@ class MacroKey(
         backgroundColorMonet = backgroundColorMonet,
         shadowColor = shadowColor,
         shadowColorMonet = shadowColorMonet,
-        keepDisplayTextCase = !displayText.isNullOrEmpty()
+        keepDisplayTextCase = !displayText.isNullOrEmpty() ||
+            (!sharedLetters.isNullOrEmpty() && customSharedMacroLabel(label, sharedLetters) != null)
         ).apply {
             directionalSwipeLabels = swipeUpLabel != null || swipeDownLabel != null
         },
     buildBehaviors(tap, swipeUp, swipeDown, swipe, longPress),
-    // Popup 候选沿用「实际显示的文本」：显式 displayText 优先，未设置时回落到标签文本，
-    // 与改动前（label 即显示文本）的候选列表保持一致。
-    buildPopup(popup, tap, displayText?.takeIf { it.isNotEmpty() } ?: label, longPress, longPressLabel),
+    buildPopup(popup, tap, resolveLabel(displayText, label, sharedLetters), longPress, longPressLabel),
     // 自定义布局里的 26 键常常写成 MacroKey 而不是 AlphabetKey，键面文字一样是 q/w/e；
     // 只给 AlphabetKey 挂图标的话，同一套主题在这些布局上就只有功能键有图标。
-    iconSlot = letterIconSlotOf(displayText?.takeIf { it.isNotEmpty() } ?: label, tap)
+    iconSlot = letterIconSlotOf(displayText?.takeIf { it.isNotEmpty() } ?: label, tap),
+    sharedLetters = sharedLetters
 ) {
     internal companion object {
+        private fun resolveLabel(displayText: String?, label: String, sharedLetters: List<String>?): String {
+            if (!displayText.isNullOrEmpty()) return displayText
+            val automatic = sharedKeyDisplayText(sharedLetters) ?: return label
+            return customSharedMacroLabel(label, sharedLetters) ?: automatic
+        }
+
         internal fun keyDisplayText(code: String): String =
             FCITX_SYMBOL_LABELS[code.lowercase()] ?: code
 

@@ -231,6 +231,7 @@ class LayoutJsonUtilsTest {
         """.trimIndent())).single()
         val def = LayoutJsonUtils.createKeyDef(key) as MacroKey
         assertEquals("快捷", def.displayText)
+        assertEquals("快捷", (def.appearance as KeyDef.Appearance.AltText).displayText)
         assertEquals(KeyRef.Fcitx("2"), (def.tap.steps.single() as MacroStep.Tap).keys.single())
         assertEquals(listOf("keys.letter.c", "keys.letter.a", "keys.letter.b"), def.effectiveSharedLetterSlots)
         val compose = requireNotNull(def.composeOverride)
@@ -243,14 +244,60 @@ class LayoutJsonUtilsTest {
     }
 
     @Test
-    fun malformedOrDuplicateSharedLettersKeepTheOrdinaryLetterIcon() {
-        for (invalid in listOf("""["w", "W"]""", """["w", {}]""", """["w", "1"]""", """["w"]""")) {
+    fun sharedLetterLabelsStayDerivedFromMembersInNormalAndComposingKeys() {
+        val keys = LayoutJsonUtils.parseKeyJsonArray(row("""
+            [
+              {
+                "type": "AlphabetKey", "main": "q", "sharedLetters": ["e", "W"],
+                "displayText": {"other_schema": "自定义"},
+                "composeOverride": {"type": "AlphabetKey", "main": "x", "sharedLetters": ["d", "f"]}
+              },
+              {
+                "type": "MacroKey", "sharedLetters": ["c", "a", "b"],
+                "tap": {"macro": [{"type": "tap", "keys": [{"fcitx": "2"}]}]}
+              }
+            ]
+        """.trimIndent()))
+        val alphabet = LayoutJsonUtils.createKeyDef(keys[0]) as AlphabetKey
+        val compose = alphabet.composeOverride as AlphabetKey
+        val macro = LayoutJsonUtils.createKeyDef(keys[1]) as MacroKey
+        assertEquals("e w", (alphabet.appearance as KeyDef.Appearance.AltText).displayText)
+        assertEquals("e w", alphabet.automaticSharedKeyLabel(uppercase = false))
+        assertEquals("E W", alphabet.automaticSharedKeyLabel(uppercase = true))
+        val schemaKey = LayoutJsonUtils.createKeyDef(keys[0], schemaId = "other_schema") as AlphabetKey
+        assertEquals("自定义", (schemaKey.appearance as KeyDef.Appearance.AltText).displayText)
+        assertNull(schemaKey.automaticSharedKeyLabel(uppercase = true))
+        assertEquals("d f", compose.automaticSharedKeyLabel(uppercase = false))
+        assertEquals("D F", compose.automaticSharedKeyLabel(uppercase = true))
+        assertEquals("c a b", macro.automaticSharedKeyLabel(uppercase = false))
+        assertEquals("C A B", macro.automaticSharedKeyLabel(uppercase = true))
+        val press = alphabet.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyAction.FcitxKeyAction("q"), press.action)
+        assertEquals(keys[1].tap, macro.tap)
+        for (def in listOf(alphabet, compose, macro)) {
+            val saved = LayoutJsonUtils.keyDefToJson(def)
+            assertFalse(saved.containsKey("displayText"))
+            assertEquals(def.sharedLetters, saved["sharedLetters"])
+        }
+        assertEquals("", LayoutJsonUtils.keyDefToJson(macro)["label"])
+        val legacyMacro = LayoutJsonUtils.createKeyDef(keys[1].copy(label = "C A B")) as MacroKey
+        assertEquals("c a b", legacyMacro.automaticSharedKeyLabel(uppercase = false))
+        assertEquals("C A B", legacyMacro.automaticSharedKeyLabel(uppercase = true))
+        val labeled = LayoutJsonUtils.createKeyDef(keys[1].copy(label = "快捷")) as MacroKey
+        assertEquals("快捷", (labeled.appearance as KeyDef.Appearance.AltText).displayText)
+        assertNull(labeled.automaticSharedKeyLabel(uppercase = true))
+    }
+
+    @Test
+    fun emptyOrInvalidSharedLettersKeepTheOrdinaryLetterKey() {
+        for (letters in listOf("[]", """["w", "W"]""", """["w", {}]""", """["w", "1"]""", """["w"]""")) {
             val key = LayoutJsonUtils.parseKeyJsonArray(row("""
-                [{"type": "AlphabetKey", "main": "q", "alt": "1", "sharedLetters": $invalid}]
+                [{"type": "AlphabetKey", "main": "q", "alt": "1", "sharedLetters": $letters}]
             """.trimIndent())).single()
             val def = requireNotNull(LayoutJsonUtils.createKeyDef(key))
             assertEquals("keys.letter.q", def.effectiveIconSlot)
             assertTrue(def.effectiveSharedLetterSlots.isEmpty())
+            assertEquals("q", (def.appearance as KeyDef.Appearance.AltText).displayText)
         }
     }
 

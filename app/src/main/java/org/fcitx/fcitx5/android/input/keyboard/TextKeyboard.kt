@@ -2544,11 +2544,23 @@ class TextKeyboard private constructor(
 
     private fun updateAlphabetKeys() {
         val direct = usesDirectKeyPresentation()
-        val uppercaseByDefault = layoutState.previewUppercaseLetters ?: layoutState.uppercaseLetters ?: !direct
-        val uppercase = isDisplayCapsOn() || uppercaseByDefault
+        val uppercaseByDefault = layoutState.previewUppercaseLetters ?: layoutState.uppercaseLetters
+        val caps = isDisplayCapsOn()
+        val uppercase = caps || (uppercaseByDefault ?: !direct)
+        val uppercaseShared = caps || uppercaseByDefault == true
         textKeys.forEach { key ->
             val appearance = key.renderedAppearance as? KeyDef.Appearance.AltText ?: return@forEach
             if (appearance.staticDisplay || appearance.keepDisplayTextCase || key.tag == R.id.button_space) {
+                return@forEach
+            }
+            val keyDef = key.boundKeyDef
+            if (keyDef != null && !keyDef.sharedLetters.isNullOrEmpty()) {
+                keyDef.automaticSharedKeyLabel(uppercaseShared)?.let { label ->
+                    if (!key.mainText.text.contentEquals(label)) {
+                        key.mainText.text = label
+                        if (key is AltTextKeyView && key.img.visibility == View.VISIBLE) key.contentDescription = label
+                    }
+                }
                 return@forEach
             }
             val label = appearance.displayText

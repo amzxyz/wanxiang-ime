@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
+import org.fcitx.fcitx5.android.input.keyboard.normalizeSharedKeyLetters
 import java.security.MessageDigest
 
 /** Only the bundled preset supplies default schema bindings. The old editor
@@ -153,7 +154,22 @@ internal object BuiltinLayoutCatalog {
         val presetRows = defaultRows(preset.content) ?: return refreshed
         val presetKeys = presetRows.flatMap { (it as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
             .associateWith { it }
-        val sharedKeys = presetKeys.keys.filter { "sharedLetters" in it }.associateBy { JsonObject(it - "sharedLetters") }
+        val sharedKeys = buildMap {
+            val legacySeparator = if (preset.id == "builtin-zh-17") "" else " "
+            for (key in presetKeys.keys) {
+                val members = key["sharedLetters"] as? JsonArray ?: continue
+                put(JsonObject(key - "sharedLetters"), key)
+                if ("displayText" in key) continue
+                val letters = normalizeSharedKeyLetters(members.map { (it as? JsonPrimitive)?.content }).orEmpty()
+                if (letters.isEmpty()) continue
+
+                // Previous presets wrote the group in displayText, with or without sharedLetters.
+                val oldLabel = letters.joinToString(legacySeparator) { it.uppercase() }
+                val oldKey = JsonObject(key + ("displayText" to JsonPrimitive(oldLabel)))
+                put(oldKey, key)
+                put(JsonObject(oldKey - "sharedLetters"), key)
+            }
+        }
         val content = refreshed.content
         val rows = defaultRows(content) ?: return refreshed
         val hadFixedLetterLabels = saved.id in COMPACT_CHINESE_LAYOUT_IDS

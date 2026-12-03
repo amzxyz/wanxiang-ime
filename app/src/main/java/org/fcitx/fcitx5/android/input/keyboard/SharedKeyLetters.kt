@@ -13,3 +13,11 @@ internal fun normalizeSharedKeyLetters(letters: List<*>): List<String>? {
     }
     return normalized.takeIf { it.toSet().size == it.size }
 }
+
+internal fun sharedKeyDisplayText(letters: List<*>?): String? =
+    letters?.let(::normalizeSharedKeyLetters)?.takeIf { it.isNotEmpty() }
+        ?.joinToString(" ")
+
+// Older editors stored the automatic uppercase caption in the same field as custom labels.
+internal fun customSharedMacroLabel(label: String?, letters: List<*>?): String? =
+    label?.takeIf { it.isNotBlank() && it != sharedKeyDisplayText(letters)?.uppercase() }

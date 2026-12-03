@@ -10,11 +10,22 @@ import java.io.File
 
 class KeyboardLayoutCatalogTest {
     private val rows = JsonArray(listOf(JsonArray(listOf(JsonObject(mapOf("type" to JsonPrimitive("SpaceKey")))))))
-    private fun withoutSharedLetters(row: JsonElement) =
-        JsonArray(row.jsonArray.map { key -> JsonObject(key.jsonObject - "sharedLetters") })
+    private fun oldSharedLabel(key: JsonObject, separator: String = " "): JsonPrimitive? =
+        (key["sharedLetters"] as? JsonArray)
+            ?.joinToString(separator) { it.jsonPrimitive.content.uppercase() }?.let(::JsonPrimitive)
+
+    private fun beforeSharedKeycaps(row: JsonElement, separator: String = " ") = JsonArray(row.jsonArray.map { entry ->
+        val key = entry.jsonObject
+        val label = oldSharedLabel(key, separator) ?: return@map key
+        buildJsonObject {
+            for ((field, value) in key) {
+                if (field == "sharedLetters") put("displayText", label) else put(field, value)
+            }
+        }
+    })
 
     // Keep the original field order for the published row fingerprints.
-    private fun oldAlphabetRow(row: JsonElement) = JsonArray(withoutSharedLetters(row).map { entry ->
+    private fun oldAlphabetRow(row: JsonElement, separator: String = " ") = JsonArray(beforeSharedKeycaps(row, separator).map { entry ->
         val key = entry.jsonObject
         if (key["type"] != JsonPrimitive("AlphabetKey")) return@map key
         val main = JsonPrimitive(key.getValue("main").jsonPrimitive.content.uppercase())
@@ -129,9 +140,9 @@ class KeyboardLayoutCatalogTest {
                 it.jsonObject.getValue("sym").jsonPrimitive.content
             })
             val previousRows = if (id == "builtin-zh-17") {
-                rows.drop(1).map(::oldAlphabetRow).toMutableList<JsonElement>()
+                rows.drop(1).map { oldAlphabetRow(it, separator = "") }.toMutableList<JsonElement>()
             } else {
-                rows.map(::withoutSharedLetters).toMutableList<JsonElement>()
+                rows.map { beforeSharedKeycaps(it) }.toMutableList<JsonElement>()
             }
             val previousBottom = previousRows.last().jsonArray.toMutableList()
             for ((index, width) in mapOf(1 to 0.15, 2 to 0.12, 4 to 0.12)) {
@@ -208,7 +219,7 @@ class KeyboardLayoutCatalogTest {
         val preset = builtins.layouts.getValue("builtin-zh-14")
         val content = preset.content.jsonObject
         val height = JsonObject(mapOf("keyboard_height_percent" to JsonPrimitive(32)))
-        val oldRows = JsonArray(content.getValue("default").jsonArray.map(::oldAlphabetRow))
+        val oldRows = JsonArray(content.getValue("default").jsonArray.map { oldAlphabetRow(it) })
         val old = preset.copy(alias = "原布局", content = JsonObject(content + mapOf(
             "__meta__" to height, "default" to oldRows
         )))
@@ -263,7 +274,7 @@ class KeyboardLayoutCatalogTest {
             assertEquals(editActions.getValue(label), action)
             buildJsonObject {
                 put("type", "MacroKey")
-                put("displayText", key["displayText"] ?: JsonPrimitive(main))
+                put("displayText", oldSharedLabel(key) ?: JsonPrimitive(main))
                 put("label", main)
                 put("swipeDownLabel", if (useLongLabels) oldLabels.getValue(label) else label)
                 put("weight", key.getValue("weight"))
