@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
-import android.os.Build
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -175,21 +174,8 @@ object SymbolCatalogs {
             Timber.w(it, "Failed to load builtin symbol catalog %s", type.assetPath)
         }.getOrNull() ?: SymbolCatalog(emptyList(), multiLine = false)
 
-    /**
-     * 当前首选 locale 的 BCP-47 标签。
-     *
-     * `Configuration.locales` 需要 API 24，而本模块 minSdk 为 23，故在旧版本回退到
-     * 已废弃的 `Configuration.locale`（行为等价，仅取首选语言）。
-     */
-    private fun currentLanguageTag(): String {
-        val configuration = appContext.resources.configuration
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            configuration.locales[0].toLanguageTag()
-        } else {
-            @Suppress("DEPRECATION")
-            configuration.locale.toLanguageTag()
-        }
-    }
+    /** 当前首选语言的 BCP-47 标签。 */
+    private fun currentLanguageTag(): String = appContext.resources.configuration.locales[0].toLanguageTag()
 
     /** 解析一份 catalog 文本，按 [languageTag] 挑选组名。 */
     internal fun parse(text: String, languageTag: String): SymbolCatalog {

@@ -55,7 +55,6 @@ import org.fcitx.fcitx5.android.core.KeyState
 import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.core.ScancodeMapping
-import org.fcitx.fcitx5.android.core.TapKeyPrediction
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
@@ -2057,7 +2056,6 @@ abstract class BaseKeyboard(
                 context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot
             )
         }.apply {
-            routeTap = ::routePredictedTap
             statisticsKeyLabel = KeyboardStatisticsLayout.label(def)
             if (registerStatistics && statisticsKeyLabel != null) {
                 statisticsKeys[this] = Unit
@@ -3132,36 +3130,6 @@ abstract class BaseKeyboard(
             }
         }
         return result
-    }
-
-    protected open fun tapPrediction(): TapKeyPrediction? = null
-
-    private fun KeyView.tapBounds() = TapKeyBounds(left, top, right, bottom, hMargin, vMargin)
-
-    private fun KeyView.tapCode(): Char? =
-        (boundBehaviors.lastOrNull { it is KeyDef.Behavior.Press } as? KeyDef.Behavior.Press)
-            ?.action?.singleVirtualTapCode()
-
-    private fun routePredictedTap(source: KeyView, x: Float, y: Float): Boolean {
-        val towardLeft = x < source.hMargin
-        val towardRight = x >= source.width - source.hMargin
-        if (towardLeft == towardRight || !source.isEnabled || !::keyRows.isInitialized) return false
-
-        val row = source.parent as? ConstraintLayout ?: return false
-        if (row !in keyRows) return false
-        val prediction = tapPrediction() ?: return false
-        val sourceCode = source.tapCode() ?: return false
-        val neighbor = row.children.firstOrNull {
-            val distance = if (towardLeft) source.left - it.right else it.left - source.right
-            it !== source && it.visibility == View.VISIBLE && it.width > 0 && distance in 0..1
-        } as? KeyView ?: return false
-        if (!neighbor.isEnabled || neighbor.isPressed || neighbor.doubleTapEnabled) return false
-        val neighborCode = neighbor.tapCode() ?: return false
-
-        return preferAdjacentKey(
-            source.tapBounds(), neighbor.tapBounds(), source.left + x, source.top + y,
-            sourceCode, neighborCode, prediction.eligibleKeys, prediction.contextKey,
-        ) && neighbor.performClick()
     }
 
     private fun findTargetChild(x: Float, y: Float): View? {

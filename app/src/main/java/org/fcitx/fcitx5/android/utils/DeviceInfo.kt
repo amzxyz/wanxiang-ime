@@ -45,7 +45,7 @@ object DeviceInfo {
         appendLine("--------- Package Info")
         val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
         appendLine("Package Name: ${pkgInfo.packageName}")
-        appendLine("Version Code: ${pkgInfo.versionCodeCompat}")
+        appendLine("Version Code: ${pkgInfo.longVersionCode}")
         appendLine("Version Name: ${pkgInfo.versionName}")
         appendLine("--------- Build Info")
         appendLine("Build Type: ${BuildConfig.BUILD_TYPE}")

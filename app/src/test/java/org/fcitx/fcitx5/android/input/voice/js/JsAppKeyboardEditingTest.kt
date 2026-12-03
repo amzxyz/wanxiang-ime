@@ -28,7 +28,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Use the same forwarded Rime keys and selection operations emitted by keyboard gestures. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+@Config(sdk = [28, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class JsAppKeyboardEditingTest {
     private fun withEditor(text: String, check: (FcitxInputMethodService, JsAppDialog, EditText) -> Unit) {
         val service = Robolectric.buildService(FcitxInputMethodService::class.java).get()

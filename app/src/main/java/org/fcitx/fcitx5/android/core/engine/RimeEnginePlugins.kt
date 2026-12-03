@@ -86,19 +86,14 @@ internal object RimeEnginePlugins {
     }
 
     private fun certificateDigest(manager: PackageManager, packageName: String): String {
-        val signatures = if (Build.VERSION.SDK_INT >= 28) {
-            val info = if (Build.VERSION.SDK_INT >= 33) {
-                manager.getPackageInfo(packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            }
-            info.signingInfo?.apkContentsSigners.orEmpty()
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            manager.getPackageInfo(packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
         } else {
             @Suppress("DEPRECATION")
-            manager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures.orEmpty()
+            manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         }
+        val signatures = info.signingInfo?.apkContentsSigners.orEmpty()
         require(signatures.isNotEmpty()) { "插件没有签名证书" }
         return signatures.map { signature ->
             MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())

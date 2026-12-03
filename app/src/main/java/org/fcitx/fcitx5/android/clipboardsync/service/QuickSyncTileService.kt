@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.preference.PreferenceManager
@@ -76,7 +75,6 @@ class QuickSyncTileService : TileService() {
         private const val PREF_QUICK_SYNC_UNREACHABLE = "quick_sync_unreachable"
 
         fun requestTileRefresh(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
             requestListeningState(
                 context,
                 ComponentName(context, QuickSyncTileService::class.java)

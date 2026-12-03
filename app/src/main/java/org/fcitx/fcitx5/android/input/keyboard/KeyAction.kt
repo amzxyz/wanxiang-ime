@@ -131,14 +131,12 @@ internal fun MacroAction.hasExecutableStep(): Boolean = steps.any { step ->
     }
 }
 
-internal fun KeyAction.singleVirtualTapCode(): Char? {
+internal fun KeyAction.isSingleVirtualLetterTap(): Boolean {
     val code = when (this) {
         is KeyAction.FcitxKeyAction -> act.takeIf { !up && states == KeyStates.Virtual }
         is MacroAction -> ((steps.singleOrNull() as? MacroStep.Tap)?.keys?.singleOrNull() as? KeyRef.Fcitx)?.code
         else -> null
     }
-    return code?.singleOrNull()
+    val letter = code?.singleOrNull() ?: return false
+    return letter in 'a'..'z' || letter in 'A'..'Z'
 }
-
-internal fun KeyAction.isSingleVirtualLetterTap(): Boolean =
-    singleVirtualTapCode()?.let { it in 'a'..'z' || it in 'A'..'Z' } == true

@@ -15,7 +15,6 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -145,7 +144,6 @@ class MainService : Service() {
         )
 
         private fun isCredentialStorageUnlocked(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true
             return context.userManager.isUserUnlocked
         }
 
@@ -1175,7 +1173,6 @@ class MainService : Service() {
         rootUri: Uri? = null,
         historyEntryAlreadyPresent: Boolean = false
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
         clip.description.extras = PersistableBundle().apply {
             putString(ClipboardMetadata.EXTRA_SOURCE, ClipboardMetadata.SOURCE_REMOTE)
             if (historyEntryAlreadyPresent) {
@@ -1503,14 +1500,7 @@ class MainService : Service() {
     private fun registerNetworkCallbackIfNeeded() {
         if (networkCallbackRegistered) return
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                connectivityManager.registerDefaultNetworkCallback(networkCallback)
-            } else {
-                val request = NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build()
-                connectivityManager.registerNetworkCallback(request, networkCallback)
-            }
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
             networkCallbackRegistered = true
         }.onFailure {
             Log.w(TAG, "Failed to register network callback", it)
@@ -1607,7 +1597,6 @@ class MainService : Service() {
     }
 
     private fun createNotificationChannelIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
@@ -1681,12 +1670,7 @@ class MainService : Service() {
 
     private fun stopForegroundState() {
         if (!foregroundActive) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundActive = false
     }
 
@@ -1748,11 +1732,7 @@ class MainService : Service() {
             ServerBackend.CLIPCASCADE -> getString(R.string.server_profile_clipcascade)
         }
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val ignoringBatteryOptimization = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            powerManager?.isIgnoringBatteryOptimizations(packageName) == true
-        } else {
-            true
-        }
+        val ignoringBatteryOptimization = powerManager?.isIgnoringBatteryOptimizations(packageName) == true
         // Say what is actually happening. The notification used to read "syncing in background"
         // even while the loops were stopped (see C17).
         val stateLabel = when {
@@ -1894,16 +1874,11 @@ class MainService : Service() {
         prefs.getBoolean(PREF_IME_SYNC_ACTIVE, false)
 
     private fun isScreenInteractive(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
-            powerManager.isInteractive
-        } else {
-            @Suppress("DEPRECATION")
-            powerManager.isScreenOn
-        }
+        return powerManager.isInteractive
     }
 
     private fun isPowerSaveEnabled(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && powerManager.isPowerSaveMode
+        return powerManager.isPowerSaveMode
     }
 
     private fun currentRuntimeMode(): RuntimeMode {

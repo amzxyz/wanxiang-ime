@@ -110,7 +110,7 @@ internal object ProtectedBackup {
     }
 
     private fun derive(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
-        // PBKDF2-HMAC-SHA1 is available on API 23; use an appropriate work factor.
+        // Keep the key derivation algorithm compatible with existing protected backups.
         val spec = PBEKeySpec(password, salt, iterations, 256)
         return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
         finally { spec.clearPassword() }

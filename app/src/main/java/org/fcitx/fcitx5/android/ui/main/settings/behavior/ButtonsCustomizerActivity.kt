@@ -1401,11 +1401,7 @@ class ButtonEntryUi(
     val textIcon = view(::AutoScaleTextView) {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20f)
         gravity = android.view.Gravity.CENTER
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            typeface = Typeface.create(typeface, 600, false)
-        } else {
-            setTypeface(typeface, Typeface.BOLD)
-        }
+        typeface = Typeface.create(typeface, 600, false)
     }
 
     val labelView = textView {

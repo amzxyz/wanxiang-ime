@@ -5,8 +5,6 @@
 package org.fcitx.fcitx5.android.input.clipboard
 
 import android.icu.text.BreakIterator
-import android.os.Build
-import androidx.annotation.RequiresApi
 import java.util.Locale
 
 data class ClipboardToken(
@@ -76,7 +74,6 @@ object ClipboardTextTokenizer {
         return builder.toString()
     }
 
-    @RequiresApi(24)
     private fun splitHanWords(chunk: String): List<String> = runCatching {
             val breaker = BreakIterator.getWordInstance(Locale.CHINESE)
             val words = mutableListOf<String>()
@@ -99,7 +96,7 @@ object ClipboardTextTokenizer {
         chunk: String,
         baseStart: Int
     ) {
-        val words = if (Build.VERSION.SDK_INT >= 24) splitHanWords(chunk) else listOf(chunk)
+        val words = splitHanWords(chunk)
         if (words.isEmpty()) {
             output += ClipboardToken(chunk, baseStart, baseStart + chunk.length)
             return

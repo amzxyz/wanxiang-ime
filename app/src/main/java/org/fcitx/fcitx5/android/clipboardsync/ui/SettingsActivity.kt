@@ -388,8 +388,7 @@ object SettingsActivity {
         }
 
         private fun hasScreenshotImagePermission(): Boolean {
-            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-                ContextCompat.checkSelfPermission(
+            return ContextCompat.checkSelfPermission(
                     requireContext(),
                     screenshotImagePermission()
                 ) == PackageManager.PERMISSION_GRANTED

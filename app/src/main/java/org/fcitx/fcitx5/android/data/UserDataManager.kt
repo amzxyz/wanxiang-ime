@@ -20,7 +20,6 @@ import org.fcitx.fcitx5.android.utils.ExternalRimeStorage
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.errorRuntime
 import org.fcitx.fcitx5.android.utils.extract
-import org.fcitx.fcitx5.android.utils.versionCodeCompat
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
@@ -130,7 +129,7 @@ object UserDataManager {
             val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
             val metadata = Metadata(
                 canonicalExportPackageName,
-                pkgInfo.versionCodeCompat,
+                pkgInfo.longVersionCode,
                 Const.versionName,
                 timestamp
             )

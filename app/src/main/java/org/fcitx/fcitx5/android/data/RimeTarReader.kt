@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.data
 import java.io.EOFException
 import java.io.InputStream
 
-/** Small streaming TAR reader: no NIO/FileTime dependency on API 23, no unbounded PAX allocation. */
+/** Streaming TAR reader with bounded PAX allocation. */
 internal object RimeTarReader {
     private const val RECORD = 512
     private const val MAX_METADATA = 256 * 1024

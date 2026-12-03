@@ -33,7 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+@Config(sdk = [28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class SymbolPanelIconThemeTest {
     private val icons = IconTheme(
         name = "Symbol panel test",

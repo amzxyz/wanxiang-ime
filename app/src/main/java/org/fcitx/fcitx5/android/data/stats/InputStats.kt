@@ -2,7 +2,6 @@
 package org.fcitx.fcitx5.android.data.stats
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -55,7 +54,7 @@ class InputStats internal constructor(private val context: Context, databaseName
         scope.launch {
             try {
                 // Credential-protected statistics must never be copied or opened during Direct Boot.
-                if (Build.VERSION.SDK_INT >= 24 && context.isDeviceProtectedStorage) {
+                if (context.isDeviceProtectedStorage) {
                     mutableSettings.value = StatsSettings(loaded = true)
                 } else {
                     val stored = database.settings()

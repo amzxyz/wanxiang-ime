@@ -7,12 +7,10 @@ package org.fcitx.fcitx5.android.data.theme
 import java.io.File
 
 import android.content.res.Configuration
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.Keep
 import androidx.annotation.MainThread
-import androidx.annotation.RequiresApi
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +64,7 @@ object ThemeManager {
     }
 
     private fun loadMonetThemes(): List<Theme.Monet> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) {
+        if (!appContext.userManager.isUserUnlocked) {
             return defaultMonetThemes()
         }
         // 检查是否存在自定义映射配置
@@ -254,7 +252,7 @@ object ThemeManager {
     }
 
     private fun loadRandomSlot(): RandomThemeSlot? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) return null
+        if (!appContext.userManager.isUserUnlocked) return null
         val raw = randomThemePrefs.getString(RANDOM_THEME_PREF, null) ?: return null
         return runCatching {
             val stored = randomThemeJson.decodeFromString<StoredRandomTheme>(raw)
@@ -289,7 +287,7 @@ object ThemeManager {
     }
 
     private fun persistRandomSlot(slot: RandomThemeSlot) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) return
+        if (!appContext.userManager.isUserUnlocked) return
         val candidate = slot.candidate
         val stored = StoredRandomTheme(
             themeJson = randomThemeJson.encodeToString(CustomThemeSerializer, slot.theme),
@@ -582,7 +580,7 @@ object ThemeManager {
         _activeTheme = evaluateActiveTheme()
         // 新装/升级用户从未用过随机主题时，主题列表也要直接出现随机主题卡片：
         // 这里仅生成并持久化槽位，不切换用户当前主题。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) return null
+        if (!appContext.userManager.isUserUnlocked) return null
         val revision = themeListRevision
         return FcitxApplication.getInstance().coroutineScope.launch {
             val themes = withContext(Dispatchers.IO) { ThemeFilesManager.listThemes() }
@@ -625,7 +623,6 @@ object ThemeManager {
         fireThemeListChange()
     }
 
-    @RequiresApi(Build.VERSION_CODES.N)
     fun syncToDeviceEncryptedStorage() {
         val ctx = appContext.createDeviceProtectedStorageContext()
         val sp = PreferenceManager.getDefaultSharedPreferences(ctx)

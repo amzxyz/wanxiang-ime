@@ -82,7 +82,6 @@ internal class DirectRimeAssetPrewarmer(private val context: Context, private va
 
     // True means resource pressure: ask the owner to drop optional native pins.
     private fun warm(assets: Assets, jobContext: CoroutineContext): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return false
         var remaining = budget()
         if (remaining <= 0) return true
         val pageSize = Os.sysconf(OsConstants._SC_PAGESIZE).toInt()

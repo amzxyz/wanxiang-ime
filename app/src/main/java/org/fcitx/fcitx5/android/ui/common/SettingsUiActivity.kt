@@ -73,8 +73,7 @@ abstract class SettingsUiActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
         // Resolve the mode before AppCompat wraps the context. Changing it in onCreate can
         // schedule a second recreation while the requested destination is being restored.
-        val storageContext = if (Build.VERSION.SDK_INT >= 24 &&
-            !newBase.getSystemService(UserManager::class.java).isUserUnlocked) {
+        val storageContext = if (!newBase.getSystemService(UserManager::class.java).isUserUnlocked) {
             newBase.createDeviceProtectedStorageContext()
         } else newBase
         val selection = SettingsUiPreferences.read(storageContext)

@@ -205,7 +205,7 @@ class RimeSchemeUpdateWorker internal constructor(context: Context, parameters: 
     }
 
     private fun notification(title: String, name: String, percent: Int?, installing: Boolean): Notification {
-        if (Build.VERSION.SDK_INT >= 26) notifications.createNotificationChannel(NotificationChannel(WORK_CHANNEL,
+        notifications.createNotificationChannel(NotificationChannel(WORK_CHANNEL,
             applicationContext.getString(R.string.scheme_update_title), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(applicationContext, notificationId,
             Intent(applicationContext, RimeSchemeUpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

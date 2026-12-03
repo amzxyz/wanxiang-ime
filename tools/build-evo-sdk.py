@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import shlex
 import subprocess
@@ -20,6 +21,14 @@ ABI_TARGETS = {
     "arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "armv7a-linux-androideabi",
     "x86": "i686-linux-android", "x86_64": "x86_64-linux-android",
 }
+
+
+def minimum_android_api():
+    versions = Path(__file__).resolve().parents[1] / "build-logic/convention/src/main/kotlin/Versions.kt"
+    match = re.search(r"^\s*const val minSdk = (\d+)\s*$", versions.read_text(encoding="utf-8"), re.MULTILINE)
+    if match is None:
+        raise RuntimeError(f"Cannot find the minimum Android API in {versions}")
+    return int(match[1])
 
 
 def digest(path):
@@ -106,7 +115,9 @@ def main():
     ndk = sdk / "ndk" / NDK
     cmake = sdk / "cmake" / CMAKE / "bin/cmake"
     tools = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
-    target_cc = tools / (ABI_TARGETS[abi] + "23-clang")
+    android_api = minimum_android_api()
+    target = f"{ABI_TARGETS[abi]}{android_api}"
+    target_cc = tools / f"{target}-clang"
     if not target_cc.is_file():
         raise RuntimeError(f"Missing Android compiler: {target_cc}")
 
@@ -159,7 +170,7 @@ def main():
         run(cmake, "-S", core, "-B", build, "-G", "Ninja",
             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
             f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
-            f"-DANDROID_ABI={abi}", "-DANDROID_PLATFORM=23", "-DANDROID_STL=c++_shared",
+            f"-DANDROID_ABI={abi}", f"-DANDROID_PLATFORM={android_api}", "-DANDROID_STL=c++_shared",
             "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_STATIC=ON", "-DBUILD_MERGED_PLUGINS=ON",
             "-DBUILD_TEST=OFF", "-DBUILD_TOOLS=OFF", "-DBUILD_DATA=OFF", "-DALSO_LOG_TO_STDERR=ON",
             f"-DCMAKE_INSTALL_PREFIX={install}", "-DCMAKE_INSTALL_LIBDIR=lib",
@@ -197,7 +208,7 @@ def main():
             run(tools / "llvm-strip", "--strip-unneeded", archive)
         probe = work / "probe.cc"
         probe.write_text('extern "C" void* rime_get_api();\nextern "C" void* sdk_api() { return rime_get_api(); }\n')
-        run(tools / (ABI_TARGETS[abi] + "23-clang++"), "-shared", "-fPIC", probe,
+        run(tools / f"{target}-clang++", "-shared", "-fPIC", probe,
             "-Wl,--no-undefined", "-Wl,--whole-archive", archives[0], "-Wl,--no-whole-archive",
             *archives[1:], "-llog", "-landroid", "-ldl", "-lm", "-o", work / "probe.so")
     provenance = output / "librime" / abi / "share/rime/source-manifest.json"
@@ -208,7 +219,7 @@ def main():
         "lua_android_recipe_sha256": patch_digest,
         "luajit_host_pointer_bits": host_pointer_bits,
         "luajit_host_compiler": "gcc -m32" if host_pointer_bits == 32 else "gcc",
-        "abi": abi, "ndk": NDK, "cmake": CMAKE, "boost_sha256": BOOST_SHA,
+        "abi": abi, "platform": android_api, "ndk": NDK, "cmake": CMAKE, "boost_sha256": BOOST_SHA,
         "dependency_sdk": dependency_manifest["librime_commit"],
         "link_smoke_test": "passed",
     }, indent=2) + "\n")

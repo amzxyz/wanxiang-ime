@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.utils
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -381,7 +380,7 @@ object ClipboardUriStore {
         if (uri.authority != rootUri.authority) return false
         val childId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return false
         val rootId = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && DocumentsContract.isTreeUri(rootUri)) {
+            if (DocumentsContract.isTreeUri(rootUri)) {
                 DocumentsContract.getTreeDocumentId(rootUri)
             } else {
                 DocumentsContract.getDocumentId(rootUri)

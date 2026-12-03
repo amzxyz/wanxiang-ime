@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
-import android.os.Build
 import android.os.Process
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -113,7 +112,7 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         private set
 
     val directBootAwareContext: Context
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isDirectBootMode) {
+        get() = if (isDirectBootMode) {
             createDeviceProtectedStorageContext()
         } else {
             applicationContext
@@ -123,7 +122,7 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         super.onCreate()
         if (engineProbeProcess) return
         if (restoreProcess) { instance = this; return }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !userManager.isUserUnlocked) {
+        if (!userManager.isUserUnlocked) {
             isDirectBootMode = true
             registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
             // Unlock can finish between the first check and receiver registration.
@@ -215,7 +214,7 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         }
         Locales.onLocaleChange(resources.configuration)
         registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !isDirectBootMode) {
+        if (!isDirectBootMode) {
             coroutineScope.launch {
                 themeInitialization?.join()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

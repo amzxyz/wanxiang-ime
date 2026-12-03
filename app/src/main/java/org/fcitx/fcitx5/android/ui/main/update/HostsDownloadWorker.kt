@@ -97,7 +97,7 @@ class HostsDownloadWorker internal constructor(context: Context, parameters: Wor
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun notification(bytes: Long, total: Long): android.app.Notification {
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL,
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,
             applicationContext.getString(R.string.update_downloading), NotificationManager.IMPORTANCE_LOW))
         val percent = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
         return NotificationCompat.Builder(applicationContext, CHANNEL)

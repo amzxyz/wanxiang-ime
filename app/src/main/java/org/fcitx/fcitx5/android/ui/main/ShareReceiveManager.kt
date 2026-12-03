@@ -7,13 +7,11 @@ package org.fcitx.fcitx5.android.ui.main
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
@@ -723,20 +721,12 @@ class ShareReceiveManager(
     }
 
     private fun decodeIconThemeFromZipFile(zipFile: File): IconTheme {
-        val encodings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            listOf("UTF-8", "GBK", "Big5")
-        } else {
-            listOf("UTF-8")
-        }
+        val encodings = listOf("UTF-8", "GBK", "Big5")
         var lastError: Throwable? = null
         for (encoding in encodings) {
             val result = runCatching {
                 zipFile.inputStream().use { input ->
-                    val zip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        ZipInputStream(input, Charset.forName(encoding))
-                    } else {
-                        ZipInputStream(input)
-                    }
+                    val zip = ZipInputStream(input, Charset.forName(encoding))
                     zip.use { zs ->
                         var entry = zs.nextEntry
                         while (entry != null) {
@@ -969,30 +959,17 @@ class ShareReceiveManager(
     private fun listArchiveEntries(archiveFile: File, archiveType: ArchiveType): List<ArchiveEntrySpec> {
         return when (archiveType) {
             ArchiveType.ZIP -> listZipEntries(archiveFile)
-            // detectArchiveType never returns SEVEN_Z below API 26; the check is here so the
-            // API level is provable at the call site (see A11).
-            ArchiveType.SEVEN_Z -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) listSevenZEntries(archiveFile)
-                else error("7z archives require Android 8.0 or newer")
-            }
+            ArchiveType.SEVEN_Z -> listSevenZEntries(archiveFile)
         }
     }
 
     private fun listZipEntries(archiveFile: File): List<ArchiveEntrySpec> {
-        val encodings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            listOf("UTF-8", "GBK", "Big5")
-        } else {
-            listOf("UTF-8")
-        }
+        val encodings = listOf("UTF-8", "GBK", "Big5")
         var lastError: Throwable? = null
         encodings.forEach { encoding ->
             runCatching {
                 archiveFile.inputStream().use { input ->
-                    val zip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        ZipInputStream(input, Charset.forName(encoding))
-                    } else {
-                        ZipInputStream(input)
-                    }
+                    val zip = ZipInputStream(input, Charset.forName(encoding))
                     zip.use {
                         val entries = mutableListOf<ArchiveEntrySpec>()
                         var totalEntries = 0
@@ -1017,8 +994,6 @@ class ShareReceiveManager(
         throw (lastError ?: IllegalStateException("Cannot read zip archive"))
     }
 
-    /** API 26+ only; see [detectArchiveType] for why. */
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun listSevenZEntries(archiveFile: File): List<ArchiveEntrySpec> {
         val entries = mutableListOf<ArchiveEntrySpec>()
         SevenZFile.builder().setFile(archiveFile).get().use { sevenZ ->
@@ -1054,28 +1029,17 @@ class ShareReceiveManager(
         canonicalTargetDirectory.mkdirs()
         return when (archiveType) {
             ArchiveType.ZIP -> extractZipArchive(archiveFile, canonicalTargetDirectory)
-            ArchiveType.SEVEN_Z -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) extractSevenZArchive(archiveFile, canonicalTargetDirectory)
-                else error("7z archives require Android 8.0 or newer")
-            }
+            ArchiveType.SEVEN_Z -> extractSevenZArchive(archiveFile, canonicalTargetDirectory)
         }
     }
 
     private fun extractZipArchive(archiveFile: File, targetDirectory: File): Int {
-        val encodings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            listOf("UTF-8", "GBK", "Big5")
-        } else {
-            listOf("UTF-8")
-        }
+        val encodings = listOf("UTF-8", "GBK", "Big5")
         var lastError: Throwable? = null
         encodings.forEach { encoding ->
             runCatching {
                 archiveFile.inputStream().use { input ->
-                    val zip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        ZipInputStream(input, Charset.forName(encoding))
-                    } else {
-                        ZipInputStream(input)
-                    }
+                    val zip = ZipInputStream(input, Charset.forName(encoding))
                     zip.use {
                         var extractedCount = 0
                         var totalEntries = 0
@@ -1118,8 +1082,6 @@ class ShareReceiveManager(
         throw (lastError ?: IllegalStateException("Cannot extract zip archive"))
     }
 
-    /** API 26+ only; see [detectArchiveType] for why. */
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun extractSevenZArchive(archiveFile: File, targetDirectory: File): Int {
         var extractedCount = 0
         var totalEntries = 0
@@ -1178,7 +1140,7 @@ class ShareReceiveManager(
     private fun documentFile(uri: Uri): DocumentFile? {
         return runCatching {
             when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && DocumentsContract.isTreeUri(uri) ->
+                DocumentsContract.isTreeUri(uri) ->
                     DocumentFile.fromTreeUri(activity, uri)
                 else -> DocumentFile.fromSingleUri(activity, uri)
             }
@@ -1368,19 +1330,11 @@ class ShareReceiveManager(
     }
 
     private fun decodeThemeFromZipFile(zipFile: File): Theme.Custom {
-        val encodings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            listOf("UTF-8", "GBK", "Big5")
-        } else {
-            listOf("UTF-8")
-        }
+        val encodings = listOf("UTF-8", "GBK", "Big5")
         encodings.forEach { encoding ->
             runCatching {
                 zipFile.inputStream().use { input ->
-                    val zip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        ZipInputStream(input, Charset.forName(encoding))
-                    } else {
-                        ZipInputStream(input)
-                    }
+                    val zip = ZipInputStream(input, Charset.forName(encoding))
                     zip.use { return decodeThemeFromZip(it) }
                 }
             }
@@ -1630,24 +1584,14 @@ class ShareReceiveManager(
             displayName?.substringAfterLast('.', "")?.equals("zip", true) == true
     }
 
-    /**
-     * Classify a shared archive, or null when we cannot handle it.
-     *
-     * 7z requires API 26+: commons-compress' `SevenZFile.builder()` goes through
-     * `File.toPath()` / `Files.newByteChannel`, i.e. `java.nio.file`. Core library desugaring is
-     * on, but with `desugar_jdk_libs`, which does not cover `java.nio.file` (that needs
-     * `desugar_jdk_libs_nio`). Every zip branch in this file already had an SDK guard; only the
-     * 7z one did not, so on API 23-25 it reached commons-compress and threw (see A11).
-     */
+    /** Classify a shared archive by MIME type or file extension. */
     private fun detectArchiveType(displayName: String?, mimeType: String?): ArchiveType? {
         val extension = displayName?.substringAfterLast('.', "")
         return when {
             mimeType == "application/zip" ||
                 extension?.equals("zip", true) == true -> ArchiveType.ZIP
             mimeType == "application/x-7z-compressed" ||
-                extension?.equals("7z", true) == true -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ArchiveType.SEVEN_Z else null
-            }
+                extension?.equals("7z", true) == true -> ArchiveType.SEVEN_Z
             else -> null
         }
     }

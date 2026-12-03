@@ -12,7 +12,6 @@ import android.graphics.ColorFilter
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.VectorDrawable
-import android.os.Build
 import android.util.Log
 import android.util.LruCache
 import android.util.Xml
@@ -324,7 +323,6 @@ object ButtonIconFile {
     }
 
     private fun tryLoadPlatformVectorDrawable(path: String, content: ByteArray): Drawable? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return null
         return try {
             val resources = appContext.resources
             val parser = newXmlParser(ByteArrayInputStream(content))

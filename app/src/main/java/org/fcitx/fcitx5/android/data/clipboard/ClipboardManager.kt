@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.ClipData
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import androidx.annotation.Keep
 import androidx.room.Room
@@ -682,7 +681,6 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     override fun onPrimaryClipChanged() {
         val clip = clipboardManager.primaryClip ?: return
         if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             (
                 clip.description.extras?.getBoolean(ClipboardMetadata.EXTRA_ENTRY_ALREADY_IMPORTED) == true ||
                     clip.description.extras?.getBoolean(ClipboardMetadata.EXTRA_SCREENSHOT_WATCHER) == true
@@ -696,17 +694,9 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
          * skip duplicate ClipData
          * https://developer.android.com/reference/android/content/ClipboardManager.OnPrimaryClipChangedListener#onPrimaryClipChanged()
          */
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val timestamp = clip.description.timestamp
-            if (timestamp == lastClipTimestamp) return
-            lastClipTimestamp = timestamp
-        } else {
-            val timestamp = System.currentTimeMillis()
-            val hash = clip.hashCode()
-            if (timestamp - lastClipTimestamp < 100L && hash == lastClipHash) return
-            lastClipTimestamp = timestamp
-            lastClipHash = hash
-        }
+        val timestamp = clip.description.timestamp
+        if (timestamp == lastClipTimestamp) return
+        lastClipTimestamp = timestamp
         launch {
             mutex.withLock {
                 // Built-in filtering belongs to this worker, including the very first clip

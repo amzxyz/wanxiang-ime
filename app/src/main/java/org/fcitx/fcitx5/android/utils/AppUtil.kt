@@ -9,7 +9,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.main.ClipboardEditActivity
@@ -89,14 +88,12 @@ object AppUtil {
     private const val RESTART_NOTIFY_ID = 0xdead
 
     private fun createRestartNotificationChannel(ctx: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                RESTART_CHANNEL_ID,
-                ctx.getText(R.string.restart_channel),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = RESTART_CHANNEL_ID }
-            ctx.notificationManager.createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            RESTART_CHANNEL_ID,
+            ctx.getText(R.string.restart_channel),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = RESTART_CHANNEL_ID }
+        ctx.notificationManager.createNotificationChannel(channel)
     }
 
     fun showRestartNotification(ctx: Context) {

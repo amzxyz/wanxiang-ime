@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], application = FcitxApplication::class,
+@Config(sdk = [28, 35], application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class, FcitxDaemonTestShadow::class])
 class SettingsEntryNavigationTest {
     @Before fun prepareDaemon() { FcitxDaemonTestShadow.install(SettingsNavigationDaemonDelegate()) }
@@ -160,9 +160,12 @@ class SettingsEntryNavigationTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(listOf("rime" to "deploy", "rime" to "sync"), daemon.maintenanceCalls)
 
-            home.preferenceScreen.find(activity.getString(R.string.rime_settings)).performClick()
-            val engineSettings = current()
-            assertTrue(engineSettings is InputMethodConfigFragment)
+            val engineGroup = home.preferenceScreen.find(
+                activity.getString(R.string.settings_home_category_rime_engine),
+            ) as PreferenceGroup
+            engineGroup.entries().single { it.title == activity.getString(R.string.rime_settings) }.performClick()
+            val engineSettings = current() as InputMethodConfigFragment
+            assertEquals("rime", engineSettings.args.uniqueName)
             assertNull(engineSettings.requireView().findViewById<View>(R.id.settings_home_rime_actions))
         }
     }

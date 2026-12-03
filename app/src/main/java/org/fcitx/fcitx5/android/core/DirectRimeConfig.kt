@@ -2,7 +2,6 @@
 package org.fcitx.fcitx5.android.core
 
 import android.content.Context
-import android.os.Build
 import org.fcitx.fcitx5.android.data.RimeDataDirectoryState
 import org.fcitx.fcitx5.android.data.RimeProfileRestorePlan
 import org.fcitx.fcitx5.android.data.WanxiangUpdateTransaction
@@ -14,7 +13,7 @@ import java.util.UUID
 
 /** Uses the existing backup/provider paths, including external directory registrations. */
 internal class DirectRimeConfig(private val context: Context) {
-    val root: File = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && context.isDeviceProtectedStorage) {
+    val root: File = if (context.isDeviceProtectedStorage) {
         // External app storage remains credential-protected even when obtained from a DE
         // Context. Before first unlock use a separate, empty profile beside the DE prefs.
         context.filesDir
@@ -51,8 +50,7 @@ internal class DirectRimeConfig(private val context: Context) {
             paths.take(i).any { RimeProfileRestorePlan.overlap(it.canonicalFile, paths[i].canonicalFile) }
         } }) "方案目录存在包含关系，请改用互不重叠的目录" else ""
         org.fcitx.fcitx5.android.data.UserDataRestoreRuntime.requirePathReady(context, user)
-        val fresh = installBundled &&
-            !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && context.isDeviceProtectedStorage) &&
+        val fresh = installBundled && !context.isDeviceProtectedStorage &&
             !directoryFile.exists() && current == "rime" && profiles.size == 1 &&
             !user.exists() && !File(context.filesDir, "rime/user").exists() &&
             dataRoot.listFiles()?.all { it.name.startsWith(".bundled-wanxiang-") } == true &&

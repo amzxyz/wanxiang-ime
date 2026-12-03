@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -147,12 +146,10 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     }
 
     private fun enforceNonFocusable() {
-        // Clickable views on API 26+ may be promoted to FOCUSABLE_AUTO by framework.
+        // Clickable views may be promoted to FOCUSABLE_AUTO by framework.
         // Keep gesture-only buttons out of focus navigation so hardware/macro keys
         // won't leave any focused/selected visual state on Kawaii bar.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusable = View.NOT_FOCUSABLE
-        }
+        focusable = View.NOT_FOCUSABLE
         isFocusable = false
         isFocusableInTouchMode = false
         if (hasFocus()) clearFocus()
@@ -300,10 +297,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         InputFeedbacks.hapticFeedback(this)
         InputFeedbacks.soundEffect(soundEffect)
         InputFeedbacks.hapticFeedback(this, longPress = true, keyUp = true)
-        performTapAt(x, y)
-    }
-
-    protected open fun performTapAt(x: Float, y: Float) {
         performClick()
     }
 
@@ -437,11 +430,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         repeatStarted ||
                         swipeRepeatTriggered ||
                         gestureConsumed)
-                val tapX = pressDownX
-                val tapY = pressDownY
-                val nearDown = !holdSwipeEnabled && !holdCancelledByMovement &&
-                    event.eventTime - pressDownTime in 0L until longPressDelay.toLong() &&
-                    abs(x - tapX) <= touchSlop && abs(y - tapY) <= touchSlop
                 resetState()
                 if (shouldPerformClick) {
                     if (doubleTapEnabled) {
@@ -454,8 +442,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                             performClick()
                         }
                         lastClickTime = now
-                    } else if (nearDown) {
-                        performTapAt(tapX, tapY)
                     } else {
                         performClick()
                     }

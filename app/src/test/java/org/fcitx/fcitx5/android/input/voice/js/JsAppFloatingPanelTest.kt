@@ -37,7 +37,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], qualifiers = "w393dp-h851dp-xhdpi", application = FcitxApplication::class,
+@Config(sdk = [28, 35], qualifiers = "w393dp-h851dp-xhdpi", application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class])
 class JsAppFloatingPanelTest {
     private val form = Json.parseToJsonElement("""{"maxWidth":340,"maxHeight":360,"layout":{"type":"column","children":[

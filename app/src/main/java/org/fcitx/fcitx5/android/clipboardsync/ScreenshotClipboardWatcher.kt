@@ -268,10 +268,8 @@ class ScreenshotClipboardWatcher(
                 // sync service's independent clipboard listener.
                 onScreenshotClipboardUri(clipboardUri.toString())
                 val clip = ClipData.newUri(context.contentResolver, "Screenshot", clipboardUri).also {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        it.description.extras = PersistableBundle().apply {
-                            putBoolean(ClipboardMetadata.EXTRA_ENTRY_ALREADY_IMPORTED, true)
-                        }
+                    it.description.extras = PersistableBundle().apply {
+                        putBoolean(ClipboardMetadata.EXTRA_ENTRY_ALREADY_IMPORTED, true)
                     }
                 }
                 clipboardManager.setPrimaryClip(clip)
@@ -341,8 +339,7 @@ class ScreenshotClipboardWatcher(
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private data class ScreenshotCandidate(

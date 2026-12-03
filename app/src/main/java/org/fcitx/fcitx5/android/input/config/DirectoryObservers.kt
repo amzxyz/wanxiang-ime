@@ -13,7 +13,7 @@ internal object DirectoryObservers {
 
 internal class DirectoryObserverRegistry(
     private val startObserver: (File, (Int, String?) -> Unit) -> Closeable = { directory, callback ->
-        @Suppress("DEPRECATION") // String paths also support Android 7 and 8.
+        @Suppress("DEPRECATION") // The File constructor requires Android 10.
         val observer = object : FileObserver(directory.path, EVENTS) {
             override fun onEvent(event: Int, path: String?) = callback(event, path)
         }

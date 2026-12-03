@@ -45,7 +45,7 @@ internal class KeyboardTestPanel(context: Context, close: () -> Unit) : LinearLa
         setSingleLine(true)
         minHeight = dp(56)
         textSize = 16f
-        if (Build.VERSION.SDK_INT >= 26) importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
         if (Build.VERSION.SDK_INT >= 30) importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO
     }
     private val field = TextInputLayout(context).apply {
@@ -89,7 +89,7 @@ internal class KeyboardTestPanel(context: Context, close: () -> Unit) : LinearLa
             // that Activity's lifetime instead of re-enabling it when this panel closes.
             context.getSystemService(ContentCaptureManager::class.java)?.setContentCaptureEnabled(false)
         }
-        if (Build.VERSION.SDK_INT >= 26) importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         if (Build.VERSION.SDK_INT >= 30) importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL

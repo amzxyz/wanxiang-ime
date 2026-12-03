@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.daemon
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ensureActive
@@ -56,7 +55,6 @@ object FcitxDaemon {
     private val fcitxImpl by lazy { InputEngineApi(engine) }
 
     val currentInputSession get() = engine.inputSession
-    val tapPrediction get() = engine.tapPrediction
     fun prepareInputSession(generation: Long, program: String, flags: CapabilityFlags, needsRime: Boolean) =
         engine.prepareInputSession(generation, program, flags, needsRime)
     fun requireInputSession(): Boolean = engine.requireInputSession(engine.inputSession)
@@ -282,14 +280,12 @@ object FcitxDaemon {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                appContext.getText(R.string.direct_rime_engine_service),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = CHANNEL_ID }
-            appContext.notificationManager.createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            appContext.getText(R.string.direct_rime_engine_service),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = CHANNEL_ID }
+        appContext.notificationManager.createNotificationChannel(channel)
     }
 
     /**

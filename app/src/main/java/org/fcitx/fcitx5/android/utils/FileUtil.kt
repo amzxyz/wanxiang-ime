@@ -9,6 +9,8 @@ import android.system.OsConstants
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 object FileUtil {
 
@@ -86,8 +88,8 @@ object FileUtil {
         }
     }
 
-    /** API 23–25 use Android's atomic rename; newer Android and host JVMs can also replace files. */
     fun replaceAtomically(source: File, destination: File) {
-        AtomicFileMove.replace(source, destination)
+        // An unsupported atomic move is an error. Keep the original file intact.
+        Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 }

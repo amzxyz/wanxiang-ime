@@ -24,7 +24,7 @@ import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+@Config(sdk = [28, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class BundledPresetsUpgradeTest {
     @get:Rule val temp = TemporaryFolder()
     private val asset = "bundled/icon_themes/谷歌.json"

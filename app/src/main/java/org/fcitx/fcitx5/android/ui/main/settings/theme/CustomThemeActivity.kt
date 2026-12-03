@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
-import android.os.Build
 import androidx.core.os.BundleCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -312,7 +311,7 @@ class CustomThemeActivity : SettingsUiActivity() {
     }
 
     private fun GradientDrawable.previewColorOrNull(): Int? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) color?.defaultColor else null
+        color?.defaultColor
 
     private fun currentBackgroundDrawable(themeForBackground: Theme.Custom): BitmapDrawable? {
         return if (themeForBackground.backgroundImage != null)

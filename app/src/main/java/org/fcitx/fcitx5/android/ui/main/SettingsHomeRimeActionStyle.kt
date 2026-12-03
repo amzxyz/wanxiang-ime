@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.os.Build
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.R as MaterialR
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
@@ -122,13 +121,11 @@ internal object SettingsHomeRimeActionStyle {
     }
 
     private fun setColoredShadow(view: android.view.View, primary: Int, dark: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            view.outlineAmbientShadowColor = ColorUtils.setAlphaComponent(primary, if (dark) 0x50 else 0x38)
-            view.outlineSpotShadowColor = ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(primary, Color.BLACK, if (dark) 0.22f else 0.32f),
-                if (dark) 0x70 else 0x58
-            )
-        }
+        view.outlineAmbientShadowColor = ColorUtils.setAlphaComponent(primary, if (dark) 0x50 else 0x38)
+        view.outlineSpotShadowColor = ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(primary, Color.BLACK, if (dark) 0.22f else 0.32f),
+            if (dark) 0x70 else 0x58
+        )
     }
 
     private fun dp(context: Context, value: Float): Int =

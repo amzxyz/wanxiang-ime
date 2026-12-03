@@ -4,7 +4,6 @@ package org.fcitx.fcitx5.android.data
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Process
 import android.os.UserManager
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +32,7 @@ internal object UserDataRestoreRuntime {
     @Volatile private var readyState: ReadyState? = null
     @Serializable private data class Request(val directory: String, val destinations: Map<String, String?>)
     data class Outcome(val success: Boolean, val message: String)
-    private fun unlocked(context: Context) = Build.VERSION.SDK_INT < 24 ||
-        (context.getSystemService(Context.USER_SERVICE) as UserManager).isUserUnlocked
+    private fun unlocked(context: Context) = (context.getSystemService(Context.USER_SERVICE) as UserManager).isUserUnlocked
     fun isRestoreProcess(context: Context): Boolean = runCatching {
         File("/proc/self/cmdline").inputStream().use { input ->
             val bytes = ByteArray(1024); val n = input.read(bytes)

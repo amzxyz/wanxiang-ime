@@ -45,7 +45,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import org.fcitx.fcitx5.android.utils.readBounded
 import org.fcitx.fcitx5.android.utils.FileUtil
-import org.fcitx.fcitx5.android.utils.compatibleZipInputStream
 import java.util.zip.ZipOutputStream
 import org.xmlpull.v1.XmlPullParser
 
@@ -1100,7 +1099,7 @@ object IconThemeManager {
         var entryCount = 0
         var totalBytes = 0L
         try {
-            compatibleZipInputStream(src, charset).use { zipStream ->
+            ZipInputStream(src, charset ?: Charsets.UTF_8).use { zipStream ->
                 var entry = zipStream.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory) {

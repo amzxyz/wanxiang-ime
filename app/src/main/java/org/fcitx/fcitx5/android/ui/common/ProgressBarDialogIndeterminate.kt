@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.ui.common
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.os.Build
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
@@ -39,11 +38,7 @@ fun Context.ProgressBarDialogIndeterminate(@StringRes title: Int): MaterialAlert
     return builder
         .setTitle(title)
         .setView(dialogContext.verticalLayout {
-            val shouldAnimate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ValueAnimator.areAnimatorsEnabled()
-            } else {
-                getGlobalSettings<Float>(Settings.Global.ANIMATOR_DURATION_SCALE) > 0f
-            }
+            val shouldAnimate = ValueAnimator.areAnimatorsEnabled()
             add(if (shouldAnimate) {
                 LinearProgressIndicator(dialogContext).apply {
                     isIndeterminate = true

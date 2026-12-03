@@ -91,44 +91,4 @@ class InputKeyGateTest {
         gate.stop()
         assertFalse(gate.canDeliver(pending))
     }
-
-    @Test fun predictionWaitsForAllQueuedKeysOfTheCurrentEditor() {
-        val gate = InputKeyGate()
-        gate.running()
-        gate.prepare(1, true)
-        gate.resolve(1, true)
-        assertTrue(gate.canPredict())
-
-        val first = gate.capture()!!
-        val second = gate.capture()!!
-        assertFalse(gate.canPredict())
-        gate.release(first)
-        gate.release(first)
-        assertFalse(gate.canPredict())
-
-        gate.prepare(1, true)
-        gate.resolve(1, true)
-        assertFalse(gate.canPredict())
-        gate.release(second)
-        assertTrue(gate.canPredict())
-    }
-
-    @Test fun completingAnOldEditorKeyCannotEnablePredictionInTheNewEditor() {
-        val gate = InputKeyGate()
-        gate.running()
-        gate.prepare(1, true)
-        gate.resolve(1, true)
-        val old = gate.capture()!!
-
-        gate.invalidate(2)
-        gate.prepare(2, true)
-        gate.resolve(2, true)
-        val current = gate.capture()!!
-        gate.release(old)
-        assertFalse(gate.canPredict())
-        gate.release(current)
-        assertTrue(gate.canPredict())
-        gate.block()
-        assertFalse(gate.canPredict())
-    }
 }

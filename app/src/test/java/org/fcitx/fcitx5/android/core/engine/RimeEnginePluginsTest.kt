@@ -9,7 +9,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
-import android.os.Build
 import android.os.Bundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +26,7 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [27, 28, 32, 33], application = Application::class)
+@Config(sdk = [28, 32, 33], application = Application::class)
 class RimeEnginePluginsTest {
     @get:Rule val temporary = TemporaryFolder()
 
@@ -63,12 +62,10 @@ class RimeEnginePluginsTest {
             applicationInfo = app
             activities = arrayOf(activity)
             @Suppress("DEPRECATION")
-            signatures = arrayOf(if (Build.VERSION.SDK_INT >= 28) old else current)
-            if (Build.VERSION.SDK_INT >= 28) {
-                signingInfo = SigningInfo().also {
-                    shadowOf(it).setSignatures(arrayOf(current))
-                    shadowOf(it).setPastSigningCertificates(arrayOf(old, current))
-                }
+            signatures = arrayOf(old)
+            signingInfo = SigningInfo().also {
+                shadowOf(it).setSignatures(arrayOf(current))
+                shadowOf(it).setPastSigningCertificates(arrayOf(old, current))
             }
         })
         shadowOf(manager).addResolveInfoForIntent(

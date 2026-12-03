@@ -8,7 +8,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.os.Build
 import android.os.Looper
 import android.os.UserManager
 import androidx.core.content.ContextCompat
@@ -77,8 +76,7 @@ class DirectBootStartupTest {
     /** Robolectric does not enforce Android's CE lock, so enforce it at the Context boundary. */
     private class StorageContext(base: Context, val access: StorageAccess) :
         ContextWrapper(hostDatabaseContext(base)) {
-        private val unlocked get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
-            getSystemService(UserManager::class.java).isUserUnlocked
+        private val unlocked get() = getSystemService(UserManager::class.java).isUserUnlocked
 
         private fun checkCredentialStorage(operation: String) {
             if (!unlocked && !isDeviceProtectedStorage) {
@@ -294,13 +292,6 @@ class DirectBootStartupTest {
         } finally { TextKeyboard.setPasswordDefaultLayout(false) }
         assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
         assertEquals(0, access.externalReads)
-    }
-
-    @Test @Config(sdk = [23]) fun androidMarshmallowDoesNotUseDeviceProtectedStorage() {
-        val app = startApplication(StorageContext(RuntimeEnvironment.getApplication(), StorageAccess()))
-        assertFalse(app.isDirectBootMode)
-        assertNull(app.directBootLayoutSync)
-        assertNull(UserConfigFiles.directBootTextKeyboardLayoutJson())
     }
 
     @Test fun malformedSnapshotKeysFallBackToBuiltinPasswordKeyboard() {

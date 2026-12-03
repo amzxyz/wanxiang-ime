@@ -42,14 +42,8 @@ object DataManager {
         return json.encodeToString(descriptor)
     }
 
-    // If Android version supports direct boot, we put the hierarchy in device encrypted storage
-    // instead of credential encrypted storage so that data can be accessed before user unlock
-    val dataDir: File = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        Timber.d("Using device protected storage")
-        appContext.createDeviceProtectedStorageContext().dataDir
-    } else {
-        File(appContext.applicationInfo.dataDir)
-    }
+    // Keep bundled data available before the user unlocks the device.
+    val dataDir: File = appContext.createDeviceProtectedStorageContext().dataDir
 
     private fun AssetManager.getDataDescriptor(): DataDescriptor {
         return open(BuildConfig.DATA_DESCRIPTOR_NAME)
@@ -101,7 +95,7 @@ object DataManager {
         )
         callbacks.forEach { it() }
         callbacks.clear()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && appContext.userManager.isUserUnlocked) {
+        if (appContext.userManager.isUserUnlocked) {
             // remove old assets from credential encrypted storage
             val oldDataDir = appContext.dataDir
             val oldDataDescriptor = oldDataDir.resolve(BuildConfig.DATA_DESCRIPTOR_NAME)

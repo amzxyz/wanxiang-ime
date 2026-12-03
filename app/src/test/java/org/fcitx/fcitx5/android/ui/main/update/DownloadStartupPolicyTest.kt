@@ -14,7 +14,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 28], application = Application::class)
+@Config(sdk = [28], application = Application::class)
 class DownloadStartupPolicyTest {
     @Test fun legacyPlatformsLoadTheWorkerButUseTheirExistingDownloadManagerRoute() = runBlocking {
         val worker = TestListenableWorkerBuilder.from(RuntimeEnvironment.getApplication(), HostsDownloadWorker::class.java).build()

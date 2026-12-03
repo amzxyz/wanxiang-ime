@@ -87,7 +87,6 @@ abstract class KeyView(
     /** The actions currently bound to this view, including composition overrides. */
     internal var boundBehaviors: Set<KeyDef.Behavior> = emptySet()
     internal var boundKeyDef: KeyDef? = null
-    internal var routeTap: ((KeyView, Float, Float) -> Boolean)? = null
 
     val bordered: Boolean
     val borderStroke: Boolean
@@ -406,10 +405,6 @@ abstract class KeyView(
             onWaterRippleRequest?.invoke(this, event.x, event.y)
         }
         return super.onTouchEvent(event)
-    }
-
-    override fun performTapAt(x: Float, y: Float) {
-        if (routeTap?.invoke(this, x, y) != true) super.performTapAt(x, y)
     }
 
     override fun onConfirmedOverlappingTap(x: Float, y: Float) {

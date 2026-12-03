@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+@Config(sdk = [28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class VoiceToolbarButtonsTest {
     private class HostActivity : SettingsUiActivity()
 

@@ -36,7 +36,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
+@Config(sdk = [28, 35], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class KeyboardTestPanelTest {
     class Host : SettingsUiActivity() {
         lateinit var toolbar: MaterialToolbar
@@ -79,9 +79,7 @@ class KeyboardTestPanelTest {
         panel.select(KeyboardTestPanel.Kind.PIN)
         assertTrue(panel.input.transformationMethod is PasswordTransformationMethod)
         assertFalse(panel.input.isSaveEnabled)
-        if (Build.VERSION.SDK_INT >= 26) {
-            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, panel.input.importantForAutofill)
-        }
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, panel.input.importantForAutofill)
         if (Build.VERSION.SDK_INT >= 30) {
             assertEquals(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO, panel.input.importantForContentCapture)
             assertEquals(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS, panel.importantForContentCapture)

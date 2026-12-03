@@ -17,7 +17,6 @@ class InputKeyGate(
     private var resolved = false
     private var ready = false
     private var waiting = 0
-    private var outstanding = 0
 
     @Synchronized fun starting() { runtime = Runtime.Starting }
     @Synchronized fun running(success: Boolean = true) { runtime = if (success) Runtime.Running else Runtime.Failed }
@@ -25,19 +24,15 @@ class InputKeyGate(
     @Synchronized fun stop() { runtime = Runtime.Stopped; enabled = false; ready = false }
     @Synchronized fun invalidate(value: Long) {
         generation = value; enabled = false; resolved = false; ready = false; waiting = 0
-        outstanding = 0
     }
     @Synchronized fun prepare(value: Long, acceptsKeys: Boolean) {
         if (value < generation) return
-        if (generation != value) outstanding = 0
         generation = value; enabled = acceptsKeys; resolved = false; ready = false; waiting = 0
     }
     @Synchronized fun resolve(value: Long, usable: Boolean) {
         if (generation == value) { resolved = true; ready = usable }
     }
     @Synchronized fun canProcess() = runtime == Runtime.Running && enabled && resolved && ready
-
-    @Synchronized fun canPredict() = outstanding == 0 && canProcess()
 
     @Synchronized fun capture(onRejected: (String) -> Unit = {}): Ticket? {
         val rejection = when {
@@ -50,7 +45,6 @@ class InputKeyGate(
         if (rejection != null) { onRejected(rejection); return null }
         val pending = !resolved
         if (pending) waiting++
-        outstanding++
         return Ticket(generation, clockNanos(), pending)
     }
     @Synchronized fun canDeliver(ticket: Ticket): Boolean = !ticket.released &&
@@ -60,8 +54,6 @@ class InputKeyGate(
     @Synchronized fun release(ticket: Ticket) {
         if (ticket.released) return
         ticket.released = true
-        if (ticket.generation != generation) return
-        outstanding = (outstanding - 1).coerceAtLeast(0)
-        if (ticket.waitedForBinding) waiting = (waiting - 1).coerceAtLeast(0)
+        if (ticket.waitedForBinding && ticket.generation == generation) waiting = (waiting - 1).coerceAtLeast(0)
     }
 }

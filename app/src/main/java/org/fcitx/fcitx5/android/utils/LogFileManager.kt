@@ -5,7 +5,6 @@
 package org.fcitx.fcitx5.android.utils
 
 import android.content.Context
-import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -128,11 +127,7 @@ object LogFileManager {
      * 一个目录，历史不会分裂成两份。
      */
     private fun storageContext(context: Context): Context =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching { context.createDeviceProtectedStorageContext() }.getOrDefault(context)
-        } else {
-            context
-        }
+        runCatching { context.createDeviceProtectedStorageContext() }.getOrDefault(context)
 
     /**
      * 获取日志目录，如果不存在则创建

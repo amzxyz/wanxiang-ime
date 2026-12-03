@@ -18,7 +18,7 @@ import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 35], application = Application::class)
+@Config(sdk = [28, 35], application = Application::class)
 class WanxiangExtraDictionariesTest {
     @get:Rule val temp = TemporaryFolder()
     private fun put(root: File, path: String, value: String) = File(root, path).apply { parentFile!!.mkdirs(); writeText(value) }

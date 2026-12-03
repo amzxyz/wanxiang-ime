@@ -88,13 +88,7 @@ internal class RimeEngineProbeService : Service() {
         private val probeInFlight = AtomicBoolean(false)
 
         fun isProbeProcess(context: Context): Boolean {
-            val processName = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else runCatching {
-                File("/proc/self/cmdline").inputStream().use { input ->
-                    val bytes = ByteArray(1024)
-                    val count = input.read(bytes).coerceAtLeast(0)
-                    String(bytes, 0, count).substringBefore('\u0000')
-                }
-            }.getOrDefault("")
+            val processName = Application.getProcessName()
             return isProbeProcessName(context.packageName, processName)
         }
 

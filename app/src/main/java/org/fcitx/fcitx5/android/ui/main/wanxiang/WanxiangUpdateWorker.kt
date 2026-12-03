@@ -226,7 +226,7 @@ class WanxiangUpdateWorker internal constructor(context: Context, parameters: Wo
     }
 
     private fun notification(title: String, bytes: Long, total: Long, installing: Boolean, name: String? = null): Notification {
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL,
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,
             applicationContext.getString(R.string.wanxiang_update), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(applicationContext, notificationId,
             Intent(applicationContext, WanxiangUpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

@@ -82,12 +82,6 @@ object InputMethodUtil {
         id: String,
         subtype: InputMethodSubtype
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            service.switchInputMethod(id, subtype)
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.inputMethodManager
-                .setInputMethodAndSubtype(service.window.window!!.attributes.token, id, subtype)
-        }
+        service.switchInputMethod(id, subtype)
     }
 }

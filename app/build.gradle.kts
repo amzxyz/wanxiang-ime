@@ -161,8 +161,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation(libs.androidx.recyclerview)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // 2.12 requires API 24; keep this app's API 23 support.
-    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

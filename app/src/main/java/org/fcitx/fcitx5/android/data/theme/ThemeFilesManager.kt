@@ -7,7 +7,6 @@ import org.fcitx.fcitx5.android.utils.errorRuntime
 import org.fcitx.fcitx5.android.utils.withTempDir
 import org.fcitx.fcitx5.android.utils.FileUtil
 import org.fcitx.fcitx5.android.utils.readBounded
-import org.fcitx.fcitx5.android.utils.compatibleZipInputStream
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -462,7 +461,7 @@ object ThemeFilesManager {
         }
 
     private fun decodeThemeWithEncoding(src: InputStream, encoding: String): Theme.Custom {
-        return compatibleZipInputStream(src, Charset.forName(encoding)).use { zipStream ->
+        return ZipInputStream(src, Charset.forName(encoding)).use { zipStream ->
             var entry = zipStream.nextEntry
             var entryCount = 0
             var totalBytes = 0L
@@ -636,7 +635,7 @@ object ThemeFilesManager {
         importedName: String?
     ): Triple<Boolean, Theme.Custom, Boolean> {
         val charset = encoding?.let { Charset.forName(it) }
-        return compatibleZipInputStream(src, charset).use { zipStream ->
+        return ZipInputStream(src, charset ?: Charsets.UTF_8).use { zipStream ->
             withTempDir { tempDir ->
                 // Extract all files and keep track of their paths
                 val extractedPaths = mutableMapOf<String, File>()

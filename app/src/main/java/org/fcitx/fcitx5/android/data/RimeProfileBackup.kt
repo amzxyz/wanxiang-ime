@@ -4,8 +4,8 @@
  */
 package org.fcitx.fcitx5.android.data
 
-import android.os.Build
 import android.annotation.SuppressLint
+import android.os.Build
 import android.system.Os
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -110,19 +110,22 @@ object RimeProfileBackup {
 internal object BackupFileTree {
     private data class Metadata(val length: Long, val modified: Long, val identity: Pair<Long, Long>?)
 
-    private fun metadata(file: File, input: FileInputStream): Metadata =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            val stat = Os.fstat(input.fd)
-            Metadata(stat.st_size, stat.st_mtim.tv_sec * 1_000_000_000L + stat.st_mtim.tv_nsec,
-                stat.st_dev to stat.st_ino)
-        } else Metadata(input.channel.size(), file.lastModified() * 1_000_000L, null)
-
-    // Plain JVM tests use android.jar stubs, which report SDK 0 and cannot stat files.
+    // Plain JVM tests have android.jar stubs with no native stat implementation.
     @SuppressLint("ObsoleteSdkInt")
-    private fun pathIdentity(file: File): Pair<Long, Long>? = if (Build.VERSION.SDK_INT >= 21) {
+    private val androidRuntime = Build.VERSION.SDK_INT != 0
+
+    private fun metadata(file: File, input: FileInputStream): Metadata {
+        if (!androidRuntime) return Metadata(input.channel.size(), file.lastModified() * 1_000_000L, null)
+        val stat = Os.fstat(input.fd)
+        return Metadata(stat.st_size, stat.st_mtim.tv_sec * 1_000_000_000L + stat.st_mtim.tv_nsec,
+            stat.st_dev to stat.st_ino)
+    }
+
+    private fun pathIdentity(file: File): Pair<Long, Long>? {
+        if (!androidRuntime) return null
         val stat = Os.stat(file.absolutePath)
-        stat.st_dev to stat.st_ino
-    } else null
+        return stat.st_dev to stat.st_ino
+    }
 
     fun visit(root: File, skip: (File) -> Boolean = { false }, action: (File) -> Unit) {
         val canonicalRoot = root.canonicalFile

@@ -118,12 +118,7 @@ object ThemeMonet {
             return try {
                 val colorResId = context.resources.getIdentifier(resourceId.resourceId, "color", "android")
                 if (colorResId != 0) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        context.getColor(colorResId)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        context.resources.getColor(colorResId)
-                    }
+                    context.getColor(colorResId)
                 } else {
                     // Fallback to default mapping
                     val defaultMapping = MonetThemeMapping.createDefault(isDark)
@@ -153,12 +148,7 @@ object ThemeMonet {
                     }
                     val fallbackResId = context.resources.getIdentifier(defaultResource.resourceId, "color", "android")
                     if (fallbackResId != 0) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            context.getColor(fallbackResId)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            context.resources.getColor(fallbackResId)
-                        }
+                        context.getColor(fallbackResId)
                     } else {
                         // If the system resource is not available on this device (older OEM ROMs),
                         // fall back to the static Monet palette instead of a uniform gray.

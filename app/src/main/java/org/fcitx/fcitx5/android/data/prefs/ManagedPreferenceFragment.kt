@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.data.prefs
 
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.annotation.CallSuper
@@ -56,10 +55,8 @@ abstract class ManagedPreferenceFragment(private val preferenceProvider: Managed
     }
 
     override fun onStop() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                AppPrefs.getInstance().syncToDeviceEncryptedStorage()
-            }
+        lifecycleScope.launch(Dispatchers.IO) {
+            AppPrefs.getInstance().syncToDeviceEncryptedStorage()
         }
         super.onStop()
     }

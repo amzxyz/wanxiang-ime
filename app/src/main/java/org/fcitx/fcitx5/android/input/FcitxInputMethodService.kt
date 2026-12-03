@@ -1085,11 +1085,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (jsAppInputConnection == null && before > 0) {
             selection.predictOffset(-before)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            ic.deleteSurroundingTextInCodePoints(before, after)
-        } else {
-            ic.deleteSurroundingText(before, after)
-        }
+        ic.deleteSurroundingTextInCodePoints(before, after)
     }
 
     private fun handleVirtualEditorKey(sym: KeySym, unicode: Int, up: Boolean) {
@@ -1166,11 +1162,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
                 return
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                ic.deleteSurroundingTextInCodePoints(1, 0)
-            } else {
-                ic.deleteSurroundingText(1, 0)
-            }
+            ic.deleteSurroundingTextInCodePoints(1, 0)
         } else {
             ic.commitText("", 0)
         }
@@ -2181,7 +2173,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun ensurePreferredVoiceInputProviderAvailable() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !userManager.isUserUnlocked) return
+        if (!userManager.isUserUnlocked) return
         val keyboardPrefs = AppPrefs.getInstance().keyboard
         val voiceInputReachable =
             keyboardPrefs.showVoiceInputButton.getValue() ||
