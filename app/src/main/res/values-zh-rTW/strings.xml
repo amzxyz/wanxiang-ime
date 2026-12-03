@@ -48,6 +48,10 @@
     <string name="whether_import_dict">您想要匯入此词库嗎？</string>
     <string name="import_">匯入</string>
     <string name="synced">已同步！</string>
+    <string name="rime_deployment_succeeded">部署完成</string>
+    <string name="rime_deployment_partial">部分方案部署失敗，已部署的方案仍可使用。請查看即時日誌。</string>
+    <string name="rime_user_dictionary_sync_succeeded">使用者詞典同步完成</string>
+    <string name="rime_user_dictionary_sync_failed">使用者詞典同步失敗</string>
     <string name="loading">正在載入</string>
     <string name="qr_image_decode_progress">正在解碼 QR 碼 %1$d/%2$d…</string>
     <string name="clipboard_listening">監聽剪貼簿</string>

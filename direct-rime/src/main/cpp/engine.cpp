@@ -180,31 +180,24 @@ void Engine::owner() const {
 }
 void Engine::notification(void* context, RimeSessionId, const char* type, const char* value) {
     // librime can call this from its maintenance thread. Do not touch JNI/session state.
-    if (std::strcmp(type, "schema") == 0 || std::strcmp(type, "option") == 0 ||
-        std::strcmp(type, "setting") == 0)
-        ++static_cast<Engine*>(context)->optionsRevision_;
-    if (std::strcmp(type, "deploy") == 0) {
-        auto* engine = static_cast<Engine*>(context);
-        const bool failure = std::strcmp(value, "failure") == 0;
-        const bool success = std::strcmp(value, "success") == 0;
-        const bool start = std::strcmp(value, "start") == 0;
-        // librime reports synchronization through the same deploy notification channel.
-        // The owner joins each maintenance worker before switching operation contexts.
-        if (engine->syncResult_.load() != SyncResult::Idle) {
-            if (failure) {
-                engine->syncResult_.store(SyncResult::Failed);
-            } else if (success) {
-                auto expected = SyncResult::Waiting;
-                engine->syncResult_.compare_exchange_strong(expected, SyncResult::Succeeded);
-            } else if (start) {
-                // A subsequent batch needs its own terminal notification, but
-                // an earlier failure remains sticky for this whole operation.
-                auto expected = SyncResult::Succeeded;
-                engine->syncResult_.compare_exchange_strong(expected, SyncResult::Waiting);
-            }
-        } else if (failure || success || start) {
-            engine->deployFailed_.store(failure);
-        }
+    auto* engine = static_cast<Engine*>(context);
+    const std::string_view category = type ? type : "";
+    if (category == "schema" || category == "option" || category == "setting")
+        ++engine->optionsRevision_;
+    if (category != "deploy") return;
+
+    // Deployment and user-data sync share this notification channel. The owner
+    // joins the worker before accepting results for another operation.
+    const std::string_view message = value ? value : "";
+    const auto next = message == "start" ? MaintenanceResult::Started
+        : message == "success" ? MaintenanceResult::Succeeded
+        : message == "failure" ? MaintenanceResult::Failed : MaintenanceResult::Idle;
+    if (next == MaintenanceResult::Idle) return;
+    auto current = engine->maintenanceResult_.load();
+    while (current != MaintenanceResult::Idle && current != MaintenanceResult::Failed) {
+        // A new start invalidates an earlier success. A failure is sticky until
+        // the joined operation ends, even if the worker emits another result.
+        if (engine->maintenanceResult_.compare_exchange_weak(current, next)) return;
     }
 }
 bool Engine::start(const std::string& shared, const std::string& user,
@@ -216,7 +209,6 @@ bool Engine::start(const std::string& shared, const std::string& user,
     shared_ = shared; user_ = user; version_ = version;
     minLogLevel_ = std::clamp(minLogLevel, 0, 3);
     initialize(fullCheck);
-    acceptPartialDeployment();
     if (fullCheck && deployFailed_.load()) {
         const auto failed = failedSchemas(api_);
         // Built-in startup may retain a known failed workspace for management.
@@ -267,12 +259,17 @@ void Engine::initialize(bool fullCheck) {
     started_ = true;
     saveOptionsLoaded_ = false; // a deployment can change switcher/save_options
     api_->set_notification_handler(notification, this);
-    { Trace maintenance("rime.direct.startup_maintenance");
-      const bool launched = api_->start_maintenance(fullCheck);
-      api_->join_maintenance_thread();
-      // A forced check returning false failed before the deploy thread started
-      // (e.g. installation_update), so no failure notification will arrive.
-      if (fullCheck && !launched) deployFailed_.store(true); }
+    Trace maintenance("rime.direct.startup_maintenance");
+    maintenanceResult_.store(MaintenanceResult::Requested);
+    ScopeExit resetResult([&] { maintenanceResult_.store(MaintenanceResult::Idle); });
+    const bool launched = api_->start_maintenance(fullCheck);
+    api_->join_maintenance_thread();
+    const auto result = maintenanceResult_.load();
+    // Optional startup may find nothing to do and emit no notifications.
+    // A forced check or a launched worker must have a terminal success.
+    const bool noWork = !fullCheck && !launched && result == MaintenanceResult::Requested;
+    deployFailed_.store(!noWork && (!launched || result != MaintenanceResult::Succeeded));
+    if (result == MaintenanceResult::Failed) acceptPartialDeployment();
 }
 void Engine::stop() {
     owner();
@@ -651,7 +648,6 @@ bool Engine::deploy() {
     // setup/logging remains process-wide and must not be run a second time.
     stop();
     initialize(true);
-    acceptPartialDeployment();
     return !deployFailed_.load();
 }
 bool Engine::deploymentDegraded() const {
@@ -1063,7 +1059,6 @@ bool Engine::sync() {
         // process-wide setup and avoid a forced schema rebuild on every sync.
         stop();
         initialize(false);
-        acceptPartialDeployment();
     } catch (...) {
         // Only a failure to restart the runtime can invalidate deployment here.
         deployFailed_.store(true);
@@ -1074,12 +1069,12 @@ bool Engine::sync() {
 
     // Startup maintenance has already joined. Route only the following worker's
     // notifications to the sync result, including failures to launch or complete.
-    syncResult_.store(SyncResult::Waiting);
-    ScopeExit resetSync([&] { syncResult_.store(SyncResult::Idle); });
+    maintenanceResult_.store(MaintenanceResult::Requested);
+    ScopeExit resetResult([&] { maintenanceResult_.store(MaintenanceResult::Idle); });
     // stop() has invalidated all editor sessions before sync_user_data().
     const bool launched = api_->sync_user_data();
     api_->join_maintenance_thread();
-    return launched && syncResult_.load() == SyncResult::Succeeded;
+    return launched && maintenanceResult_.load() == MaintenanceResult::Succeeded;
 }
 
 std::vector<std::string> Engine::candidates(int64_t generation, int offset, int limit) {

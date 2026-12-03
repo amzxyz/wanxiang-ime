@@ -71,6 +71,8 @@ struct Fake {
     bool syncLaunch = true, syncPending = false, syncThrows = false, userDbHeld = false, failStartup = false;
     int syncCalls = 0, rawReads = 0;
     std::vector<std::string> syncMessages = {"start", "success"};
+    bool deployPending = false;
+    std::vector<std::string> deployMessages;
     RimeNotificationHandler callback = nullptr;
     void* context = nullptr;
     // Native candidate edit fixture.
@@ -105,7 +107,10 @@ RimeApi api() {
             return true;
         }
         if (full && f.failLaunch) return false;
-        if (full && f.callback) f.callback(f.context, 0, "deploy", f.failDeploy ? "failure" : "success");
+        if (full && f.callback) {
+            f.callback(f.context, 0, "deploy", "start");
+            f.callback(f.context, 0, "deploy", f.failDeploy ? "failure" : "success");
+        }
         return full;
     };
     a.is_maintenance_mode = []() -> Bool { return f.maintenance; };
@@ -524,6 +529,39 @@ void testMaintenanceAndAbi() {
     engine.stop();
     f = {}; f.hasSchema = false; auto b = api(); Engine empty(&b); empty.start("shared", "user");
     CHECK(empty.begin(1, "editor").gate == NoSession && f.created == 0); empty.stop();
+}
+void testDeploymentNotifications() {
+    f = {}; auto a = api();
+    a.start_maintenance = [](Bool full) -> Bool { return f.deployPending = full; };
+    a.join_maintenance_thread = [] {
+        if (!f.deployPending) return;
+        std::thread worker([] {
+            for (const auto& message : f.deployMessages)
+                f.callback(f.context, 0, "deploy", message.c_str());
+        });
+        worker.join();
+        f.deployPending = false;
+    };
+    Engine engine(&a);
+    CHECK(engine.start("shared", "user")); // Optional no-work startup emits no notification.
+    int64_t generation = 0;
+    CHECK(engine.begin(++generation, "editor").gate == Ready);
+
+    f.deployMessages = {"start", "success"};
+    CHECK(engine.deploy());
+    CHECK(engine.begin(++generation, "editor").gate == Ready);
+    for (const auto& messages : std::vector<std::vector<std::string>>{
+            {}, {"start"}, {"start", "success", "start"},
+            {"start", "failure", "start", "success"}}) {
+        f.callback(f.context, 0, "deploy", "success"); // Cannot complete the next request.
+        f.deployMessages = messages;
+        CHECK(!engine.deploy());
+        CHECK(engine.begin(++generation, "editor").gate == DeployFailed);
+        f.deployMessages = {"start", "success"};
+        CHECK(engine.deploy());
+        CHECK(engine.begin(++generation, "editor").gate == Ready);
+    }
+    engine.stop();
 }
 void testFrontendExtensions() {
     f = {}; auto a = api(); Engine engine(&a); engine.start("shared", "user");
@@ -1175,7 +1213,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

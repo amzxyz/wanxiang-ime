@@ -594,17 +594,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private val rimeMaintenanceJobs = mutableMapOf<String, Job>()
 
-    internal fun requestRimeRedeploy() = requestRimeMaintenance("rime-redeploy", R.string.done) {
+    internal fun requestRimeRedeploy() = requestRimeMaintenance("rime-redeploy") {
         redeployRime()
     }
 
-    internal fun requestRimeSync() = requestRimeMaintenance("rime-sync", R.string.synced) {
+    internal fun requestRimeSync() = requestRimeMaintenance("rime-sync") {
         setAddonSubConfig("rime", "sync", org.fcitx.fcitx5.android.core.RawConfig())
     }
 
     /** Serialize maintenance with input and coalesce repeated requests of the same kind. */
     @Synchronized
-    private fun requestRimeMaintenance(category: String, successMessage: Int, operation: suspend FcitxAPI.() -> Unit) {
+    private fun requestRimeMaintenance(category: String, operation: suspend FcitxAPI.() -> Unit) {
         // Lazy queued jobs are not active yet, so isActive is not a sufficient guard.
         if (rimeMaintenanceJobs[category]?.isCompleted == false) return
         rimeMaintenanceJobs[category] = postFcitxJob(category) {
@@ -619,11 +619,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                         failure.message ?: getString(R.string.unknown_error),
                         android.widget.Toast.LENGTH_LONG).show()
                 }
-                return@postFcitxJob
-            }
-            withContext(Dispatchers.Main.immediate) {
-                android.widget.Toast.makeText(this@FcitxInputMethodService,
-                    successMessage, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

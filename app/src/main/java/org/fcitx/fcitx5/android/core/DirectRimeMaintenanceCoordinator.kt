@@ -15,7 +15,7 @@ internal class DirectRimeMaintenanceCoordinator<B>(private val owner: Owner<B>) 
         val inputSession: Long
         fun enterMaintenance(): Pair<Long, B?>
         fun leaveMaintenance()
-        suspend fun onOwner(operation: () -> Unit)
+        suspend fun <T> onOwner(operation: () -> T): T
         fun clearBinding(generation: Long)
         fun publishMaintenanceStatus(generation: Long)
         fun showUnavailable(message: String)
@@ -30,10 +30,10 @@ internal class DirectRimeMaintenanceCoordinator<B>(private val owner: Owner<B>) 
 
     private val mutex = Mutex()
 
-    suspend fun run(
+    suspend fun <T> run(
         refreshAfterOperation: Boolean = true,
         synchronizing: Boolean = false,
-        operation: () -> Unit,
+        operation: () -> T,
     ) = mutex.withLock {
         // Keep the original barrier outside try: entering can fail before recovery is active.
         val (token, previousBinding) = owner.enterMaintenance()
@@ -42,10 +42,11 @@ internal class DirectRimeMaintenanceCoordinator<B>(private val owner: Owner<B>) 
                 owner.clearBinding(token)
                 owner.publishMaintenanceStatus(token)
                 owner.showUnavailable(if (synchronizing) "正在同步用户词典…" else "正在部署，请稍候…")
-                operation()
+                val result = operation()
                 if (refreshAfterOperation) owner.refreshSchemas()
                 if (!synchronizing) owner.completeActivation()
                 restoreBinding(token, previousBinding)
+                result
             }
         } catch (error: Exception) {
             try {

@@ -9,7 +9,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentManager
 import androidx.preference.DialogPreference
@@ -362,7 +361,6 @@ object PreferenceScreenFactory {
         context: Context,
         addon: String,
         path: String,
-        @StringRes doneMessage: Int = R.string.done,
     ): Job {
         val appContext = context.applicationContext
         return FcitxApplication.getInstance().coroutineScope.launch {
@@ -372,7 +370,8 @@ object PreferenceScreenFactory {
                 conn.runOnReady {
                     setAddonSubConfig(addon, path, RawConfig())
                 }
-                appContext.toast(doneMessage)
+                // The engine reports completion of these manual actions, including partial deployment.
+                if (addon != "rime" || (path != "deploy" && path != "sync")) appContext.toast(R.string.done)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -50,6 +50,10 @@
     <string name="whether_import_dict">Would you like to import this dictionary?</string>
     <string name="import_">Import</string>
     <string name="synced">Synced!</string>
+    <string name="rime_deployment_succeeded">Deployment complete</string>
+    <string name="rime_deployment_partial">Some input schemes failed to deploy. Available schemes can still be used. Check the deployment log.</string>
+    <string name="rime_user_dictionary_sync_succeeded">User dictionaries synced</string>
+    <string name="rime_user_dictionary_sync_failed">User dictionary sync failed</string>
     <string name="loading">Loading</string>
     <string name="qr_image_decode_progress">Decoding QR code %1$d of %2$d…</string>
     <string name="clipboard_listening">Clipboard listening</string>

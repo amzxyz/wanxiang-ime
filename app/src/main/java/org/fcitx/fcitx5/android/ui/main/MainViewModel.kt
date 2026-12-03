@@ -5,11 +5,9 @@
 package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Context
-import androidx.annotation.StringRes
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxLifecycle
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
@@ -22,23 +20,23 @@ class MainViewModel : ViewModel() {
 
     val fcitx: FcitxConnection = FcitxDaemon.connect(javaClass.name)
 
-    internal enum class RimeMaintenance(val path: String, @StringRes val doneMessage: Int) {
-        Deploy("deploy", R.string.done),
-        Sync("sync", R.string.synced),
+    internal enum class RimeMaintenance(val path: String) {
+        Deploy("deploy"),
+        Sync("sync"),
     }
 
-    private val maintenanceInProgress = MutableLiveData(false)
-    internal val rimeMaintenanceInProgress: LiveData<Boolean> get() = maintenanceInProgress
+    private val maintenanceInProgress = MutableLiveData<RimeMaintenance?>(null)
+    internal val rimeMaintenanceInProgress: LiveData<RimeMaintenance?> get() = maintenanceInProgress
 
     internal val canRunRimeMaintenance: Boolean
-        get() = maintenanceInProgress.value != true &&
+        get() = maintenanceInProgress.value == null &&
             (fcitx.lifecycleState?.value ?: FcitxLifecycle.State.READY) == FcitxLifecycle.State.READY
 
     internal fun requestRimeMaintenance(context: Context, action: RimeMaintenance) {
         if (!canRunRimeMaintenance) return
-        maintenanceInProgress.value = true
-        PreferenceScreenFactory.runAddonAction(context, "rime", action.path, action.doneMessage)
-            .invokeOnCompletion { maintenanceInProgress.postValue(false) }
+        maintenanceInProgress.value = action
+        PreferenceScreenFactory.runAddonAction(context, "rime", action.path)
+            .invokeOnCompletion { maintenanceInProgress.postValue(null) }
     }
 
     /**

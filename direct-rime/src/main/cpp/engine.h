@@ -113,8 +113,8 @@ private:
     RimeApi* api_;
     const std::thread::id owner_;
     bool started_ = false, setup_ = false, active_ = false, sessionNoLearning_ = false;
-    enum class SyncResult { Idle, Waiting, Succeeded, Failed };
-    std::atomic<SyncResult> syncResult_{SyncResult::Idle};
+    enum class MaintenanceResult { Idle, Requested, Started, Succeeded, Failed };
+    std::atomic<MaintenanceResult> maintenanceResult_{MaintenanceResult::Idle};
     std::atomic<bool> deployFailed_{false};
     // A forced deployment can fail one schema task while still producing the workspace and
     // the remaining schemas; frontends such as Foxy keep using that engine. Track the

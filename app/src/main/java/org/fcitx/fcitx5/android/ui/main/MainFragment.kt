@@ -145,15 +145,28 @@ class MainFragment : PaddingPreferenceFragment() {
     }
 
     private fun refreshRimeActions() {
+        val actions = rimeActions ?: return
+        val running = viewModel.rimeMaintenanceInProgress.value
         val enabled = viewModel.canRunRimeMaintenance
-        val actionAlpha = if (enabled) 1f else 0.38f
-        rimeActions?.settingsRimeRedeploy?.apply {
+        val deploying = running == MainViewModel.RimeMaintenance.Deploy
+        val syncing = running == MainViewModel.RimeMaintenance.Sync
+        val deployLabel = getString(
+            if (deploying) R.string.settings_home_action_deploying else R.string.settings_home_action_deploy
+        )
+        val syncLabel = getString(
+            if (syncing) R.string.settings_home_action_syncing else R.string.settings_home_action_sync
+        )
+        actions.settingsRimeRedeployLabel.text = deployLabel
+        actions.settingsRimeSyncLabel.text = syncLabel
+        actions.settingsRimeRedeploy.apply {
             isEnabled = enabled
-            alpha = actionAlpha
+            alpha = if (enabled || deploying) 1f else 0.38f
+            contentDescription = deployLabel
         }
-        rimeActions?.settingsRimeSync?.apply {
+        actions.settingsRimeSync.apply {
             isEnabled = enabled
-            alpha = actionAlpha
+            alpha = if (enabled || syncing) 1f else 0.38f
+            contentDescription = syncLabel
         }
     }
 

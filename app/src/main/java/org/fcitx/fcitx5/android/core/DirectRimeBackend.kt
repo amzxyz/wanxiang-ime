@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.Keep
+import androidx.annotation.StringRes
 import androidx.tracing.trace
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -216,12 +217,10 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 maintenance = false
                 schemeRevision.value = resourceRevision.get()
                 keyGate.running(started)
-                engineScope.launch {
-                    finishDeploymentFallback()
-                    requestAssetPrewarm()
-                }
+                finishDeploymentFallback()
+                engineScope.launch { requestAssetPrewarm() }
             }
-            override suspend fun onOwner(operation: () -> Unit) = this@DirectRimeBackend.onOwner(operation)
+            override suspend fun <T> onOwner(operation: () -> T) = this@DirectRimeBackend.onOwner(operation)
             override fun clearBinding(generation: Long) = this@DirectRimeBackend.clearBinding(generation)
             override fun publishMaintenanceStatus(generation: Long) {
                 publicationState.clearStatusActions()
@@ -546,7 +545,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     private fun showDeploymentWarning() {
         if (!started || directBootMode || !Native.deploymentDegraded()) return
         engineScope.launch(Dispatchers.Main) {
-            Toast.makeText(context, "部分方案部署失败，请检查部署日志", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.rime_deployment_partial, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -798,7 +797,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override suspend fun activateAction(id: Int) {
         when {
             id == DirectRimeStatusMenu.DEPLOY_ID -> redeployRime()
-            id == DirectRimeStatusMenu.SYNC_ID -> synchronize()
+            id == DirectRimeStatusMenu.SYNC_ID -> synchronizeAndReport()
             else -> onOwner {
                 demandSessionForAction()
                 when (val command = DirectRimeStatusMenu.resolveOwnerCommand(id, optionRows)) {
@@ -828,21 +827,38 @@ class DirectRimeBackend(context: Context) : InputEngine {
 
     private suspend fun maintain(refreshAfterOperation: Boolean = true, operation: () -> Unit) =
         maintenanceCoordinator.run(refreshAfterOperation, operation = operation)
-    override suspend fun redeployRime() = maintain {
-        // External engines need the existing guarded restart/watchdog and profile binding.
-        // The built-in engine can redeploy its current native workspace directly.
-        if (started && engineOperations.activeSelection.kind ==
-            org.fcitx.fcitx5.android.core.engine.RimeEngineKind.BUILTIN
-        ) {
-            val ok = Native.deploy()
+    override suspend fun redeployRime() {
+        val degraded = maintenanceCoordinator.run(refreshAfterOperation = false) {
+            // External targets retain their existing guarded restart and profile binding.
+            val deployed = if (started && engineOperations.activeSelection.kind ==
+                org.fcitx.fcitx5.android.core.engine.RimeEngineKind.BUILTIN
+            ) {
+                Native.deploy()
+            } else {
+                restartNative()
+                true
+            }
             refreshSchemas()
-            check(ok) { "部署失败，请查看实时日志，修正方案后重新部署" }
-        } else restartNative()
-        startupError = ""
-        showDeploymentWarning()
+            check(deployed) { context.getString(R.string.rime_scheme_deploy_failed) }
+            startupError = ""
+            Native.deploymentDegraded()
+        }
+        if (degraded) reportMaintenanceResult(R.string.rime_deployment_partial, Toast.LENGTH_LONG)
+        else reportMaintenanceResult(R.string.rime_deployment_succeeded)
     }
+
     private suspend fun synchronize() = maintenanceCoordinator.run(synchronizing = true) {
-        check(Native.sync()) { "用户词典同步失败" }
+        check(Native.sync()) { context.getString(R.string.rime_user_dictionary_sync_failed) }
+    }
+
+    private suspend fun synchronizeAndReport() {
+        synchronize()
+        reportMaintenanceResult(R.string.rime_user_dictionary_sync_succeeded)
+    }
+
+    private suspend fun reportMaintenanceResult(@StringRes message: Int, duration: Int = Toast.LENGTH_SHORT) {
+        if (directBootMode) return
+        withContext(Dispatchers.Main.immediate) { Toast.makeText(context, message, duration).show() }
     }
 
     /**
@@ -1016,7 +1032,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 } }
             } }
             "deploy" -> redeployRime()
-            "sync" -> synchronize()
+            "sync" -> synchronizeAndReport()
             "schema-selector" -> maintain {
                 val command = DirectRimeManagementCommands.schemaSelection(config)
                 check(Native.selectSchemas(command.ids.toTypedArray())) { "无法保存输入方案选择" }

@@ -92,7 +92,7 @@ class DirectRimeMaintenanceCoordinatorTest {
             gate.running(started)
             calls += "leave:$inputSession"
         }
-        override suspend fun onOwner(operation: () -> Unit) = withContext(dispatcher) {
+        override suspend fun <T> onOwner(operation: () -> T) = withContext(dispatcher) {
             checkOwner()
             ownerJob = currentCoroutineContext()[Job]
             ownerContextsActive += currentCoroutineContext().isActive
@@ -521,6 +521,14 @@ class DirectRimeMaintenanceCoordinatorTest {
         assertEquals(listOf("正在同步用户词典…"), fixture.messages.toList())
         assertTrue(fixture.gate.canProcess())
         assertFalse(fixture.maintenance)
+    }
+
+    @Test fun manualDeploymentResultReturnsAfterTheBindingAndGateAreRestored() = exercise { fixture ->
+        val result = fixture.coordinator.run { "partial" }
+        assertEquals("partial", result)
+        assertTrue(fixture.gate.canProcess())
+        assertFalse(fixture.maintenance)
+        assertEquals("leave:2", fixture.calls.last())
     }
 
     @Test fun synchronizationSuccessRestoresInputWithoutCompletingActivation() = exercise { fixture ->
