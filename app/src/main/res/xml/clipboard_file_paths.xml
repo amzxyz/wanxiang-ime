@@ -3,4 +3,5 @@
     <cache-path
         name="clipboard_shared"
         path="clipboard_shared/" />
+    <files-path name="clipboard_favorites" path="clipboard_favorites/" />
 </paths>

@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.testing.hostDatabaseContext
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.utils.appContext
@@ -34,12 +35,13 @@ class ClipboardSearchPagingTest {
         database = Room.inMemoryDatabaseBuilder(hostDatabaseContext(appContext), ClipboardDatabase::class.java)
             .setQueryExecutor(executor).setTransactionExecutor(executor)
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE).allowMainThreadQueries().build()
+        ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDb", database)
         ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDao", dao)
     }
     @After fun close() { database.close() }
 
-    private suspend fun page(category: ClipboardCategory, query: String = ""): List<ClipboardEntry> {
-        val result = ClipboardManager.entries(category, query).load(PagingSource.LoadParams.Refresh(null, 48, false))
+    private suspend fun page(category: ClipboardCategory, query: String = "", folder: Int? = null): List<ClipboardEntry> {
+        val result = ClipboardManager.entries(category, query, folder).load(PagingSource.LoadParams.Refresh(null, 48, false))
         return (result as PagingSource.LoadResult.Page<Int, ClipboardEntry>).data
     }
 
@@ -53,12 +55,14 @@ class ClipboardSearchPagingTest {
             ClipboardEntry(id = 6, text = "file:///needle.pdf", source = ClipboardEntry.SOURCE_REMOTE, timestamp = 6),
             ClipboardEntry(id = 7, text = "needle deleted", deleted = true, timestamp = 7),
             ClipboardEntry(id = 8, text = "other local", timestamp = 8),
+            ClipboardEntry(id = 9, text = "needle favorite", timestamp = 9, folderId = ClipboardFolder.DEFAULT_ID),
+            ClipboardEntry(id = 10, text = "needle favorite pinned", pinned = true, timestamp = 1, folderId = ClipboardFolder.DEFAULT_ID),
         )
         entries.forEach { dao.insert(it) }
         val expected = mapOf(
             ClipboardCategory.All to listOf(4, 2, 8, 6, 5, 3, 1),
-            ClipboardCategory.Favorites to listOf(4, 2),
-            ClipboardCategory.Local to listOf(8, 1),
+            ClipboardCategory.Favorites to listOf(10, 9),
+            ClipboardCategory.Local to listOf(2, 8, 1),
             ClipboardCategory.Media to listOf(6, 5),
             ClipboardCategory.Remote to listOf(4, 6, 3),
         )
@@ -66,6 +70,32 @@ class ClipboardSearchPagingTest {
             assertEquals(category.name, ids, page(category).map { it.id })
             assertEquals(category.name, ids.filter { it != 8 }, page(category, "NEEDLE").map { it.id })
         }
+    }
+
+    @Test fun movingToFavoritesKeepsPinsAndHistoryCleanupIndependent() = runBlocking {
+        val id = dao.insert(ClipboardEntry(text = "needle", pinned = true)).toInt()
+        val folder = ClipboardManager.saveFolder(null, "Work")
+        ClipboardManager.moveToFavoriteFolder(requireNotNull(dao.get(id)), folder)
+
+        assertTrue(page(ClipboardCategory.All, "needle").isEmpty())
+        assertTrue(page(ClipboardCategory.Favorites, "needle", ClipboardFolder.DEFAULT_ID).isEmpty())
+        val favorite = page(ClipboardCategory.Favorites, "needle", folder).single()
+        assertEquals(id, favorite.id)
+        assertFalse(favorite.pinned)
+        ClipboardManager.setPinned(favorite, true)
+        assertTrue(page(ClipboardCategory.Favorites, folder = folder).single().pinned)
+        assertNull(dao.find("needle"))
+
+        val copiedAgain = dao.insert(ClipboardEntry(text = "needle")).toInt()
+        assertEquals(listOf(copiedAgain), ClipboardManager.deleteHistory(ClipboardCategory.All, skipPinned = false).map { it.id })
+        assertEquals(id, page(ClipboardCategory.Favorites).single().id)
+        assertNotNull(ClipboardManager.delete(id, expectedFolderId = folder))
+        assertTrue(page(ClipboardCategory.Favorites).isEmpty())
+        ClipboardManager.undoDelete(listOf(id))
+        ClipboardManager.removeFolder(folder)
+        val restored = page(ClipboardCategory.Favorites, folder = ClipboardFolder.DEFAULT_ID).single()
+        assertEquals(id, restored.id)
+        assertTrue(restored.pinned)
     }
 
     @Test fun literalWildcardsBackslashesAndOriginalTextRemainSearchable() = runBlocking {

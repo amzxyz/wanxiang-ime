@@ -8,78 +8,59 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+private const val CLIPBOARD = ClipboardEntry.TABLE_NAME
+private const val FOLDERS = ClipboardFolder.TABLE_NAME
+private const val HISTORY = "folderId=0 AND deleted=0"
+private const val MEDIA = "(text LIKE 'content://%' OR text LIKE 'file://%')"
+private const val HISTORY_CATEGORY =
+    "(:category='All' OR (:category='Local' AND source='${ClipboardEntry.SOURCE_LOCAL}' AND NOT $MEDIA) " +
+        "OR (:category='Media' AND $MEDIA) OR (:category='Remote' AND source='${ClipboardEntry.SOURCE_REMOTE}'))"
+private const val FAVORITES = "folderId<>0 AND deleted=0 AND (:folderId IS NULL OR folderId=:folderId)"
+private const val SEARCH_TEXT =
+    "(text LIKE '%' || :query || '%' ESCAPE '\\' OR originalText LIKE '%' || :query || '%' ESCAPE '\\')"
+private const val ORDER = "ORDER BY pinned DESC, timestamp DESC, id DESC"
 
 @Dao
 interface ClipboardDao {
     @Insert
     suspend fun insert(clipboardEntry: ClipboardEntry): Long
 
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET pinned=:pinned WHERE id=:id")
-    suspend fun updatePinStatus(id: Int, pinned: Boolean)
+    @Query("UPDATE $CLIPBOARD SET pinned=:pinned WHERE id=:id AND deleted=0 AND (:folderId IS NULL OR folderId=:folderId)")
+    suspend fun updatePinStatus(id: Int, pinned: Boolean, folderId: Int? = null): Int
 
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET text=:text WHERE id=:id AND deleted=0")
+    @Query("UPDATE $CLIPBOARD SET text=:text WHERE id=:id AND deleted=0")
     suspend fun updateText(id: Int, text: String): Int
 
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET timestamp=:timestamp WHERE id=:id")
+    @Query("UPDATE $CLIPBOARD SET timestamp=:timestamp WHERE id=:id AND deleted=0")
     suspend fun updateTime(id: Int, timestamp: Long)
 
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET originalText=:originalText WHERE id=:id AND originalText=''")
+    @Query("UPDATE $CLIPBOARD SET originalText=:originalText WHERE id=:id AND originalText=''")
     suspend fun updateOriginalTextIfEmpty(id: Int, originalText: String)
 
-    @Query("SELECT COUNT(*) FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0")
+    @Query("SELECT COUNT(*) FROM $CLIPBOARD WHERE deleted=0")
     suspend fun itemCount(): Int
 
-    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE id=:id AND deleted=0 LIMIT 1")
+    @Query("SELECT * FROM $CLIPBOARD WHERE id=:id AND deleted=0 LIMIT 1")
     suspend fun get(id: Int): ClipboardEntry?
 
-    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE rowId=:rowId AND deleted=0 LIMIT 1")
+    @Query("SELECT * FROM $CLIPBOARD WHERE rowId=:rowId AND deleted=0 LIMIT 1")
     suspend fun get(rowId: Long): ClipboardEntry?
 
-    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 ORDER BY pinned DESC, timestamp DESC")
-    fun allEntries(): PagingSource<Int, ClipboardEntry>
+    @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $HISTORY_CATEGORY $ORDER")
+    fun browseHistory(category: String): PagingSource<Int, ClipboardEntry>
 
-    /** Same category boundaries as the keyboard page, with literal substring filtering. */
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 " +
-            "AND (:category='All' OR (:category='Favorites' AND pinned=1) " +
-            "OR (:category='Local' AND source='${ClipboardEntry.SOURCE_LOCAL}' AND pinned=0 " +
-            "AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%') " +
-            "OR (:category='Media' AND (text LIKE 'content://%' OR text LIKE 'file://%')) " +
-            "OR (:category='Remote' AND source='${ClipboardEntry.SOURCE_REMOTE}')) " +
-            "AND (text LIKE '%' || :query || '%' ESCAPE '\\' " +
-            "OR originalText LIKE '%' || :query || '%' ESCAPE '\\') " +
-            "ORDER BY pinned DESC, timestamp DESC"
-    )
-    fun searchEntriesPaged(query: String, category: String): PagingSource<Int, ClipboardEntry>
+    @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $HISTORY_CATEGORY AND $SEARCH_TEXT $ORDER")
+    fun searchHistory(query: String, category: String): PagingSource<Int, ClipboardEntry>
 
-    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE pinned=1 AND deleted=0 ORDER BY timestamp DESC")
-    fun favoriteEntries(): PagingSource<Int, ClipboardEntry>
+    @Query("SELECT * FROM $CLIPBOARD WHERE $FAVORITES $ORDER")
+    fun browseFavorites(folderId: Int?): PagingSource<Int, ClipboardEntry>
 
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-                "WHERE source=:source AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%' AND pinned=0 AND deleted=0 " +
-                "ORDER BY timestamp DESC"
-    )
-    fun textEntriesBySource(source: String): PagingSource<Int, ClipboardEntry>
+    @Query("SELECT * FROM $CLIPBOARD WHERE $FAVORITES AND $SEARCH_TEXT $ORDER")
+    fun searchFavorites(query: String, folderId: Int?): PagingSource<Int, ClipboardEntry>
 
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-                "WHERE source=:source AND deleted=0 " +
-                "ORDER BY pinned DESC, timestamp DESC"
-    )
-    fun entriesBySource(source: String): PagingSource<Int, ClipboardEntry>
-
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-                "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND deleted=0 " +
-                "ORDER BY pinned DESC, timestamp DESC"
-    )
-    fun mediaEntries(): PagingSource<Int, ClipboardEntry>
-
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-                "WHERE text=:text AND sensitive=:sensitive AND source=:source AND deleted=0 LIMIT 1"
-    )
+    @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND text=:text AND sensitive=:sensitive AND source=:source LIMIT 1")
     suspend fun find(
         text: String,
         sensitive: Boolean = false,
@@ -87,118 +68,66 @@ interface ClipboardDao {
     ): ClipboardEntry?
 
     @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND sensitive=:sensitive AND deleted=0 AND type LIKE 'image/%' " +
-            "AND (text LIKE 'content://%' OR text LIKE 'file://%') " +
-            "ORDER BY timestamp DESC LIMIT :limit"
+        "SELECT * FROM $CLIPBOARD WHERE $HISTORY AND source=:source AND sensitive=:sensitive " +
+            "AND type LIKE 'image/%' AND $MEDIA ORDER BY timestamp DESC LIMIT :limit"
     )
     suspend fun recentMediaEntries(source: String, sensitive: Boolean, limit: Int): List<ClipboardEntry>
 
-    @Query("SELECT id FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0")
-    suspend fun findAllIds(): IntArray
+    @Query("SELECT EXISTS(SELECT 1 FROM $CLIPBOARD WHERE $HISTORY AND $HISTORY_CATEGORY AND pinned=0)")
+    suspend fun haveUnpinnedHistory(category: String): Boolean
 
-    @Query("SELECT id FROM ${ClipboardEntry.TABLE_NAME} WHERE pinned=0 AND deleted=0")
-    suspend fun findUnpinnedIds(): IntArray
+    @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $HISTORY_CATEGORY AND (:skipPinned=0 OR pinned=0)")
+    suspend fun historyToDelete(category: String, skipPinned: Boolean): List<ClipboardEntry>
 
-    @Query("SELECT id FROM ${ClipboardEntry.TABLE_NAME} WHERE pinned=1 AND deleted=0")
-    suspend fun findPinnedIds(): IntArray
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%' " +
-            "AND pinned=0 AND deleted=0)"
-    )
-    suspend fun haveUnpinnedTextEntriesBySource(source: String): Boolean
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND pinned=0 AND deleted=0)"
-    )
-    suspend fun haveUnpinnedEntriesBySource(source: String): Boolean
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND pinned=0 AND deleted=0)"
-    )
-    suspend fun haveUnpinnedMediaEntries(): Boolean
-
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%' AND deleted=0"
-    )
-    suspend fun findAllTextEntryIdsBySource(source: String): IntArray
-
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND deleted=0"
-    )
-    suspend fun findAllEntryIdsBySource(source: String): IntArray
-
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%' " +
-            "AND pinned=0 AND deleted=0"
-    )
+    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND source=:source AND pinned=0 AND NOT $MEDIA")
     suspend fun findUnpinnedTextEntryIdsBySource(source: String): IntArray
 
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND pinned=0 AND deleted=0"
-    )
-    suspend fun findUnpinnedEntryIdsBySource(source: String): IntArray
-
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND deleted=0"
-    )
-    suspend fun findAllMediaEntryIds(): IntArray
-
-    @Query(
-        "SELECT id FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND pinned=0 AND deleted=0"
-    )
+    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND pinned=0 AND $MEDIA")
     suspend fun findUnpinnedMediaEntryIds(): IntArray
 
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%' " +
-            "AND pinned=0 AND deleted=0"
-    )
-    suspend fun getAllUnpinnedTextEntriesBySource(source: String): List<ClipboardEntry>
+    @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $MEDIA")
+    suspend fun getHistoryMediaEntries(): List<ClipboardEntry>
 
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND pinned=0 AND deleted=0"
-    )
-    suspend fun getAllUnpinnedEntriesBySource(source: String): List<ClipboardEntry>
-
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE source=:source AND deleted=0"
-    )
-    suspend fun getAllEntriesBySource(source: String): List<ClipboardEntry>
-
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND pinned=0 AND deleted=0"
-    )
-    suspend fun getAllUnpinnedMediaEntries(): List<ClipboardEntry>
-
-    @Query(
-        "SELECT * FROM ${ClipboardEntry.TABLE_NAME} " +
-            "WHERE (text LIKE 'content://%' OR text LIKE 'file://%') AND deleted=0"
-    )
-    suspend fun getAllMediaEntries(): List<ClipboardEntry>
-
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET deleted=1 WHERE id in (:ids)")
+    @Query("UPDATE $CLIPBOARD SET deleted=1 WHERE id IN (:ids)")
     suspend fun markAsDeleted(vararg ids: Int)
 
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET DELETED=1 WHERE timestamp<:timestamp AND pinned=0 AND deleted=0")
-    suspend fun markUnpinnedAsDeletedEarlierThan(timestamp: Long)
-
-    @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET deleted=0 WHERE id in (:ids) AND deleted=1")
+    @Query("UPDATE $CLIPBOARD SET deleted=0 WHERE id IN (:ids) AND deleted=1")
     suspend fun undoDelete(vararg ids: Int)
 
-    @Query("DELETE FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=1")
-    suspend fun realDelete()
+    @Query("DELETE FROM $CLIPBOARD WHERE $HISTORY AND id IN (:ids)")
+    suspend fun deleteHistoryIds(ids: List<Int>)
+
+    @Query("DELETE FROM $CLIPBOARD WHERE deleted=1 AND id IN (:ids)")
+    suspend fun finalizeDeletion(ids: List<Int>)
+
+    @Query("SELECT text FROM $CLIPBOARD WHERE folderId<>0 AND deleted=1 AND $MEDIA AND id IN (:ids)")
+    suspend fun deletedFavoriteMedia(ids: List<Int>): List<String>
+
+    @Query(
+        "UPDATE $CLIPBOARD SET folderId=:destinationId, text=:text, " +
+            "pinned=CASE WHEN folderId=0 THEN 0 ELSE pinned END " +
+            "WHERE id=:id AND folderId=:sourceId AND deleted=0"
+    )
+    suspend fun moveToFolder(id: Int, sourceId: Int, destinationId: Int, text: String): Int
+
+    @Query("SELECT * FROM $FOLDERS ORDER BY name COLLATE NOCASE, id")
+    fun observeFolders(): Flow<List<ClipboardFolder>>
+
+    @Query("SELECT id FROM $FOLDERS WHERE name=:name COLLATE NOCASE LIMIT 1")
+    suspend fun findFolderId(name: String): Int?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM $FOLDERS WHERE id=:id)")
+    suspend fun hasFolder(id: Int): Boolean
+
+    @Insert
+    suspend fun insertFolder(folder: ClipboardFolder): Long
+
+    @Query("UPDATE $FOLDERS SET name=:name WHERE id=:id")
+    suspend fun renameFolder(id: Int, name: String)
+
+    @Query("UPDATE $CLIPBOARD SET folderId=${ClipboardFolder.DEFAULT_ID} WHERE folderId=:id")
+    suspend fun moveFolderToDefault(id: Int)
+
+    @Query("DELETE FROM $FOLDERS WHERE id=:id")
+    suspend fun deleteFolder(id: Int)
 }

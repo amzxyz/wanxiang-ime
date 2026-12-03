@@ -15,13 +15,13 @@ import androidx.room.RoomDatabase
  * can compare it against the `user_version` of an incoming database file and refuse one written
  * by a newer build, instead of letting Room "recover" by wiping the tables.
  */
-const val CLIPBOARD_DATABASE_VERSION = 7
+const val CLIPBOARD_DATABASE_VERSION = 8
 
 /** File name of the clipboard database under the app's databases directory. */
 const val CLIPBOARD_DATABASE_NAME = "clbdb"
 
 @Database(
-    entities = [ClipboardEntry::class],
+    entities = [ClipboardEntry::class, ClipboardFolder::class],
     version = CLIPBOARD_DATABASE_VERSION,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),

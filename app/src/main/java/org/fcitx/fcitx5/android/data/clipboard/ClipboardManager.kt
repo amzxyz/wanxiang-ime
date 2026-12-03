@@ -16,9 +16,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,6 +29,8 @@ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDao
 import org.fcitx.fcitx5.android.data.clipboard.db.CLIPBOARD_DATABASE_NAME
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFavoritesMigration
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.utils.ClipboardSourceDeletionTarget
@@ -41,6 +45,8 @@ import org.fcitx.fcitx5.android.utils.WeakHashSet
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
 import timber.log.Timber
+import java.io.File
+import java.io.IOException
 
 object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
@@ -49,6 +55,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     private const val MEDIA_DEDUP_CANDIDATE_LIMIT = 32
     private const val URI_ALIAS_CANDIDATE_LIMIT = 8
+    private const val ID_BATCH_SIZE = 900
 
     fun interface OnClipboardUpdateListener {
         fun onUpdate(entry: ClipboardEntry)
@@ -94,7 +101,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     @Keep
     private val limitListener = ManagedPreference.OnChangeListener<Int> { _, _ ->
-        launch { removeOutdated() }
+        launch { mutex.withLock { clbDb.withTransaction { removeOutdated() } } }
     }
 
     var lastEntry: ClipboardEntry? = null
@@ -339,6 +346,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             // discarded the user's pinned and favorite entries when a database written by a
             // newer variant was opened here. Opening it now fails loudly instead, and the
             // backup importer refuses a database with a higher user_version up front.
+            .addMigrations(ClipboardFavoritesMigration(context.applicationContext))
             .build()
         clbDao = clbDb.clipboardDao()
         // Staged clipboard files are pruned by ClipboardUriStore; drop the history entries
@@ -369,38 +377,29 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             .onFailure { Timber.w(it, "Failed to close clipboard database") }
     }
 
-    /** Read one transactional state into a separate file; never copy the live main/WAL files. */
-    fun writeDatabaseSnapshot(destination: java.io.File): Boolean {
+    /** Keep owned attachments present while the database and files are written to the archive. */
+    fun writeDatabaseSnapshot(destination: File, writeFavoriteFiles: () -> Unit): Boolean {
         if (!::clbDb.isInitialized) return false
-        org.fcitx.fcitx5.android.data.SqliteSnapshots.write(clbDb.openHelper.writableDatabase, destination)
+        runBlocking {
+            mutex.withLock {
+                org.fcitx.fcitx5.android.data.SqliteSnapshots.write(clbDb.openHelper.writableDatabase, destination)
+                writeFavoriteFiles()
+            }
+        }
         return true
     }
 
     suspend fun get(id: Int) = clbDao.get(id)
 
-    suspend fun haveUnpinned(category: ClipboardCategory) = when (category) {
-        ClipboardCategory.All -> clbDao.findUnpinnedIds().isNotEmpty()
-        ClipboardCategory.Favorites -> false
-        ClipboardCategory.Local -> clbDao.haveUnpinnedTextEntriesBySource(ClipboardEntry.SOURCE_LOCAL)
-        ClipboardCategory.Remote -> clbDao.haveUnpinnedEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-        ClipboardCategory.Media -> clbDao.haveUnpinnedMediaEntries()
-    }
+    suspend fun haveUnpinned(category: ClipboardCategory) = clbDao.haveUnpinnedHistory(category.name)
 
-    fun allEntries() = clbDao.allEntries()
-
-    /**
-     * Empty queries browse the whole selected group; nonempty queries page every match.
-     * SQLite LIKE folds ASCII case and matches both current and original text.
-     */
-    fun entries(category: ClipboardCategory, query: String = "") = if (query.isNotEmpty()) {
-        clbDao.searchEntriesPaged(escapeLikePattern(query), category.name)
-    } else when (category) {
-        ClipboardCategory.All -> allEntries()
-        ClipboardCategory.Favorites -> favoriteEntries()
-        ClipboardCategory.Local -> localTextEntries()
-        ClipboardCategory.Media -> mediaEntries()
-        ClipboardCategory.Remote -> remoteEntries()
-    }
+    fun entries(category: ClipboardCategory, query: String = "", favoriteFolderId: Int? = null) =
+        when {
+            category == ClipboardCategory.Favorites && query.isEmpty() -> clbDao.browseFavorites(favoriteFolderId)
+            category == ClipboardCategory.Favorites -> clbDao.searchFavorites(escapeLikePattern(query), favoriteFolderId)
+            query.isEmpty() -> clbDao.browseHistory(category.name)
+            else -> clbDao.searchHistory(escapeLikePattern(query), category.name)
+        }
 
     /**
      * Escape LIKE metacharacters in a user-typed query.
@@ -414,19 +413,57 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         .replace("%", "\\%")
         .replace("_", "\\_")
 
-    fun favoriteEntries() = clbDao.favoriteEntries()
+    fun favoriteFolders() = clbDao.observeFolders()
 
-    fun localTextEntries() = clbDao.textEntriesBySource(ClipboardEntry.SOURCE_LOCAL)
+    suspend fun saveFolder(id: Int?, name: String): Int = mutex.withLock {
+        val normalizedName = name.trim()
+        require(normalizedName.isNotEmpty() && normalizedName.length <= ClipboardFolder.MAX_NAME_LENGTH)
+        val existingId = clbDao.findFolderId(normalizedName)
+        require(existingId == null || id == existingId)
+        if (id == null) {
+            clbDao.insertFolder(ClipboardFolder(name = normalizedName)).toInt()
+        } else {
+            check(clbDao.hasFolder(id))
+            clbDao.renameFolder(id, normalizedName)
+            id
+        }
+    }
 
-    fun remoteTextEntries() = clbDao.textEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
+    suspend fun removeFolder(id: Int) = mutex.withLock {
+        require(id > 0)
+        clbDb.withTransaction {
+            clbDao.moveFolderToDefault(id)
+            clbDao.deleteFolder(id)
+        }
+    }
 
-    fun remoteEntries() = clbDao.entriesBySource(ClipboardEntry.SOURCE_REMOTE)
+    suspend fun moveToFavoriteFolder(entry: ClipboardEntry, destinationId: Int) = mutex.withLock {
+        require(destinationId == ClipboardFolder.DEFAULT_ID || clbDao.hasFolder(destinationId))
+        val current = clbDao.get(entry.id) ?: throw IOException("Clipboard entry is gone")
+        check(current.folderId == entry.folderId)
+        if (current.folderId == destinationId) return@withLock
+        // Keep file creation and the database change together even if the popup closes.
+        withContext(Dispatchers.IO + NonCancellable) {
+            val archived = if (current.isUriEntry() &&
+                (!current.isFavorite() || ClipboardUriStore.favoriteFile(appContext, current.text)?.isFile != true)
+            ) {
+                ClipboardUriStore.persistFavorite(appContext, current.text)
+            } else {
+                current.text
+            }
+            try {
+                check(clbDao.moveToFolder(current.id, current.folderId, destinationId, archived) == 1)
+            } catch (failure: Exception) {
+                if (archived != current.text) ClipboardUriStore.favoriteFile(appContext, archived)?.delete()
+                throw failure
+            }
+            if (lastEntry?.id == current.id) clearLastEntry()
+        }
+    }
 
-    fun mediaEntries() = clbDao.mediaEntries()
-
-    suspend fun pin(id: Int) = clbDao.updatePinStatus(id, true)
-
-    suspend fun unpin(id: Int) = clbDao.updatePinStatus(id, false)
+    suspend fun setPinned(entry: ClipboardEntry, pinned: Boolean) {
+        mutex.withLock { clbDao.updatePinStatus(entry.id, pinned, entry.folderId) }
+    }
 
     suspend fun markUsed(id: Int, timestamp: Long = System.currentTimeMillis()) {
         clbDao.updateTime(id, timestamp)
@@ -455,175 +492,73 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             }
         }
 
-    suspend fun delete(id: Int) {
-        val shouldClearSuggestion = lastEntry?.id == id
-        clbDao.markAsDeleted(id)
-        if (shouldClearSuggestion) {
-            clearLastEntry()
-        }
-        updateItemCount()
+    suspend fun delete(id: Int, expectedFolderId: Int? = null): ClipboardEntry? = mutex.withLock {
+        val entry = clbDao.get(id) ?: return@withLock null
+        if (expectedFolderId != null && entry.folderId != expectedFolderId) return@withLock null
+        markDeleted(listOf(id))
+        entry
     }
 
     /**
-     * Drop media entries whose staged cache file was just evicted. Their FileProvider URI is
-     * dead, so keeping them only produces broken thumbnails and failed pastes.
+     * Cache eviction owns only history rows. Favorite attachments use a separate, durable directory.
      */
-    private suspend fun removeEntriesForEvictedFiles(evicted: List<java.io.File>) {
-        if (evicted.isEmpty()) return
+    private suspend fun removeEntriesForEvictedFiles(evicted: List<File>) = mutex.withLock {
+        if (evicted.isEmpty()) return@withLock
         val names = evicted.map { it.name }.toSet()
-        val stale = runCatching { clbDao.getAllMediaEntries() }.getOrNull() ?: return
-        val ids = stale.filter { entry ->
-            val last = entry.text.substringAfterLast('/').substringBefore('?')
-            last in names
+        val ids = clbDao.getHistoryMediaEntries().filter { entry ->
+            entry.text.substringAfterLast('/').substringBefore('?') in names
         }.map { it.id }
-        if (ids.isEmpty()) return
-        clbDao.markAsDeleted(*ids.toIntArray())
-        clbDao.realDelete()
+        if (ids.isEmpty()) return@withLock
+        ids.chunked(ID_BATCH_SIZE).forEach { clbDao.deleteHistoryIds(it) }
         if (lastEntry?.id in ids) clearLastEntry()
         updateItemCount()
-        Timber.d("Dropped ${ids.size} clipboard entries whose staged file was evicted")
+        Timber.d("Dropped %d clipboard entries whose staged file was evicted", ids.size)
     }
 
-    suspend fun deleteAll(category: ClipboardCategory, skipPinned: Boolean = true): IntArray {
-        val ids = when (category) {
-            ClipboardCategory.All -> {
-                if (skipPinned) {
-                    clbDao.findUnpinnedIds()
-                } else {
-                    clbDao.findAllIds()
-                }
-            }
-
-            ClipboardCategory.Favorites -> {
-                if (skipPinned) {
-                    intArrayOf()
-                } else {
-                    clbDao.findPinnedIds()
-                }
-            }
-
-            ClipboardCategory.Local -> {
-                if (skipPinned) {
-                    clbDao.findUnpinnedTextEntryIdsBySource(ClipboardEntry.SOURCE_LOCAL)
-                } else {
-                    clbDao.findAllTextEntryIdsBySource(ClipboardEntry.SOURCE_LOCAL)
-                }
-            }
-
-            ClipboardCategory.Remote -> {
-                if (skipPinned) {
-                    clbDao.findUnpinnedEntryIdsBySource(ClipboardEntry.SOURCE_REMOTE)
-                } else {
-                    clbDao.findAllEntryIdsBySource(ClipboardEntry.SOURCE_REMOTE)
-                }
-            }
-
-            ClipboardCategory.Media -> {
-                if (skipPinned) {
-                    clbDao.findUnpinnedMediaEntryIds()
-                } else {
-                    clbDao.findAllMediaEntryIds()
-                }
-            }
+    suspend fun deleteHistory(category: ClipboardCategory, skipPinned: Boolean): List<ClipboardEntry> =
+        mutex.withLock {
+            val entries = clbDao.historyToDelete(category.name, skipPinned)
+            markDeleted(entries.map { it.id })
+            entries
         }
-        if (ids.isNotEmpty()) {
-            val shouldClearSuggestion = lastEntry?.id?.let { lastId -> ids.contains(lastId) } == true
-            clbDao.markAsDeleted(*ids)
-            if (shouldClearSuggestion) {
-                clearLastEntry()
-            }
-            updateItemCount()
+
+    private suspend fun markDeleted(ids: List<Int>) {
+        if (ids.isEmpty()) return
+        clbDb.withTransaction {
+            ids.chunked(ID_BATCH_SIZE).forEach { clbDao.markAsDeleted(*it.toIntArray()) }
         }
-        return ids
-    }
-
-    suspend fun mediaDeletionTargets(skipPinned: Boolean): Map<Int, ClipboardSourceDeletionTarget> {
-        val entries = if (skipPinned) {
-            clbDao.getAllUnpinnedMediaEntries()
-        } else {
-            clbDao.getAllMediaEntries()
-        }
-        return entries.mapNotNull { entry ->
-            entry.remoteMediaDeletionSource()?.let { entry.id to it }
-        }.toMap()
-    }
-
-    suspend fun mediaDeletionTarget(id: Int): ClipboardSourceDeletionTarget? {
-        return clbDao.get(id)?.remoteMediaDeletionSource()
-    }
-
-    suspend fun mediaDeletionTargetsBySource(
-        source: String,
-        skipPinned: Boolean
-    ): Map<Int, ClipboardSourceDeletionTarget> {
-        val entries = if (skipPinned) {
-            clbDao.getAllUnpinnedMediaEntries()
-        } else {
-            clbDao.getAllMediaEntries()
-        }
-        return entries
-            .asSequence()
-            .filter { it.source == source }
-            .mapNotNull { entry -> entry.remoteMediaDeletionSource()?.let { entry.id to it } }
-            .toMap()
-    }
-
-    suspend fun remoteSuppressionContent(id: Int): String? {
-        return clbDao.get(id)?.remoteSuppressionContent()
-    }
-
-    suspend fun remoteSuppressionContents(
-        category: ClipboardCategory,
-        skipPinned: Boolean
-    ): List<String> {
-        val entries = when (category) {
-            ClipboardCategory.All -> if (skipPinned) {
-                clbDao.getAllUnpinnedEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-            } else {
-                clbDao.getAllEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-            }
-
-            ClipboardCategory.Favorites -> if (skipPinned) {
-                emptyList()
-            } else {
-                clbDao.getAllEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-                    .filter { it.pinned }
-            }
-
-            ClipboardCategory.Local -> emptyList()
-
-            ClipboardCategory.Remote -> if (skipPinned) {
-                clbDao.getAllUnpinnedEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-            } else {
-                clbDao.getAllEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
-            }
-
-            ClipboardCategory.Media -> {
-                val mediaEntries = if (skipPinned) {
-                    clbDao.getAllUnpinnedMediaEntries()
-                } else {
-                    clbDao.getAllMediaEntries()
-                }
-                mediaEntries.filter { it.source == ClipboardEntry.SOURCE_REMOTE }
-            }
-        }
-        return entries.mapNotNull { it.remoteSuppressionContent() }.distinct()
-    }
-
-    suspend fun undoDelete(vararg ids: Int) {
-        clbDao.undoDelete(*ids)
+        if (lastEntry?.id in ids) clearLastEntry()
         updateItemCount()
     }
 
-    suspend fun realDelete() {
-        clbDao.realDelete()
+    suspend fun undoDelete(ids: Collection<Int>) = mutex.withLock {
+        clbDb.withTransaction {
+            ids.chunked(ID_BATCH_SIZE).forEach { clbDao.undoDelete(*it.toIntArray()) }
+        }
+        updateItemCount()
+    }
+
+    suspend fun finalizeDeletion(ids: Collection<Int>) = mutex.withLock {
+        val files = clbDb.withTransaction {
+            ids.chunked(ID_BATCH_SIZE).flatMap { batch ->
+                val attachments = clbDao.deletedFavoriteMedia(batch)
+                clbDao.finalizeDeletion(batch)
+                attachments
+            }
+        }
+        withContext(Dispatchers.IO) {
+            files.forEach { ClipboardUriStore.favoriteFile(appContext, it)?.delete() }
+        }
     }
 
     suspend fun nukeTable() {
-        withContext(coroutineContext) {
-            clbDb.clearAllTables()
-            clearLastEntry()
-            updateItemCount()
+        withContext(coroutineContext + NonCancellable) {
+            mutex.withLock {
+                clbDb.clearAllTables()
+                withContext(Dispatchers.IO) { ClipboardUriStore.favoriteRoot(appContext).deleteRecursively() }
+                clearLastEntry()
+                updateItemCount()
+            }
         }
     }
 
@@ -750,7 +685,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         if (toDelete.isEmpty()) {
             return false
         }
-        clbDao.markAsDeleted(*toDelete)
+        toDelete.toList().chunked(ID_BATCH_SIZE).forEach { clbDao.deleteHistoryIds(it) }
         return true
     }
 
@@ -763,29 +698,29 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
-    private fun ClipboardEntry.remoteMediaDeletionSource(): ClipboardSourceDeletionTarget? {
-        if (!isUriEntry()) return null
+    fun mediaDeletionTarget(entry: ClipboardEntry): ClipboardSourceDeletionTarget? = with(entry) {
+        if (isFavorite() || !isUriEntry() || text.startsWith(ClipboardUriStore.favoriteUriPrefix(appContext))) return@with null
         val rawUri = if (source == ClipboardEntry.SOURCE_REMOTE && originalText.isNotEmpty()) {
             originalText.takeIf { it.startsWith("content://") || it.startsWith("file://") }
         } else {
             text.takeIf { it.startsWith("content://") || it.startsWith("file://") }
-        } ?: return null
+        } ?: return@with null
         val rootUri = if (source == ClipboardEntry.SOURCE_REMOTE && originalRootUri.isNotEmpty()) {
             originalRootUri.takeIf { it.startsWith("content://") || it.startsWith("file://") }
         } else {
             rawUri
-        } ?: return null
-        return ClipboardSourceDeletionTarget(rawUri = rawUri, rootUri = rootUri)
+        } ?: return@with null
+        ClipboardSourceDeletionTarget(rawUri = rawUri, rootUri = rootUri)
     }
 
-    private fun ClipboardEntry.remoteSuppressionContent(): String? {
-        if (source != ClipboardEntry.SOURCE_REMOTE) return null
+    fun remoteSuppressionContent(entry: ClipboardEntry): String? = with(entry) {
+        if (isFavorite() || source != ClipboardEntry.SOURCE_REMOTE) return@with null
         if (isUriEntry()) {
-            return originalText
+            return@with originalText
                 .takeIf { it.startsWith("content://") || it.startsWith("file://") }
                 ?: text.takeIf { it.startsWith("content://") || it.startsWith("file://") }
         }
-        return text.takeIf { it.isNotBlank() }
+        text.takeIf { it.isNotBlank() }
     }
 
 }

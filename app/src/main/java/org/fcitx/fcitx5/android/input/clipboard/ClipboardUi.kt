@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
@@ -63,10 +64,21 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
         setTextColor(palette.muted)
     }
 
+    private val emptyFavorites = textView {
+        setText(R.string.clipboard_empty_favorites)
+        textSize = 14f
+        gravity = gravityCenter
+        setTextColor(palette.muted)
+        setPaddingDp(16, 0, 16, 0)
+    }
+
+    private var isFavorites = false
+
     val viewAnimator = view(::ViewAnimator) {
         add(recyclerView, lParams(matchParent, matchParent))
         add(if (searchMode) noResults else emptyUi.root, lParams(matchParent, matchParent))
         add(enableUi.root, lParams(matchParent, matchParent))
+        add(emptyFavorites, lParams(matchParent, matchParent))
     }
 
     private val categoryButtons = linkedMapOf(
@@ -106,12 +118,32 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
     private val keyBorder by ThemeManager.prefs.keyBorder
     private val disableAnimation by AppPrefs.getInstance().advanced.disableAnimation
 
+    val folderButton = textView {
+        visibility = View.GONE
+        gravity = Gravity.CENTER_VERTICAL
+        setPaddingDp(12, 0, 8, 0)
+        setTextColor(palette.text)
+        textSize = 13f
+        background = categoryBackground(selected = false)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_baseline_expand_more_24, 0)
+        compoundDrawableTintList = ColorStateList.valueOf(palette.muted)
+        compoundDrawablePadding = dp(4)
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        maxLines = 1
+        maxWidth = dp(220)
+    }
+
     override val root = coordinatorLayout {
         if (!keyBorder && !searchMode) {
             backgroundColor = palette.surface
         }
         add(verticalLayout {
             if (!searchMode) add(categoryBar, LinearLayout.LayoutParams(matchParent, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(folderButton, LinearLayout.LayoutParams(wrapContent, dp(48)).apply {
+                marginStart = dp(8)
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            })
             add(
                 viewAnimator,
                 LinearLayout.LayoutParams(matchParent, 0).apply { weight = 1f }
@@ -135,7 +167,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
     }
 
     private fun setDeleteButtonShown(enabled: Boolean) {
-        deleteAllButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
+        deleteAllButton.visibility = if (enabled && !isFavorites) View.VISIBLE else View.INVISIBLE
         searchButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
     }
 
@@ -203,6 +235,16 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
         }
     }
 
+    fun setFavoriteFolder(show: Boolean, name: String) {
+        isFavorites = show
+        folderButton.text = name
+        folderButton.visibility = if (show) View.VISIBLE else View.GONE
+        if (!searchMode && viewAnimator.displayedChild in setOf(1, 3)) {
+            viewAnimator.displayedChild = if (show) 3 else 1
+        }
+        setDeleteButtonShown(viewAnimator.displayedChild == 0)
+    }
+
     fun switchUiByState(state: ClipboardStateMachine.State) {
         Timber.d("Switch clipboard to $state")
         if (!disableAnimation)
@@ -214,7 +256,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
             }
 
             ClipboardStateMachine.State.AddMore -> {
-                viewAnimator.displayedChild = 1
+                viewAnimator.displayedChild = if (isFavorites && !searchMode) 3 else 1
                 setDeleteButtonShown(false)
             }
 

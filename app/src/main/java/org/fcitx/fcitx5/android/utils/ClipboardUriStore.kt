@@ -15,6 +15,8 @@ import kotlinx.coroutines.delay
 import timber.log.Timber
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
+import java.util.UUID
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -40,6 +42,7 @@ data class ClipboardUriFingerprint(
 
 object ClipboardUriStore {
     private const val CACHE_DIR = "clipboard_shared"
+    internal const val FAVORITES_DIR = "clipboard_favorites"
     private const val FILE_PROVIDER_SUFFIX = ".fileprovider"
     private const val DEFAULT_MIME_TYPE = "application/octet-stream"
     private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
@@ -63,9 +66,14 @@ object ClipboardUriStore {
     }
 
     /** Staging may retry opening the source, so this is suspend; call it from Dispatchers.IO. */
-    suspend fun stageForCommit(context: Context, uri: Uri): ClipboardSharedContent? {
+    private suspend fun stageForCommit(
+        context: Context,
+        uri: Uri,
+        copyFromFavorites: Boolean = false
+    ): ClipboardSharedContent? {
         val mimeType = resolveMimeType(context, uri)
-        if (uri.authority == context.packageName + FILE_PROVIDER_SUFFIX) {
+        val isOwnUri = uri.authority == context.packageName + FILE_PROVIDER_SUFFIX
+        if (isOwnUri && !(copyFromFavorites && uri.pathSegments.firstOrNull() == FAVORITES_DIR)) {
             return ClipboardSharedContent(uri, mimeType)
         }
         val displayName = resolveDisplayName(context, uri, mimeType)
@@ -94,7 +102,38 @@ object ClipboardUriStore {
     }
 
     suspend fun normalizeClipboardText(context: Context, raw: String): String {
-        return stageForCommit(context, raw)?.uri?.toString() ?: raw
+        val uri = raw.toClipboardUriOrNull() ?: return raw
+        return stageForCommit(context, uri, copyFromFavorites = true)?.uri?.toString() ?: raw
+    }
+
+    internal fun favoriteRoot(context: Context) = File(context.filesDir, FAVORITES_DIR)
+
+    internal fun favoriteUriPrefix(context: Context) =
+        "content://${context.packageName}$FILE_PROVIDER_SUFFIX/$FAVORITES_DIR/"
+
+    internal fun favoriteFile(context: Context, raw: String): File? {
+        if (!raw.startsWith(favoriteUriPrefix(context))) return null
+        val uri = Uri.parse(raw)
+        val name = uri.pathSegments.takeIf { it.size == 2 }?.lastOrNull() ?: return null
+        val root = favoriteRoot(context).canonicalFile
+        return File(root, name).canonicalFile.takeIf { it.parentFile == root }
+    }
+
+    /** A private attachment belongs to its favorite and is never staged in the evictable cache. */
+    internal fun persistFavorite(context: Context, raw: String): String {
+        val uri = raw.toClipboardUriOrNull() ?: throw IOException("Clipboard attachment is missing")
+        val name = resolveDisplayName(context, uri, resolveMimeType(context, uri))
+        val root = favoriteRoot(context)
+        if (!root.isDirectory && !root.mkdirs()) throw IOException("Cannot open clipboard favorites")
+        val target = File(root, "${UUID.randomUUID()}-${name.takeLast(200)}")
+        try {
+            val input = openInputStream(context, uri) ?: throw IOException("Cannot read clipboard attachment")
+            input.use { content -> target.outputStream().use { content.copyTo(it) } }
+            return FileProvider.getUriForFile(context, context.packageName + FILE_PROVIDER_SUFFIX, target).toString()
+        } catch (failure: Exception) {
+            target.delete()
+            throw failure
+        }
     }
 
     /** Compare URI aliases that resolve to one canonical provider URI, document ID, or file path. */
@@ -236,6 +275,8 @@ object ClipboardUriStore {
                         uri.pathSegments.firstOrNull() == CACHE_DIR -> {
                         uri.pathSegments.getOrNull(1)?.let { File(cacheRoot(context), it) }
                     }
+                    uri.authority == context.packageName + FILE_PROVIDER_SUFFIX &&
+                        uri.pathSegments.firstOrNull() == FAVORITES_DIR -> favoriteFile(context, uri.toString())
                     uri.authority == EXTERNAL_STORAGE_AUTHORITY -> resolveExternalStorageFile(uri)
                     else -> runCatching {
                         context.contentResolver.query(

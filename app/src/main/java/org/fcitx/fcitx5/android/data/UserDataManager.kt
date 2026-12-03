@@ -15,6 +15,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.db.CLIPBOARD_DATABASE_NAME
 import org.fcitx.fcitx5.android.data.clipboard.db.CLIPBOARD_DATABASE_VERSION
+import org.fcitx.fcitx5.android.utils.ClipboardUriStore
 import org.fcitx.fcitx5.android.utils.Const
 import org.fcitx.fcitx5.android.utils.ExternalRimeStorage
 import org.fcitx.fcitx5.android.utils.appContext
@@ -141,7 +142,9 @@ object UserDataManager {
     private fun writeDatabases(zipStream: ZipOutputStream) {
         val snapshot = File(appContext.cacheDir, "clipboard-snapshot-${UUID.randomUUID()}.db")
         try {
-            val hasSnapshot = ClipboardManager.writeDatabaseSnapshot(snapshot)
+            val hasSnapshot = ClipboardManager.writeDatabaseSnapshot(snapshot) {
+                writeFileTree(ClipboardUriStore.favoriteRoot(appContext), ClipboardUriStore.FAVORITES_DIR, zipStream)
+            }
             if (!hasSnapshot && File(dataBasesDir, CLIPBOARD_DATABASE_NAME).exists()) {
                 throw IOException("Clipboard database is unavailable for a consistent backup.")
             }
@@ -354,6 +357,7 @@ object UserDataManager {
         val snapshot = File(directory, "clipboard-recovered-${UUID.randomUUID()}.db")
         try {
             SqliteSnapshots.recoverStaged(incoming, snapshot)
+            rebindFavoriteAttachmentUris(snapshot)
             org.fcitx.fcitx5.android.utils.FileUtil.replaceAtomically(snapshot, incoming)
             listOf("-wal", "-shm", "-journal").forEach { suffix ->
                 val sidecar = File(incoming.path + suffix)
@@ -361,6 +365,19 @@ object UserDataManager {
             }
         } finally {
             SQLiteDatabase.deleteDatabase(snapshot)
+        }
+    }
+
+    private fun rebindFavoriteAttachmentUris(snapshot: File) {
+        val version = readSqliteUserVersion(snapshot) ?: return
+        if (version < 8 || version > CLIPBOARD_DATABASE_VERSION) return
+        val path = "/${ClipboardUriStore.FAVORITES_DIR}/"
+        SQLiteDatabase.openDatabase(snapshot.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL(
+                "UPDATE clipboard SET text=? || substr(text, instr(text, ?) + length(?)) " +
+                    "WHERE folderId<>0 AND text GLOB ?",
+                arrayOf(ClipboardUriStore.favoriteUriPrefix(appContext), path, path, "content://*.fileprovider$path*")
+            )
         }
     }
 
@@ -391,8 +408,14 @@ object UserDataManager {
             restore.stage(File(appContext.filesDir, "js-voice")) { staged ->
                 copyDir(File(tempDir, "js-voice"), staged)
             }
+            val incomingDatabases = File(tempDir, "databases")
             restore.stage(dataBasesDir) { staged ->
-                copyDatabases(File(tempDir, "databases"), staged)
+                copyDatabases(incomingDatabases, staged)
+            }
+            if (File(incomingDatabases, CLIPBOARD_DATABASE_NAME).isFile) {
+                restore.stage(ClipboardUriStore.favoriteRoot(appContext), copyExisting = false) { staged ->
+                    copyDir(File(tempDir, ClipboardUriStore.FAVORITES_DIR), staged)
+                }
             }
             restore.stage(externalDir) { staged ->
                 plan.copyApplicationData(tempDir, staged)

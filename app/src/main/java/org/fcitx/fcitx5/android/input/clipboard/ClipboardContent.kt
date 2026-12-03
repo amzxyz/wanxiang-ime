@@ -33,6 +33,7 @@ import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.google.android.material.snackbar.BaseTransientBottomBar.BaseCallback
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.snackbar.SnackbarContentLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,7 @@ import org.fcitx.fcitx5.android.clipboardsync.MainService
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardCategory
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -60,10 +62,10 @@ import org.fcitx.fcitx5.android.input.clipboard.ClipboardStateMachine.State.Norm
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardStateMachine.TransitionEvent.ClipboardDbUpdated
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardStateMachine.TransitionEvent.ClipboardListeningUpdated
 import org.fcitx.fcitx5.android.utils.AppUtil
-import org.fcitx.fcitx5.android.utils.ClipboardSourceDeletionTarget
 import org.fcitx.fcitx5.android.utils.EventStateMachine
 import org.fcitx.fcitx5.android.utils.item
 import org.fcitx.fcitx5.android.utils.styledColorOrDefault
+import org.fcitx.fcitx5.android.utils.toast
 import splitties.dimensions.dp
 import splitties.resources.styledColor
 import splitties.views.dsl.core.withTheme
@@ -79,9 +81,11 @@ internal class ClipboardContent(
     private val searchMode: Boolean = false,
     private val pasteEntry: ((ClipboardEntry) -> Unit)? = null,
     private val onLoadError: (Throwable?) -> Unit = {},
+    private val restoreFavorites: () -> Unit = {},
 ) {
     companion object {
         private const val LAST_OPENED_CATEGORY_KEY = "clipboard_last_opened_category"
+        private const val LAST_OPENED_FOLDER_KEY = "clipboard_last_opened_favorite_folder"
 
         internal fun categoryPreferences() = PreferenceManager.getDefaultSharedPreferences(
             FcitxApplication.getInstance().directBootAwareContext)
@@ -92,13 +96,14 @@ internal class ClipboardContent(
     }
     private val colors = if (searchMode) ClipboardColors.panel(context) else ClipboardColors.keyboard(theme)
     private var snackbarInstance: Snackbar? = null
+    private var attached = false
 
     private lateinit var stateMachine: EventStateMachine<ClipboardStateMachine.State, ClipboardStateMachine.TransitionEvent, ClipboardStateMachine.BooleanKey>
 
     @Keep
     private val clipboardEnabledListener = ManagedPreference.OnChangeListener<Boolean> { _, it ->
         stateMachine.push(
-            ClipboardListeningUpdated, ClipboardListeningEnabled to it
+            ClipboardListeningUpdated, ClipboardListeningEnabled to canBrowse(it)
         )
     }
 
@@ -114,17 +119,25 @@ internal class ClipboardContent(
     private val clipboardEntryRadius by ThemeManager.prefs.clipboardEntryRadius
 
     private var currentCategory = resolveInitialCategory(initialCategory)
-    private data class Filter(val category: ClipboardCategory, val query: String)
-    private val filter = MutableStateFlow(Filter(currentCategory, ""))
+    private var currentFolderId = sharedPreferences
+        .getInt(LAST_OPENED_FOLDER_KEY, ClipboardFolder.HISTORY_ID).takeUnless { it == ClipboardFolder.HISTORY_ID }
+    private var namedFolders = emptyList<ClipboardFolder>()
+    private data class Filter(val category: ClipboardCategory, val query: String, val folderId: Int?)
+    private val filter = MutableStateFlow(Filter(currentCategory, "", currentFolderId))
     private val scope = CoroutineScope(service.lifecycleScope.coroutineContext +
         SupervisorJob(service.lifecycleScope.coroutineContext[Job]))
-    private var adapterSubmitJob: Job? = null
 
     private fun resolveInitialCategory(category: ClipboardCategory?): ClipboardCategory {
         category?.let { return it }
         val saved = sharedPreferences.getString(LAST_OPENED_CATEGORY_KEY, ClipboardCategory.All.name).orEmpty()
         return ClipboardCategory.values().firstOrNull { it.name == saved } ?: ClipboardCategory.All
     }
+
+    private fun canBrowse(listening: Boolean = clipboardEnabledPref.getValue()) =
+        searchMode || currentCategory == ClipboardCategory.Favorites || listening
+
+    private fun favoriteDestinations() =
+        listOf(ClipboardFolder(ClipboardFolder.DEFAULT_ID, context.getString(R.string.clipboard_default_folder))) + namedFolders
 
     internal val adapter: ClipboardAdapter by lazy {
         object : ClipboardAdapter(
@@ -133,12 +146,23 @@ internal class ClipboardContent(
             clipboardMaskSensitive,
             colors
         ) {
-            override fun onPin(id: Int) {
-                service.lifecycleScope.launch { ClipboardManager.pin(id) }
+            override fun onSetPinned(entry: ClipboardEntry, pinned: Boolean) {
+                service.lifecycleScope.launch { ClipboardManager.setPinned(entry, pinned) }
             }
 
-            override fun onUnpin(id: Int) {
-                service.lifecycleScope.launch { ClipboardManager.unpin(id) }
+            override fun favoriteFolders() = favoriteDestinations()
+
+            override fun onMoveToFolder(entry: ClipboardEntry, destinationId: Int) {
+                service.lifecycleScope.launch {
+                    try {
+                        ClipboardManager.moveToFavoriteFolder(entry, destinationId)
+                        service.toast(R.string.clipboard_saved_to_folder)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        service.toast(R.string.save_failed)
+                    }
+                }
             }
 
             override fun onEdit(id: Int) {
@@ -252,13 +276,8 @@ internal class ClipboardContent(
                 }
             }
 
-            override fun onDelete(id: Int) {
-                service.lifecycleScope.launch {
-                    maybeQueueRemoteSuppression(id)
-                    maybeQueueMediaSourceDeletionTarget(id)
-                    ClipboardManager.delete(id)
-                    showUndoSnackbar(id)
-                }
+            override fun onDelete(entry: ClipboardEntry) {
+                deleteEntry(entry)
             }
 
             override fun onPaste(entry: ClipboardEntry) {
@@ -279,14 +298,29 @@ internal class ClipboardContent(
             enablePlaceholders = false
         )
     ) {
-        ClipboardManager.entries(filter.category, filter.query)
+        ClipboardManager.entries(filter.category, filter.query, filter.folderId)
     }
 
     private fun submitCategory(category: ClipboardCategory) {
         currentCategory = category
         sharedPreferences.edit { putString(LAST_OPENED_CATEGORY_KEY, category.name) }
         ui.setSelectedCategory(category)
+        updateFolderLabel()
+        stateMachine.push(ClipboardListeningUpdated, ClipboardListeningEnabled to canBrowse())
         filter.value = filter.value.copy(category = category)
+    }
+
+    private fun submitFolder(id: Int?) {
+        currentFolderId = id
+        sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, id ?: ClipboardFolder.HISTORY_ID) }
+        updateFolderLabel()
+        filter.value = filter.value.copy(folderId = id)
+    }
+
+    private fun updateFolderLabel() {
+        val name = favoriteDestinations().firstOrNull { it.id == currentFolderId }?.name
+            ?: context.getString(R.string.clipboard_all_favorites)
+        ui.setFavoriteFolder(currentCategory == ClipboardCategory.Favorites, name)
     }
 
     fun setQuery(query: String) {
@@ -320,20 +354,20 @@ internal class ClipboardContent(
 
                 override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                     val entry = adapter.getEntryAt(viewHolder.bindingAdapterPosition) ?: return
-                    service.lifecycleScope.launch {
-                        maybeQueueRemoteSuppression(entry.id)
-                        maybeQueueMediaSourceDeletionTarget(entry.id)
-                        ClipboardManager.delete(entry.id)
-                        showUndoSnackbar(entry.id)
-                    }
+                    deleteEntry(entry)
                 }
             }).attachToRecyclerView(recyclerView)
             enableUi.enableButton.setOnClickListener {
                 clipboardEnabledPref.setValue(true)
             }
+            folderButton.setOnClickListener { showFolderMenu() }
             deleteAllButton.setOnClickListener {
+                val category = currentCategory
                 service.lifecycleScope.launch {
-                    promptDeleteAll(ClipboardManager.haveUnpinned(currentCategory))
+                    val skipPinned = ClipboardManager.haveUnpinned(category)
+                    if (category == currentCategory && category != ClipboardCategory.Favorites) {
+                        promptDeleteAll(category, skipPinned)
+                    }
                 }
             }
             searchButton.setOnClickListener {
@@ -344,7 +378,40 @@ internal class ClipboardContent(
 
     private var promptMenu: PopupMenu? = null
 
-    private fun promptDeleteAll(skipPinned: Boolean) {
+    private fun editFolder(folder: ClipboardFolder?) {
+        returnToKeyboard()
+        ClipboardFolderEditor.open(service, folder) { id ->
+            id?.let { sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, it) } }
+            restoreFavorites()
+        }
+    }
+
+    private fun showFolderMenu() {
+        promptMenu?.dismiss()
+        promptMenu = PopupMenu(context, ui.folderButton).apply {
+            menu.item(R.string.clipboard_all_favorites) { submitFolder(null) }
+            favoriteDestinations().forEach { folder ->
+                menu.item(folder.name) { submitFolder(folder.id) }
+            }
+            menu.item(R.string.clipboard_new_folder) {
+                editFolder(null)
+            }
+            namedFolders.firstOrNull { it.id == currentFolderId }?.let { folder ->
+                menu.item(R.string.clipboard_rename_folder) {
+                    editFolder(folder)
+                }
+                menu.item(R.string.clipboard_delete_folder_keep_items) {
+                    service.lifecycleScope.launch {
+                        ClipboardManager.removeFolder(folder.id)
+                    }
+                }
+            }
+            setOnDismissListener { if (it === promptMenu) promptMenu = null }
+            show()
+        }
+    }
+
+    private fun promptDeleteAll(category: ClipboardCategory, skipPinned: Boolean) {
         promptMenu?.dismiss()
         promptMenu = PopupMenu(context, ui.deleteAllButton).apply {
             menu.add(buildSpannedString {
@@ -357,7 +424,10 @@ internal class ClipboardContent(
             menu.add(android.R.string.cancel)
             menu.item(android.R.string.ok) {
                 service.lifecycleScope.launch {
-                    deleteEntries(skipPinned, deleteFiles = false)
+                    showUndoSnackbar(
+                        ClipboardManager.deleteHistory(category, skipPinned),
+                        deleteSource = category == ClipboardCategory.Media || category == ClipboardCategory.Remote
+                    )
                 }
             }
             setOnDismissListener {
@@ -367,79 +437,52 @@ internal class ClipboardContent(
         }
     }
 
-    private val pendingDeleteIds = arrayListOf<Int>()
-    private val pendingSuppressedRemoteContents = linkedSetOf<String>()
-    private val pendingDeleteSourceTargets = linkedMapOf<Int, ClipboardSourceDeletionTarget>()
+    private data class PendingDeletion(val entry: ClipboardEntry, val deleteSource: Boolean)
+    private val pendingDeletedEntries = linkedMapOf<Int, PendingDeletion>()
 
-    private suspend fun deleteEntries(skipPinned: Boolean, deleteFiles: Boolean) {
-        pendingSuppressedRemoteContents += ClipboardManager.remoteSuppressionContents(currentCategory, skipPinned)
-        if (currentCategory == ClipboardCategory.Media) {
-            pendingDeleteSourceTargets.putAll(ClipboardManager.mediaDeletionTargets(skipPinned))
-        } else if (currentCategory == ClipboardCategory.Remote) {
-            pendingDeleteSourceTargets.putAll(
-                ClipboardManager.mediaDeletionTargetsBySource(
-                    source = ClipboardEntry.SOURCE_REMOTE,
-                    skipPinned = skipPinned
-                )
-            )
+    private suspend fun finalizeDeletion(deleted: List<PendingDeletion>) {
+        val remoteContents = deleted.mapNotNull { ClipboardManager.remoteSuppressionContent(it.entry) }.distinct()
+        if (remoteContents.isNotEmpty()) MainService.suppressRemoteClipboardContents(context, remoteContents)
+        ClipboardManager.deleteClipboardSourceFiles(deleted.mapNotNull {
+            if (it.deleteSource) ClipboardManager.mediaDeletionTarget(it.entry) else null
+        })
+        ClipboardManager.finalizeDeletion(deleted.map { it.entry.id })
+    }
+
+    private fun deleteEntry(entry: ClipboardEntry) {
+        service.lifecycleScope.launch {
+            val deleted = ClipboardManager.delete(entry.id, expectedFolderId = entry.folderId) ?: return@launch
+            showUndoSnackbar(listOf(deleted))
         }
-        val ids = ClipboardManager.deleteAll(currentCategory, skipPinned)
-        showUndoSnackbar(*ids)
-    }
-
-    private suspend fun maybeQueueRemoteSuppression(id: Int) {
-        ClipboardManager.remoteSuppressionContent(id)?.let { pendingSuppressedRemoteContents += it }
-    }
-
-    private suspend fun maybeQueueMediaSourceDeletionTarget(id: Int) {
-        ClipboardManager.mediaDeletionTarget(id)?.let { pendingDeleteSourceTargets[id] = it }
-    }
-
-    private fun notifyClipboardPluginSuppressedRemoteContents(contents: Collection<String>) {
-        if (contents.isEmpty()) return
-        MainService.suppressRemoteClipboardContents(context, contents)
     }
 
     @SuppressLint("RestrictedApi")
-    private fun showUndoSnackbar(vararg id: Int) {
-        id.forEach { pendingDeleteIds.add(it) }
-        val str = context.resources.getString(R.string.num_items_deleted, pendingDeleteIds.size)
+    private suspend fun showUndoSnackbar(entries: List<ClipboardEntry>, deleteSource: Boolean = true) {
+        if (entries.isEmpty()) return
+        val deletedEntries = entries.map { PendingDeletion(it, deleteSource) }
+        if (!attached) {
+            finalizeDeletion(deletedEntries)
+            return
+        }
+        deletedEntries.forEach { pendingDeletedEntries[it.entry.id] = it }
+        val str = context.resources.getString(R.string.num_items_deleted, pendingDeletedEntries.size)
         snackbarInstance = Snackbar.make(snackbarCtx, ui.root, str, Snackbar.LENGTH_LONG)
             .setBackgroundTint(colors.snackbar)
             .setTextColor(colors.onSnackbar)
             .setActionTextColor(colors.snackbarAction)
             .setAction(R.string.undo) {
-                service.lifecycleScope.launch {
-                    ClipboardManager.undoDelete(*pendingDeleteIds.toIntArray())
-                    pendingDeleteIds.clear()
-                    pendingSuppressedRemoteContents.clear()
-                    pendingDeleteSourceTargets.clear()
-                }
+                val ids = pendingDeletedEntries.keys.toList()
+                pendingDeletedEntries.clear()
+                service.lifecycleScope.launch { ClipboardManager.undoDelete(ids) }
             }
             .addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(transientBottomBar: Snackbar, event: Int) {
-                    if (snackbarInstance === transientBottomBar) {
-                        snackbarInstance = null
-                    }
-                    when (event) {
-                        BaseCallback.DISMISS_EVENT_SWIPE,
-                        BaseCallback.DISMISS_EVENT_MANUAL,
-                        BaseCallback.DISMISS_EVENT_TIMEOUT -> {
-                            service.lifecycleScope.launch {
-                                notifyClipboardPluginSuppressedRemoteContents(pendingSuppressedRemoteContents)
-                                ClipboardManager.deleteClipboardSourceFiles(pendingDeleteSourceTargets.values)
-                                ClipboardManager.realDelete()
-                                pendingDeleteIds.clear()
-                                pendingSuppressedRemoteContents.clear()
-                                pendingDeleteSourceTargets.clear()
-                            }
-                        }
-
-                        BaseCallback.DISMISS_EVENT_ACTION,
-                        BaseCallback.DISMISS_EVENT_CONSECUTIVE -> {
-                            // user clicked "undo" or deleted more items which makes a new snackbar
-                        }
-                    }
+                    if (snackbarInstance !== transientBottomBar) return
+                    snackbarInstance = null
+                    if (event == BaseCallback.DISMISS_EVENT_ACTION || event == BaseCallback.DISMISS_EVENT_CONSECUTIVE) return
+                    val deleted = pendingDeletedEntries.values.toList()
+                    pendingDeletedEntries.clear()
+                    service.lifecycleScope.launch { finalizeDeletion(deleted) }
                 }
             }).apply {
                 val hMargin = snackbarCtx.dp(24)
@@ -458,8 +501,9 @@ internal class ClipboardContent(
     }
 
     fun onAttached() {
+        attached = true
         val isEmpty = ClipboardManager.itemCount == 0
-        val isListening = searchMode || clipboardEnabledPref.getValue()
+        val isListening = canBrowse()
         val initialState = when {
             !isListening -> EnableListening
             isEmpty -> AddMore
@@ -478,7 +522,18 @@ internal class ClipboardContent(
             }
         }
         submitCategory(currentCategory)
-        adapterSubmitJob = scope.launch {
+        scope.launch {
+            ClipboardManager.favoriteFolders().collectLatest { folders ->
+                namedFolders = folders
+                val selected = currentFolderId
+                if (selected != null && selected != ClipboardFolder.DEFAULT_ID && folders.none { it.id == selected }) {
+                    submitFolder(null)
+                } else {
+                    updateFolderLabel()
+                }
+            }
+        }
+        scope.launch {
             filter.collectLatest { selection ->
                 // The cancelled collector cannot publish an older query or category's page.
                 if (selection.query.isNotEmpty()) delay(120)
@@ -490,9 +545,9 @@ internal class ClipboardContent(
     }
 
     fun onDetached() {
+        attached = false
         if (!searchMode) clipboardEnabledPref.unregisterOnChangeListener(clipboardEnabledListener)
         adapter.onDetached()
-        adapterSubmitJob?.cancel()
         scope.cancel()
         promptMenu?.dismiss()
         snackbarInstance?.dismiss()

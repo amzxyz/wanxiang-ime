@@ -77,6 +77,7 @@ class ClipboardSearchPanelTest {
         database = Room.inMemoryDatabaseBuilder(hostDatabaseContext(appContext), ClipboardDatabase::class.java)
             .setQueryExecutor(executor).setTransactionExecutor(executor)
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE).allowMainThreadQueries().build()
+        ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDb", database)
         ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDao", database.clipboardDao())
         runBlocking {
             listOf(
@@ -154,9 +155,9 @@ class ClipboardSearchPanelTest {
         session.query.setText("Alpha")
         await { ids(session) == setOf(1, 3) }
         category(session, ClipboardCategory.Local).performClick()
-        await { ids(session) == setOf(1) }
+        await { ids(session) == setOf(1, 3) }
         session.query.setText("")
-        await { ids(session) == setOf(1) }
+        await { ids(session) == setOf(1, 3) }
         service.commitText("😀")
         assertEquals("😀", session.query.text.toString())
         service.currentInputConnection!!.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL))
@@ -253,7 +254,7 @@ class ClipboardSearchPanelTest {
             assertEquals(colors.ripple, close.rippleColor!!.defaultColor)
             clear.performClick()
             await { ids(active) == setOf(1, 2, 3, 4) }
-            active.content.adapter.onDelete(1)
+            active.content.adapter.onDelete(active.content.adapter.snapshot().items.single { it.id == 1 })
             await { 1 !in ids(active) && ReflectionHelpers.getField<Snackbar?>(active.content, "snackbarInstance") != null }
             val snackbar = ReflectionHelpers.getField<Snackbar>(active.content, "snackbarInstance")
             assertEquals(context.settingsColor(com.google.android.material.R.attr.colorSurfaceInverse),

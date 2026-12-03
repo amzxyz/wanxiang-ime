@@ -2,7 +2,9 @@ package org.fcitx.fcitx5.android.data
 
 import android.database.sqlite.SQLiteDatabase
 import org.fcitx.fcitx5.android.FcitxApplication
+import org.fcitx.fcitx5.android.data.clipboard.db.CLIPBOARD_DATABASE_VERSION
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
+import org.fcitx.fcitx5.android.utils.ClipboardUriStore
 import org.fcitx.fcitx5.android.utils.appContext
 import org.junit.Assert.*
 import org.junit.Test
@@ -43,7 +45,7 @@ class UserDataClipboardImportTest {
                     assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0))
                 }
                 db.execSQL("INSERT INTO clipboard VALUES (2, 'newer committed record')")
-                if (futureVersion) db.version = 8
+                if (futureVersion) db.version = CLIPBOARD_DATABASE_VERSION + 1
                 archive(mapOf(
                     "databases/clbdb" to original.readBytes(),
                     "databases/clbdb-wal" to File(original.path + "-wal").readBytes()
@@ -68,6 +70,34 @@ class UserDataClipboardImportTest {
         assertTrue(runCatching { UserDataManager.prepareImport(walArchive(true).inputStream()) }.isFailure)
         assertEquals("installed data", installed.readText())
         assertFalse(appContext.cacheDir.listFiles()!!.any { it.name.startsWith("user-data-import-") })
+    }
+
+    @Test fun favoriteAttachmentRestoresWithTheCurrentFileProvider() {
+        val source = File(appContext.cacheDir, "favorite-backup-${UUID.randomUUID()}.db")
+        try {
+            val bytes = byteArrayOf(1, 2, 3)
+            SQLiteDatabase.openOrCreateDatabase(source, null).use { db ->
+                db.version = CLIPBOARD_DATABASE_VERSION
+                db.execSQL("CREATE TABLE clipboard (id INTEGER PRIMARY KEY, text TEXT NOT NULL, folderId INTEGER NOT NULL)")
+                db.execSQL(
+                    "INSERT INTO clipboard VALUES (1, ?, -1)",
+                    arrayOf("content://wanxiang.pinyin.ime.debug.fileprovider/clipboard_favorites/kept.png")
+                )
+            }
+            val zip = archive(mapOf("databases/clbdb" to source.readBytes(), "clipboard_favorites/kept.png" to bytes))
+            UserDataManager.prepareImport(zip.inputStream()).use {
+                UserDataManager.restore(it, RimeProfileRestorePlan(emptyMap()), closeClipboard = false).getOrThrow()
+            }
+            assertArrayEquals(bytes, ClipboardUriStore.favoriteRoot(appContext).resolve("kept.png").readBytes())
+            SQLiteDatabase.openDatabase(appContext.getDatabasePath("clbdb").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT text FROM clipboard", null).use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(ClipboardUriStore.favoriteUriPrefix(appContext) + "kept.png", it.getString(0))
+                }
+            }
+        } finally {
+            SQLiteDatabase.deleteDatabase(source)
+        }
     }
 
     @Test fun corruptClipboardDatabaseDoesNotProduceAPreparedImport() {

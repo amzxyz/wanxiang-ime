@@ -6,8 +6,11 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.runBlocking
+import org.fcitx.fcitx5.android.data.clipboard.db.CLIPBOARD_DATABASE_VERSION
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFavoritesMigration
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.After
@@ -55,6 +58,34 @@ class SqliteSnapshotsTest {
         assertTrue(File(source.path + "-wal").length() > 0)
     }
 
+    @Test fun upgradingVersionSevenMovesOnlyActiveLegacyPinsIntoFavorites() = runBlocking {
+        val legacy = File(directory, "version-7.db")
+        SQLiteDatabase.openOrCreateDatabase(legacy, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE clipboard (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, text TEXT NOT NULL, " +
+                    "originalText TEXT NOT NULL DEFAULT '', originalRootUri TEXT NOT NULL DEFAULT '', " +
+                    "pinned INTEGER NOT NULL, timestamp INTEGER NOT NULL DEFAULT -1, type TEXT NOT NULL DEFAULT 'text/plain', " +
+                    "source TEXT NOT NULL DEFAULT 'local', deleted INTEGER NOT NULL DEFAULT 0, sensitive INTEGER NOT NULL DEFAULT 0)"
+            )
+            db.execSQL("INSERT INTO clipboard(id,text,pinned,deleted) VALUES (1,'favorite',1,0),(2,'history',0,0),(3,'deleted',1,1)")
+            db.version = 7
+        }
+        val migrated = Room.databaseBuilder(
+            org.fcitx.fcitx5.android.testing.hostDatabaseContext(context), ClipboardDatabase::class.java, legacy.path
+        ).addMigrations(ClipboardFavoritesMigration(context)).allowMainThreadQueries().build()
+        try {
+            val dao = migrated.clipboardDao()
+            val favorite = requireNotNull(dao.get(1))
+            assertEquals(ClipboardFolder.DEFAULT_ID, favorite.folderId)
+            assertTrue(favorite.pinned)
+            assertEquals(ClipboardFolder.HISTORY_ID, dao.get(2)?.folderId)
+            assertEquals(null, dao.get(3))
+            assertTrue(dao.insertFolder(ClipboardFolder(name = "Saved")) > 0)
+        } finally {
+            migrated.close()
+        }
+    }
+
     @Test fun snapshotIncludesCommittedWalRowsAndOpensAsARealRoomDatabase() {
         pendingWal()
         val rawCopy = File(directory, "raw-copy.db")
@@ -87,14 +118,14 @@ class SqliteSnapshotsTest {
 
     @Test fun versionCommittedOnlyToWalIsPreservedForDowngradeRejection() {
         pendingWal()
-        source.execSQL("PRAGMA user_version=8")
+        source.execSQL("PRAGMA user_version=${CLIPBOARD_DATABASE_VERSION + 1}")
         val staged = File(directory, "future.db")
         File(source.path).copyTo(staged)
         File(source.path + "-wal").copyTo(File(staged.path + "-wal"))
         val recovered = File(directory, "future-snapshot.db")
         SqliteSnapshots.recoverStaged(staged, recovered)
         SQLiteDatabase.openDatabase(recovered.path, null, SQLiteDatabase.OPEN_READONLY).use {
-            assertEquals(8, it.version)
+            assertEquals(CLIPBOARD_DATABASE_VERSION + 1, it.version)
         }
     }
 
