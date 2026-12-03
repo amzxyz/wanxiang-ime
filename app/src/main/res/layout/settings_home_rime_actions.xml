@@ -1,50 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
 <org.fcitx.fcitx5.android.ui.common.WrappingActionRow xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/settings_home_rime_actions"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_gravity="bottom|end"
-    android:layout_marginStart="16dp"
     android:layout_marginEnd="16dp"
-    android:layout_marginBottom="20dp">
+    android:layout_marginBottom="20dp"
+    android:layoutDirection="ltr"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/settings_rime_redeploy"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minHeight="52dp"
-        android:paddingStart="18dp"
-        android:paddingEnd="20dp"
-        android:maxLines="2"
-        android:text="@string/reload_config"
-        android:textAllCaps="false"
-        android:textColor="@color/settings_home_action_foreground"
-        app:backgroundTint="?attr/colorPrimary"
-        app:elevation="6dp"
-        app:icon="@drawable/ic_baseline_rotate_right_24"
-        app:iconGravity="textStart"
-        app:iconPadding="10dp"
-        app:iconSize="20dp"
-        app:iconTint="@color/settings_home_action_foreground" />
-
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+    <!-- 次要操作：浅紫白色圆形底，紫色同步图标。 -->
+    <LinearLayout
         android:id="@+id/settings_rime_sync"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minHeight="52dp"
-        android:paddingStart="18dp"
-        android:paddingEnd="20dp"
-        android:maxLines="2"
-        android:text="@string/rime_sync_user_dictionary"
-        android:textAllCaps="false"
-        android:textColor="@color/settings_home_action_tonal_foreground"
-        app:backgroundTint="?attr/colorSecondaryContainer"
-        app:elevation="4dp"
-        app:icon="@drawable/ic_baseline_sync_24"
-        app:iconGravity="textStart"
-        app:iconPadding="10dp"
-        app:iconSize="20dp"
-        app:iconTint="@color/settings_home_action_tonal_foreground" />
+        android:layout_width="88dp"
+        android:layout_height="112dp"
+        android:orientation="vertical"
+        android:gravity="bottom|center_horizontal"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/settings_home_action_sync">
+
+        <FrameLayout
+            android:id="@+id/settings_rime_sync_circle"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_settings_home_action_sync"
+            android:foreground="@drawable/ripple_settings_home_action"
+            android:elevation="5dp"
+            android:clipToOutline="true"
+            android:duplicateParentState="true">
+
+            <ImageView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_settings_home_sync_24"
+                android:tint="@color/settings_home_sync_icon"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/settings_rime_sync_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/settings_home_action_sync"
+            android:textColor="@color/settings_home_sync_label"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:duplicateParentState="true"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+    <!-- 主操作：右侧更大的紫色渐变圆形按钮，使用叠层部署图标。 -->
+    <LinearLayout
+        android:id="@+id/settings_rime_redeploy"
+        android:layout_width="96dp"
+        android:layout_height="112dp"
+        android:orientation="vertical"
+        android:gravity="bottom|center_horizontal"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/settings_home_action_deploy">
+
+        <FrameLayout
+            android:id="@+id/settings_rime_redeploy_circle"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:background="@drawable/bg_settings_home_action_deploy"
+            android:foreground="@drawable/ripple_settings_home_action"
+            android:elevation="8dp"
+            android:clipToOutline="true"
+            android:duplicateParentState="true">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_settings_home_deploy_24"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/settings_rime_redeploy_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/settings_home_action_deploy"
+            android:textColor="@color/settings_home_deploy_label"
+            android:textSize="16sp"
+            android:fontFamily="sans-serif"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:duplicateParentState="true"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
 
 </org.fcitx.fcitx5.android.ui.common.WrappingActionRow>

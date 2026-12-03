@@ -2,9 +2,13 @@
 package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.navigation.fragment.FragmentNavigator
@@ -14,9 +18,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
-import com.google.android.material.R as MaterialR
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,6 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicati
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.utils.Const
-import org.fcitx.fcitx5.android.utils.settingsColor
 import org.junit.Assert.*
 import org.junit.After
 import org.junit.Before
@@ -102,17 +103,29 @@ class SettingsEntryNavigationTest {
             val home = current()
             val root = home.requireView()
             val actions = root.findViewById<View>(R.id.settings_home_rime_actions)
-            val deploy = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_redeploy)
-            val sync = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_sync)
+            val deploy = root.findViewById<LinearLayout>(R.id.settings_rime_redeploy)
+            val sync = root.findViewById<LinearLayout>(R.id.settings_rime_sync)
+            val deployCircle = root.findViewById<FrameLayout>(R.id.settings_rime_redeploy_circle)
+            val syncCircle = root.findViewById<FrameLayout>(R.id.settings_rime_sync_circle)
+            val deployLabel = root.findViewById<TextView>(R.id.settings_rime_redeploy_label)
+            val syncLabel = root.findViewById<TextView>(R.id.settings_rime_sync_label)
+
             assertEquals(Gravity.BOTTOM or Gravity.END, (actions.layoutParams as CoordinatorLayout.LayoutParams).gravity)
-            val primary = activity.settingsColor(MaterialR.attr.colorPrimary)
-            val onPrimary = activity.settingsColor(MaterialR.attr.colorOnPrimary)
-            val secondaryContainer = activity.settingsColor(MaterialR.attr.colorSecondaryContainer)
-            val onSecondaryContainer = activity.settingsColor(MaterialR.attr.colorOnSecondaryContainer)
-            assertEquals(primary, deploy.backgroundTintList?.defaultColor)
-            assertEquals(onPrimary, deploy.textColors.defaultColor)
-            assertEquals(secondaryContainer, sync.backgroundTintList?.defaultColor)
-            assertEquals(onSecondaryContainer, sync.textColors.defaultColor)
+            assertEquals(LinearLayout.VERTICAL, deploy.orientation)
+            assertEquals(LinearLayout.VERTICAL, sync.orientation)
+            assertEquals(0, deploy.indexOfChild(deployCircle))
+            assertEquals(1, deploy.indexOfChild(deployLabel))
+            assertEquals(0, sync.indexOfChild(syncCircle))
+            assertEquals(1, sync.indexOfChild(syncLabel))
+            assertEquals(GradientDrawable.OVAL, (deployCircle.background as GradientDrawable).shape)
+            assertEquals(GradientDrawable.OVAL, (syncCircle.background as GradientDrawable).shape)
+            assertEquals(activity.getString(R.string.settings_home_action_deploy), deployLabel.text.toString())
+            assertEquals(activity.getString(R.string.settings_home_action_sync), syncLabel.text.toString())
+            assertEquals(activity.getString(R.string.settings_home_action_deploy), deploy.contentDescription.toString())
+            assertEquals(activity.getString(R.string.settings_home_action_sync), sync.contentDescription.toString())
+            assertTrue(deploy.isClickable)
+            assertTrue(sync.isClickable)
+
             val indexed = SettingsSearchIndex.entries(activity)
             assertEquals(deploy.id, indexed.single { it.titleRes == R.string.reload_config }.homeActionId)
             assertEquals(sync.id, indexed.single { it.titleRes == R.string.rime_sync_user_dictionary }.homeActionId)

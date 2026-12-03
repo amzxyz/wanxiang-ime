@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="settings_home_deploy_gradient_start">#B984FF</color>
+    <color name="settings_home_deploy_gradient_center">#9563EC</color>
+    <color name="settings_home_deploy_gradient_end">#633CC7</color>
+    <color name="settings_home_deploy_stroke">#66FFFFFF</color>
+    <color name="settings_home_deploy_label">#E0D0FF</color>
+
+    <color name="settings_home_sync_gradient_start">#4C3D69</color>
+    <color name="settings_home_sync_gradient_center">#403254</color>
+    <color name="settings_home_sync_gradient_end">#342844</color>
+    <color name="settings_home_sync_stroke">#77658E</color>
+    <color name="settings_home_sync_icon">#D8C9FF</color>
+    <color name="settings_home_sync_label">#D0C2EB</color>
+</resources>
