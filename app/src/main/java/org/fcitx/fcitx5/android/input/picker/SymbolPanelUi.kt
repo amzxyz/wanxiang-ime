@@ -148,7 +148,9 @@ class SymbolPanelUi(
         val FullWidthDigitRange = '０'.code..'９'.code
     }
 
-    private val stylePref = AppPrefs.getInstance().symbols.symbolPanelStyle
+    private val symbolPrefs = AppPrefs.getInstance().symbols
+    private val stylePref = symbolPrefs.symbolPanelStyle
+    private val recentSymbolFrequency by symbolPrefs.recentSymbolFrequency
     private val utilityKeyUpdates = mutableListOf<() -> Unit>()
     private val iconThemeChangeListener = IconThemeManager.OnIconThemeChangeListener {
         refreshThemedIcons()
@@ -166,7 +168,7 @@ class SymbolPanelUi(
 
     private val recentlyUsed = RecentlyUsed(
         catalogType.recentKey, columns * RECENT_ROWS,
-        rankByFrequency = catalogType == SymbolCatalogType.Symbols
+        trackFrequency = catalogType == SymbolCatalogType.Symbols
     )
 
     private var groups: List<SymbolGroup> = emptyList()
@@ -700,7 +702,7 @@ class SymbolPanelUi(
     }
 
     private fun updateGroups() {
-        val recent = recentlyUsed.items.filter(policy::filter)
+        val recent = recentlyUsed.items(rankByFrequency = recentSymbolFrequency).filter(policy::filter)
         val nextHasRecent = recent.isNotEmpty()
         val nextGroups = if (!nextHasRecent) filteredGroups else
             listOf(SymbolGroup(ctx.getString(R.string.symbol_panel_recent), recent)) + filteredGroups

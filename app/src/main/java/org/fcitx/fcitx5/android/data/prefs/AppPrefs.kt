@@ -717,6 +717,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             SymbolPanelStyle.Sidebar,
         )
 
+        val recentSymbolFrequency = switch(
+            R.string.symbol_recent_frequency,
+            "symbol_recent_frequency",
+            true,
+            summary = R.string.symbol_recent_frequency_summary
+        )
+
         /**
          * 三份符号 catalog 当前选中的文件；[UserConfigFiles.SYMBOL_CATALOG_BUILTIN]
          * 表示使用 APK 内置数据，否则是用户自备 catalog 的文件名。

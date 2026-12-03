@@ -238,6 +238,7 @@ object SettingsSearchIndex {
         R.string.hide_unsupported_emojis to "hide_unsupported_emojis",
         R.string.default_emoji_skin_tone to "default_emoji_skin_tone",
         R.string.symbol_panel_style to "symbol_panel_style",
+        R.string.symbol_recent_frequency to "symbol_recent_frequency",
 
         /* 文本编辑 */
         R.string.text_editing_style to "text_editing_style",
@@ -1050,6 +1051,11 @@ object SettingsSearchIndex {
                 "panel style", "layout", "gboard", "foxy", "sidebar", "bottom bar",
                 "面板风格", "风格", "布局", "左侧分组栏", "底部栏", "底栏"
             ),
+            route = SettingsRoute.Symbol
+        ),
+        SettingsSearchEntry(
+            R.string.symbol_recent_frequency, P_ANDROID,
+            listOf("recent symbols", "frequency", "调频", "最近使用", "点击次数"),
             route = SettingsRoute.Symbol
         ),
         SettingsSearchEntry(

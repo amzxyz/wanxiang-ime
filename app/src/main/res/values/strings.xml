@@ -662,6 +662,8 @@
     <string name="symbol_panel_style">Symbol panel style</string>
     <string name="symbol_panel_style_sidebar">Left</string>
     <string name="symbol_panel_style_bottom_bar">Bottom bar</string>
+    <string name="symbol_recent_frequency">Rank recent symbols by use count</string>
+    <string name="symbol_recent_frequency_summary">When off, the most recently used symbols come first.</string>
     <string name="key_border_stroke">Enable stroke for key border</string>
     <string name="special_key_oval_shape">Use Gboard-style action keys</string>
     <!-- Text Keyboard Layout Editor -->

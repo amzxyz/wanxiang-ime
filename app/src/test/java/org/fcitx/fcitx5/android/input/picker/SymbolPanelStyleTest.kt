@@ -177,8 +177,12 @@ class SymbolPanelStyleTest {
     }
 
     @Test fun recentSymbolsRefreshInTheSamePanelAndRankByClickCount() = withEmptySymbolHistory { key ->
+        val frequency = AppPrefs.getInstance().symbols.recentSymbolFrequency
+        assertTrue(frequency.defaultValue)
+        val previousFrequency = frequency.getValue()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
+            frequency.setValue(true)
             val panel = panel(controller.get())
             val recyclers = (panel.root as ViewGroup).descendants.filterIsInstance<RecyclerView>().toList()
             val grid = recyclers.single { it.layoutManager is GridLayoutManager }
@@ -201,14 +205,27 @@ class SymbolPanelStyleTest {
             assertTrue(bindItem(tabs, 0).performClick())
             val periodFirst = listOf("。", "，")
             assertEquals(periodFirst, displayedSymbols())
-            assertEquals(periodFirst, RecentlyUsed(key, 60, rankByFrequency = true).items)
+            assertEquals(periodFirst, RecentlyUsed(key, 60, trackFrequency = true).items())
 
-            repeat(2) { assertTrue(bindItem(grid, 1).performClick()) }
-            assertEquals(periodFirst, displayedSymbols())
+            frequency.setValue(false)
+            panel.refresh()
+            assertEquals(listOf("，", "。"), displayedSymbols())
+            assertTrue(bindItem(tabs, 1).performClick())
+            assertTrue(bindItem(grid, 2).performClick()) // 、
+            assertTrue(bindItem(tabs, 0).performClick())
+            assertEquals(listOf("、", "，", "。"), displayedSymbols())
+
+            frequency.setValue(true)
+            panel.refresh()
+            val ranked = listOf("。", "、", "，")
+            assertEquals(ranked, displayedSymbols())
+            repeat(2) { assertTrue(bindItem(grid, 2).performClick()) }
+            assertEquals(ranked, displayedSymbols())
             assertTrue(bindItem(tabs, 1).performClick())
             assertTrue(bindItem(tabs, 0).performClick())
-            assertEquals(listOf("，", "。"), displayedSymbols())
+            assertEquals(listOf("，", "。", "、"), displayedSymbols())
         } finally {
+            frequency.setValue(previousFrequency)
             controller.destroy()
         }
     }

@@ -564,6 +564,8 @@
     <string name="symbol_panel_style">符號面板風格</string>
     <string name="symbol_panel_style_sidebar">左側</string>
     <string name="symbol_panel_style_bottom_bar">底欄</string>
+    <string name="symbol_recent_frequency">最近使用的符號調頻</string>
+    <string name="symbol_recent_frequency_summary">開啟後依使用次數排序，關閉後依最近使用時間排序。</string>
     <string name="edit_text_playground">文字方塊測試區</string>
     <string name="edit_text_keyboard_layout">修改鍵盤定義</string>
     <string name="text_keyboard_layout_preview">預覽</string>

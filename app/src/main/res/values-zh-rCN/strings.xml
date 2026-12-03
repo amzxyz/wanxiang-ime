@@ -649,6 +649,8 @@
     <string name="symbol_panel_style">符号面板风格</string>
     <string name="symbol_panel_style_sidebar">左侧</string>
     <string name="symbol_panel_style_bottom_bar">底栏</string>
+    <string name="symbol_recent_frequency">最近使用的符号调频</string>
+    <string name="symbol_recent_frequency_summary">开启后按使用次数排序，关闭后按最近使用时间排序。</string>
     <string name="key_border_stroke">启用按键边框描边</string>
     <string name="special_key_oval_shape">使用 Gboard 风格的操作按键</string>
 

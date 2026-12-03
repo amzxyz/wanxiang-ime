@@ -12,7 +12,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import timber.log.Timber
 import java.util.ArrayDeque
 
-class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency: Boolean = false) {
+class RecentlyUsed(val type: String, val limit: Int, private val trackFrequency: Boolean = false) {
 
     companion object {
         // Legacy on-disk history.
@@ -30,7 +30,7 @@ class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency
     init {
         val migratedItems = migrate()
         val loadedItems = migratedItems ?: load()
-        val counts = if (rankByFrequency && migratedItems == null) loadCounts() else emptyMap()
+        val counts = if (trackFrequency && migratedItems == null) loadCounts() else emptyMap()
         loadedItems.forEach { uses[it] = counts[it]?.coerceAtLeast(1) ?: 1 }
         val trimmed = trimToLimit()
         if (trimmed || loadedItems.size != uses.size) {
@@ -38,11 +38,10 @@ class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency
         }
     }
 
-    val items: List<String>
-        get() {
-            val newestFirst = uses.keys.reversed()
-            return if (rankByFrequency) newestFirst.sortedByDescending { uses.getValue(it) } else newestFirst
-        }
+    fun items(rankByFrequency: Boolean = trackFrequency): List<String> {
+        val newestFirst = uses.keys.reversed()
+        return if (rankByFrequency && trackFrequency) newestFirst.sortedByDescending { uses.getValue(it) } else newestFirst
+    }
 
     private fun load(): List<String> {
         val rawValue = sharedPreferences.getString(type, "") ?: ""
@@ -69,7 +68,7 @@ class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency
         sharedPreferences.edit {
             // Keep the existing oldest-first list readable by older versions.
             putString(type, Json.encodeToString(uses.keys.toList()))
-            if (rankByFrequency) {
+            if (trackFrequency) {
                 val counts = uses.filterValues { it > 1 }
                 if (counts.isEmpty()) remove(countsKey) else putString(countsKey, Json.encodeToString(counts))
             }
@@ -78,7 +77,7 @@ class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency
 
     fun insert(item: String) {
         val previous = uses.remove(item) ?: 0
-        uses[item] = if (rankByFrequency) previous.coerceAtMost(Int.MAX_VALUE - 1) + 1 else 1
+        uses[item] = if (trackFrequency) previous.coerceAtMost(Int.MAX_VALUE - 1) + 1 else 1
         trimToLimit()
         save()
     }
@@ -114,7 +113,7 @@ class RecentlyUsed(val type: String, val limit: Int, private val rankByFrequency
                 // save to sharedPreferences before deleting old file
                 sharedPreferences.edit {
                     putString(type, Json.encodeToString(lines))
-                    if (rankByFrequency) remove(countsKey)
+                    if (trackFrequency) remove(countsKey)
                 }
                 file.delete()
                 if (dir.list()?.isEmpty() == true) {
