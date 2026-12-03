@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Patterns
+import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
 import androidx.core.net.toUri
@@ -28,7 +29,6 @@ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.item
-import org.fcitx.fcitx5.android.utils.subMenu
 import org.fcitx.fcitx5.android.utils.loadThumbnailBitmap
 import org.fcitx.fcitx5.android.utils.queryFileName
 import splitties.resources.styledColor
@@ -197,14 +197,12 @@ abstract class ClipboardAdapter(
             iconTint
         ) { onSetPinned(entry, !entry.pinned) }
         val destinations = favoriteFolders().filter { it.id != entry.folderId }
-        val moveLabel = if (entry.isFavorite()) R.string.clipboard_move_to_folder else R.string.clipboard_save_to_folder
-        if (destinations.size == 1 && !entry.isFavorite()) {
-            menu.item(R.string.add_to_favorites, R.drawable.ic_settings_line_folder, iconTint) {
-                onMoveToFolder(entry, destinations.single().id)
-            }
-        } else if (destinations.isNotEmpty()) {
-            menu.subMenu(moveLabel, R.drawable.ic_settings_line_folder, iconTint) {
-                destinations.forEach { folder -> item(folder.name) { onMoveToFolder(entry, folder.id) } }
+        if (destinations.isNotEmpty()) {
+            val moveLabel = if (entry.isFavorite()) R.string.clipboard_move_to_folder else R.string.clipboard_save_to_folder
+            menu.item(moveLabel, R.drawable.ic_settings_line_folder, iconTint) {
+                anchor.post {
+                    if (anchor.isAttachedToWindow) onChooseFavoriteFolder(anchor, entry, destinations)
+                }
             }
         }
         if (!isUriEntry) {
@@ -284,7 +282,7 @@ abstract class ClipboardAdapter(
 
     abstract fun favoriteFolders(): List<ClipboardFolder>
 
-    abstract fun onMoveToFolder(entry: ClipboardEntry, destinationId: Int)
+    abstract fun onChooseFavoriteFolder(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>)
 
     abstract fun onEdit(id: Int)
 

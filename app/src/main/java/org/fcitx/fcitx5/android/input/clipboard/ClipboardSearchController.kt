@@ -96,7 +96,7 @@ internal object ClipboardSearchController {
                 returnToKeyboard = { dialog.dismiss(); returnToKeyboard() },
                 splitText = { dialog.dismiss(); splitText(it) },
                 initialCategory = category, searchMode = true, pasteEntry = ::paste,
-                restoreFavorites = { service.startClipboardSearch(ClipboardCategory.Favorites) },
+                restoreCategory = { service.startClipboardSearch(it) },
                 onLoadError = { failure ->
                     if (isCurrent()) dialog.showError(if (failure == null) "" else service.getString(R.string.unknown_error))
                 })

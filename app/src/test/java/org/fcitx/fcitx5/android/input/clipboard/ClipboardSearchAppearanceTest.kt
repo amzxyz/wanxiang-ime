@@ -7,12 +7,14 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.chip.Chip
 import org.fcitx.fcitx5.android.FcitxApplication
-import org.fcitx.fcitx5.android.data.clipboard.ClipboardCategory
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -56,12 +58,15 @@ class ClipboardSearchAppearanceTest {
                 fun color(attr: Int) = context.settingsColor(attr)
                 val colors = ClipboardColors.panel(context)
                 val ui = ClipboardUi(context, keyboard, searchMode = true)
-                val buttons = children(ui.categoryBar).filterIsInstance<Chip>()
-                assertEquals(ClipboardCategory.values().size, buttons.size)
-                ClipboardCategory.values().forEach { category ->
-                    ui.setSelectedCategory(category)
+                val folder = ClipboardFolder(7, "工作")
+                ui.setFavoriteFolders(listOf(folder)) { _, _ -> }
+                val buttons = children(ui.categoryBar).filterIsInstance<Chip>().filter { it.isCheckable }
+                val tabIds = listOf(ClipboardFolder.HISTORY_ID, ClipboardFolder.DEFAULT_ID, folder.id)
+                assertEquals(tabIds, buttons.map { it.tag })
+                tabIds.forEach { id ->
+                    ui.setSelectedTab(id)
                     buttons.forEach { chip ->
-                        val selected = chip.text.toString() == context.getString(category.titleRes)
+                        val selected = chip.tag == id
                         assertEquals(selected, chip.isChecked)
                         assertEquals(selected, chip.isSelected)
                         assertEquals(color(if (selected) androidx.appcompat.R.attr.colorPrimary else
@@ -101,37 +106,58 @@ class ClipboardSearchAppearanceTest {
         }
     }
 
-    @Test fun completeGroupsWrapInsideTheAvailableWidthWithLargeFontsAndRtl() {
+    @Test fun categoriesStayInOneScrollableRowWithLargeFontsAndRtl() {
+        val folders = (1..14).map { ClipboardFolder(it, "分类$it") }
         for (width in listOf(280, 320, 393, 600)) for (scale in listOf(1f, 1.6f, 2f)) for (rtl in listOf(false, true)) {
             val configuration = Configuration(appContext.resources.configuration).apply { fontScale = scale }
             val context = SettingsUiPreferences.themedContext(appContext.createConfigurationContext(configuration), SettingsUiPreferences.read(appContext))
             val ui = ClipboardUi(context, keyboard, searchMode = true)
-            ui.setSelectedCategory(ClipboardCategory.Remote)
+            ui.setFavoriteFolders(folders) { _, _ -> }
             val groups = ui.categoryBar
             groups.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             val available = width - 32 // Panel padding plus the rounded-corner inset.
             groups.measure(View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             groups.layout(0, 0, groups.measuredWidth, groups.measuredHeight)
+            val row = groups.getChildAt(0) as LinearLayout
+            assertSame(ui.addFolderButton, row.getChildAt(2))
+            assertEquals(folders.last().id, row.getChildAt(row.childCount - 1).tag)
+            assertTrue(row.width > groups.width)
+            assertTrue(groups.canScrollHorizontally(1) || groups.canScrollHorizontally(-1))
             val chips = children(groups).filterIsInstance<Chip>()
+            val centers = chips.map { it.top + it.height / 2 }
+            assertTrue(centers.max() - centers.min() <= 1)
             chips.forEach { chip ->
                 val case = "width=$width scale=$scale rtl=$rtl ${chip.text}"
-                assertTrue("Left boundary: $case", chip.left >= groups.paddingLeft)
-                assertTrue("Right boundary: $case", chip.right <= available - groups.paddingRight)
                 assertTrue("Bottom boundary: $case", chip.bottom <= groups.height - groups.paddingBottom)
                 assertTrue("Touch height: $case", chip.height >= 48)
                 assertEquals("Complete label: $case", chip.text.toString(), chip.layout.text.toString())
                 assertEquals("No truncated label: $case", 0, chip.layout.getEllipsisCount(0))
             }
-            if (width == 600 && scale == 1f) assertEquals("Compact at normal font when all groups fit", 1, chips.map { it.top }.distinct().size)
-            if (width == 280) assertTrue("Narrow screen must wrap whole buttons", chips.map { it.top }.distinct().size > 1)
         }
+    }
+
+    @Test fun favoritePickerScrollsDirectlyToTheChosenFolder() {
+        val ui = ClipboardUi(appContext, keyboard)
+        val folders = listOf(ClipboardFolder(ClipboardFolder.DEFAULT_ID, "收藏")) +
+            (1..14).map { ClipboardFolder(it, "分类$it") }
+        var selected: Int? = null
+        val picker = ui.favoritePicker(folders) { selected = it }
+        val scroller = picker.contentView as HorizontalScrollView
+        scroller.measure(View.MeasureSpec.makeMeasureSpec(picker.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        scroller.layout(0, 0, scroller.measuredWidth, scroller.measuredHeight)
+        val row = scroller.getChildAt(0) as LinearLayout
+        assertEquals(folders.map { it.id }, (0 until row.childCount).map { row.getChildAt(it).tag })
+        assertTrue(scroller.canScrollHorizontally(1))
+        row.getChildAt(row.childCount - 1).performClick()
+        assertEquals(folders.last().id, selected)
     }
 
     @Test fun ordinaryKeyboardClipboardKeepsItsOwnThemeColorsAndCompactGroupHeight() {
         val colors = ClipboardColors.keyboard(keyboard)
         val ui = ClipboardUi(appContext, keyboard)
-        ui.setSelectedCategory(ClipboardCategory.Favorites)
+        ui.setSelectedTab(ClipboardFolder.DEFAULT_ID)
         ui.categoryBar.measure(View.MeasureSpec.makeMeasureSpec(393, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         children(ui.categoryBar).filterIsInstance<TextView>().forEach {

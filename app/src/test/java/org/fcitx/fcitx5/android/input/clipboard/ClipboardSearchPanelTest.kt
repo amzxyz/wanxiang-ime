@@ -34,6 +34,7 @@ import org.fcitx.fcitx5.android.data.clipboard.ClipboardCategory
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardDatabase
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardFolder
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
 import org.fcitx.fcitx5.android.input.EditorSessionTracker
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
@@ -65,6 +66,7 @@ class ClipboardSearchPanelTest {
     private val engineJobs = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val original = EditText(host.get()).apply { setText("原应用"); setSelection(text.length) }
     private val keyboard = View(host.get())
+    private val workFolder = ClipboardFolder(11, "工作")
     private lateinit var database: ClipboardDatabase
     private val sessions = mutableListOf<ClipboardSearchController.Session>()
 
@@ -80,11 +82,14 @@ class ClipboardSearchPanelTest {
         ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDb", database)
         ReflectionHelpers.setStaticField(ClipboardManager::class.java, "clbDao", database.clipboardDao())
         runBlocking {
+            database.clipboardDao().insertFolder(workFolder)
             listOf(
                 ClipboardEntry(id = 1, text = "Alpha本地", timestamp = 1),
                 ClipboardEntry(id = 2, text = "Beta远端", source = ClipboardEntry.SOURCE_REMOTE, timestamp = 2),
                 ClipboardEntry(id = 3, text = "Alpha置顶", pinned = true, timestamp = 3),
                 ClipboardEntry(id = 4, text = "content://fixture/image.png", type = "image/png", timestamp = 4),
+                ClipboardEntry(id = 5, text = "Alpha默认收藏", timestamp = 5, folderId = ClipboardFolder.DEFAULT_ID),
+                ClipboardEntry(id = 6, text = "Alpha工作收藏", timestamp = 6, folderId = workFolder.id),
             ).forEach { database.clipboardDao().insert(it) }
         }
         ReflectionHelpers.setField(service, "mStartedInputConnection", original.onCreateInputConnection(EditorInfo()))
@@ -140,24 +145,37 @@ class ClipboardSearchPanelTest {
         assertTrue(screenY(session.content.ui.categoryBar) >= screenY(session.query) + session.query.height)
         val ancestors = generateSequence(session.content.ui.recyclerView.parent) { it.parent }
         assertFalse(ancestors.any { it is ScrollView })
-        ClipboardCategory.values().forEach { assertTrue(category(session, it).height >= 48) }
+        listOf(ClipboardCategory.All, ClipboardCategory.Favorites).forEach {
+            assertTrue(category(session, it).height >= 48)
+        }
+        assertTrue(session.content.ui.addFolderButton.height >= 48)
+        await { session.content.ui.categoryBar.findViewWithTag<View>(workFolder.id) != null }
+        val labels = descendants(session.content.ui.categoryBar).filterIsInstance<TextView>().map { it.text.toString() }
+        assertEquals(listOf(service.getString(ClipboardCategory.All.titleRes),
+            service.getString(ClipboardCategory.Favorites.titleRes), "+", workFolder.name), labels)
         assertNull(shadowOf(service).nextStartedActivity)
     }
 
-    @Test fun storedGroupQueryChangesAndClearingKeepTheOriginalEditorUntouched() {
-        PreferenceManager.getDefaultSharedPreferences(appContext).edit()
+    @Test fun changingFavoriteCategoriesUsesTheSameQueryAndKeepsTheOriginalEditorUntouched() {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(appContext)
+        preferences.edit()
             .putString("clipboard_last_opened_category", ClipboardCategory.Remote.name).commit()
         val session = open(null)
-        await { ids(session) == setOf(2) }
-        assertTrue(category(session, ClipboardCategory.Remote).isSelected)
-        category(session, ClipboardCategory.All).performClick()
+        assertEquals(setOf(1, 2, 3, 4), ids(session))
+        assertTrue(category(session, ClipboardCategory.All).isSelected)
         session.query.setText("Beta")
         session.query.setText("Alpha")
         await { ids(session) == setOf(1, 3) }
-        category(session, ClipboardCategory.Local).performClick()
-        await { ids(session) == setOf(1, 3) }
+        category(session, ClipboardCategory.Favorites).performClick()
+        await { ids(session) == setOf(5) }
+        await { session.content.ui.categoryBar.findViewWithTag<View>(workFolder.id) != null }
+        val work = checkNotNull(session.content.ui.categoryBar.findViewWithTag<TextView>(workFolder.id))
+        work.performClick()
+        await { ids(session) == setOf(6) }
+        assertTrue(work.isSelected)
+        assertEquals("Alpha", session.query.text.toString())
         session.query.setText("")
-        await { ids(session) == setOf(1, 3) }
+        await { ids(session) == setOf(6) }
         service.commitText("😀")
         assertEquals("😀", session.query.text.toString())
         service.currentInputConnection!!.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL))
@@ -165,8 +183,8 @@ class ClipboardSearchPanelTest {
         assertEquals("原应用", original.text.toString())
         session.dialog.dismiss()
         assertNull(service.jsAppInputConnection)
-        assertEquals(ClipboardCategory.Local.name, PreferenceManager.getDefaultSharedPreferences(appContext)
-            .getString("clipboard_last_opened_category", null))
+        assertEquals(ClipboardCategory.Favorites.name, preferences.getString("clipboard_last_opened_category", null))
+        assertEquals(workFolder.id, preferences.getInt("clipboard_last_opened_favorite_folder", 0))
     }
 
     @Test fun selectingAResultClosesThePanelAndPastesOnlyTheSelectedEntry() {

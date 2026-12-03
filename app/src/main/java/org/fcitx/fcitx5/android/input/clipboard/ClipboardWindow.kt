@@ -25,7 +25,7 @@ class ClipboardWindow(initialCategory: ClipboardCategory? = null) :
             returnToKeyboard = { windowManager.attachWindow(KeyboardWindow) },
             splitText = { windowManager.attachWindow(TokenizedClipboardWindow(it)) },
             initialCategory = initialCategory,
-            restoreFavorites = { windowManager.attachWindow(ClipboardWindow(ClipboardCategory.Favorites)) })
+            restoreCategory = { windowManager.attachWindow(ClipboardWindow(it)) })
     }
 
     override fun onCreateView(): View = content.ui.root

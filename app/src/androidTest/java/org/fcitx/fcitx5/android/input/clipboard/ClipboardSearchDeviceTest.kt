@@ -80,6 +80,7 @@ class ClipboardSearchDeviceTest {
     private val name = "clipboard-search-${UUID.randomUUID()}"
     private val connection by lazy { FcitxDaemon.connect(name) }
     private val activities = mutableListOf<Activity>()
+    private val visibleCategories = listOf(ClipboardCategory.All, ClipboardCategory.Favorites)
     private data class Appearance(val name: String, val selection: SettingsUiPreferences.Selection, val scale: Float = 1f)
 
     @Test fun realKeyboardSearchGroupsPastingAndCompactWindowRemainUsable() = runBlocking {
@@ -99,9 +100,13 @@ class ClipboardSearchDeviceTest {
         val previousToolbar = toolbarFile.takeIf { it.isFile }?.readBytes()
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
         val previousCategory = preferences.getString("clipboard_last_opened_category", null)
+        val folderPreference = "clipboard_last_opened_favorite_folder"
+        val previousFolder = preferences.getInt(folderPreference, 0).takeIf { preferences.contains(folderPreference) }
         val databaseName = "$name.db"
         val database = Room.databaseBuilder(context, ClipboardDatabase::class.java, databaseName).allowMainThreadQueries().build()
+        val databaseField = ClipboardManager::class.java.getDeclaredField("clbDb").apply { isAccessible = true }
         val daoField = ClipboardManager::class.java.getDeclaredField("clbDao").apply { isAccessible = true }
+        val originalDatabase = databaseField.get(null)
         val originalDao = daoField.get(null)
         val mediaFiles = mutableListOf<File>()
         var previousProfile: String? = null
@@ -112,6 +117,7 @@ class ClipboardSearchDeviceTest {
                 kawaiiBarButtons = listOf(ConfigurableButton("undo"), ConfigurableButton("redo"),
                     ConfigurableButton("clipboard"), ConfigurableButton("ai_assistant")))))
             // Search exercises a private fixture database, leaving application history intact.
+            databaseField.set(null, database)
             daoField.set(null, database.clipboardDao())
             val dao = database.clipboardDao()
             dao.insert(ClipboardEntry(id = 1, text = "你好，剪贴板搜索", timestamp = 1))
@@ -188,14 +194,14 @@ class ClipboardSearchDeviceTest {
                             !clipboardButton!!.isLayoutRequested && !ime.inputView!!.isLayoutRequested
                     }
                     tap(checkNotNull(clipboardButton))
-                    var remote: View? = null
-                    await("The ordinary clipboard page must expose its remote group") {
-                        remote = descendants(ime.inputView!!).filterIsInstance<TextView>().firstOrNull {
-                            it.isShown && it.text.toString() == context.getString(ClipboardCategory.Remote.titleRes)
-                        }; remote != null
+                    var all: View? = null
+                    await("The ordinary clipboard page must expose history and a category add button") {
+                        val controls = descendants(ime.inputView!!).filterIsInstance<TextView>().filter { it.isShown }.toList()
+                        all = controls.firstOrNull { it.text.toString() == context.getString(ClipboardCategory.All.titleRes) }
+                        all != null && controls.any { it.contentDescription == context.getString(R.string.clipboard_new_folder) }
                     }
                     onMain {
-                        ClipboardCategory.values().forEach { value ->
+                        visibleCategories.forEach { value ->
                             val group = descendants(ime.inputView!!).filterIsInstance<TextView>().single {
                                 it.isShown && it.text.toString() == context.getString(value.titleRes)
                             }
@@ -203,7 +209,7 @@ class ClipboardSearchDeviceTest {
                         }
                     }
                     capture("clipboard-keyboard-compact-groups")
-                    tap(checkNotNull(remote))
+                    tap(checkNotNull(all))
                     var search: View? = null
                     await("The ordinary clipboard page must expose search") {
                         search = descendants(ime.inputView!!).firstOrNull {
@@ -211,14 +217,15 @@ class ClipboardSearchDeviceTest {
                         }; search != null
                     }
                     tap(checkNotNull(search))
-                } else onMain { ime.startClipboardSearch(ClipboardCategory.Remote) }
+                } else onMain { ime.startClipboardSearch(ClipboardCategory.All) }
                 val query = query()
                 val results = results()
                 val adapter = results.adapter as ClipboardAdapter
-                await("Empty query must show the selected remote group") { adapter.snapshot().items.map { it.id } == listOf(3) }
+                onMain { query.setText("Beta") }
+                await("All history must include synced records") { adapter.snapshot().items.map { it.id } == listOf(3) }
                 assertPanel(ime, query, results)
-                tap(category(query, ClipboardCategory.All))
-                await("All entries must replace the remote group") { adapter.itemCount >= 48 }
+                onMain { query.setText("") }
+                await("Clearing the search must show all history") { adapter.itemCount >= 48 }
                 for (page in 1..8) {
                     onMain { results.scrollToPosition(adapter.itemCount - 1) }
                     instrumentation.waitForIdleSync(); SystemClock.sleep(120)
@@ -237,8 +244,8 @@ class ClipboardSearchDeviceTest {
                 assertColors(query, results)
                 assertCursorBlinks(query, "clipboard-search-$suffix")
                 assertEquals("原应用", onMainValue { editor.text.toString() })
-                tap(category(query, ClipboardCategory.Media))
-                await("Media group must display loaded previews and a missing-image placeholder") {
+                onMain { query.setText(name) }
+                await("Media results must display loaded previews and a missing-image placeholder") {
                     adapter.snapshot().items.map { it.id }.toSet() == (72..76).toSet() &&
                         results.childCount == 5 && !results.hasPendingAdapterUpdates() && !results.isLayoutRequested &&
                         (0 until results.childCount).map { results.getChildViewHolder(results.getChildAt(it)) as ClipboardAdapter.ViewHolder }
@@ -247,8 +254,8 @@ class ClipboardSearchDeviceTest {
                 assertColors(query, results)
                 assertMediaCardSurfaces(query, results)
                 capture("clipboard-search-media-$suffix")
-                tap(category(query, ClipboardCategory.All))
-                await("Leaving the media group must restore the full history") { adapter.itemCount >= 48 }
+                onMain { query.setText("") }
+                await("Clearing the media search must restore the full history") { adapter.itemCount >= 48 }
                 if (suffix == "light") {
                     assertClipboardToolbarSwitchKeepsPanelVisible(ime, query, "clipboard-search")
                     exerciseEncodingAndCursor(ime, query, editor, "clipboard-search")
@@ -334,6 +341,7 @@ class ClipboardSearchDeviceTest {
             preferences.edit().apply {
                 if (previousCategory == null) remove("clipboard_last_opened_category")
                 else putString("clipboard_last_opened_category", previousCategory)
+                if (previousFolder == null) remove(folderPreference) else putInt(folderPreference, previousFolder)
             }.commit()
             SettingsUiPreferences.save(context, previousUi)
             if (previousToolbar == null) toolbarFile.delete() else toolbarFile.writeBytes(previousToolbar)
@@ -342,6 +350,7 @@ class ClipboardSearchDeviceTest {
             if (previousIme.contains('/')) shell("ime set $previousIme")
             if (!wasEnabled) shell("ime disable $component")
             daoField.set(null, originalDao)
+            databaseField.set(null, originalDatabase)
             database.close(); context.deleteDatabase(databaseName)
             mediaFiles.forEach { check(requireNotNull(it.parentFile).canonicalFile == context.cacheDir.canonicalFile); it.delete() }
             try {
@@ -365,8 +374,12 @@ class ClipboardSearchDeviceTest {
     }
     private fun results(): androidx.recyclerview.widget.RecyclerView = windows().filterIsInstance<androidx.recyclerview.widget.RecyclerView>()
         .single { it.tag == "clipboard_search_results" && it.isShown }
-    private fun category(query: EditText, value: ClipboardCategory): View = descendants(query.rootView).filterIsInstance<TextView>()
-        .single { it.text.toString() == context.getString(value.titleRes) }
+    private fun categoryControls(query: EditText): List<Chip> {
+        val labels = visibleCategories.map { context.getString(it.titleRes) }
+        return descendants(query.rootView).filterIsInstance<Chip>().filter {
+            it.text.toString() in labels || it.contentDescription == context.getString(R.string.clipboard_new_folder)
+        }.toList().also { assertEquals(3, it.size) }
+    }
     private fun visibleText(view: View, text: String): Boolean = descendants(view).filterIsInstance<TextView>().any {
         it.text.toString() == text && it.isShown && it.getGlobalVisibleRect(Rect())
     }
@@ -681,8 +694,7 @@ class ClipboardSearchDeviceTest {
         val queryBounds = Rect().also { assertTrue(query.getGlobalVisibleRect(it)) }
         assertTrue("Search field must remain below the result viewport", queryBounds.top >= resultBounds.bottom)
         val panelBounds = Rect().also { assertTrue(query.rootView.getGlobalVisibleRect(it)) }
-        ClipboardCategory.values().forEach { value ->
-            val chip = category(query, value) as Chip
+        categoryControls(query).forEach { chip ->
             val bounds = Rect().also { assertTrue(chip.getGlobalVisibleRect(it)) }
             assertTrue("Complete group must fit within left panel boundary", bounds.left >= panelBounds.left)
             assertTrue("Complete group must fit within right panel boundary", bounds.right <= panelBounds.right)
@@ -701,8 +713,7 @@ class ClipboardSearchDeviceTest {
         assertEquals(color(com.google.android.material.R.attr.colorSurfaceContainerHigh), box.boxBackgroundColor)
         val close = descendants(query.rootView).filterIsInstance<MaterialButton>().single { it.tag == "clipboard_search_close" }
         assertEquals(color(com.google.android.material.R.attr.colorOnSurfaceVariant), close.iconTint!!.defaultColor)
-        ClipboardCategory.values().forEach { value ->
-            val chip = category(query, value) as Chip
+        categoryControls(query).forEach { chip ->
             assertEquals(color(if (chip.isChecked) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorSurfaceContainerHighest), chip.chipBackgroundColor!!.defaultColor)
             assertEquals(color(if (chip.isChecked) com.google.android.material.R.attr.colorOnPrimary else com.google.android.material.R.attr.colorOnSurface), chip.currentTextColor)
             assertEquals(ColorUtils.setAlphaComponent(color(if (chip.isChecked) com.google.android.material.R.attr.colorOnPrimary else

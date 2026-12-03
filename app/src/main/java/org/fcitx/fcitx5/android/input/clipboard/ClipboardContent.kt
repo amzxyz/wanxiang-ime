@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.core.text.bold
@@ -81,7 +82,7 @@ internal class ClipboardContent(
     private val searchMode: Boolean = false,
     private val pasteEntry: ((ClipboardEntry) -> Unit)? = null,
     private val onLoadError: (Throwable?) -> Unit = {},
-    private val restoreFavorites: () -> Unit = {},
+    private val restoreCategory: (ClipboardCategory) -> Unit = {},
 ) {
     companion object {
         private const val LAST_OPENED_CATEGORY_KEY = "clipboard_last_opened_category"
@@ -120,24 +121,25 @@ internal class ClipboardContent(
 
     private var currentCategory = resolveInitialCategory(initialCategory)
     private var currentFolderId = sharedPreferences
-        .getInt(LAST_OPENED_FOLDER_KEY, ClipboardFolder.HISTORY_ID).takeUnless { it == ClipboardFolder.HISTORY_ID }
+        .getInt(LAST_OPENED_FOLDER_KEY, ClipboardFolder.DEFAULT_ID)
+        .takeIf { it > 0 } ?: ClipboardFolder.DEFAULT_ID
     private var namedFolders = emptyList<ClipboardFolder>()
-    private data class Filter(val category: ClipboardCategory, val query: String, val folderId: Int?)
+    private data class Filter(val category: ClipboardCategory, val query: String, val folderId: Int)
     private val filter = MutableStateFlow(Filter(currentCategory, "", currentFolderId))
     private val scope = CoroutineScope(service.lifecycleScope.coroutineContext +
         SupervisorJob(service.lifecycleScope.coroutineContext[Job]))
 
     private fun resolveInitialCategory(category: ClipboardCategory?): ClipboardCategory {
         category?.let { return it }
-        val saved = sharedPreferences.getString(LAST_OPENED_CATEGORY_KEY, ClipboardCategory.All.name).orEmpty()
-        return ClipboardCategory.values().firstOrNull { it.name == saved } ?: ClipboardCategory.All
+        val saved = sharedPreferences.getString(LAST_OPENED_CATEGORY_KEY, null)
+        return if (saved == ClipboardCategory.Favorites.name) ClipboardCategory.Favorites else ClipboardCategory.All
     }
 
     private fun canBrowse(listening: Boolean = clipboardEnabledPref.getValue()) =
         searchMode || currentCategory == ClipboardCategory.Favorites || listening
 
     private fun favoriteDestinations() =
-        listOf(ClipboardFolder(ClipboardFolder.DEFAULT_ID, context.getString(R.string.clipboard_default_folder))) + namedFolders
+        listOf(ClipboardFolder(ClipboardFolder.DEFAULT_ID, context.getString(R.string.clipboard_category_favorites))) + namedFolders
 
     internal val adapter: ClipboardAdapter by lazy {
         object : ClipboardAdapter(
@@ -152,17 +154,8 @@ internal class ClipboardContent(
 
             override fun favoriteFolders() = favoriteDestinations()
 
-            override fun onMoveToFolder(entry: ClipboardEntry, destinationId: Int) {
-                service.lifecycleScope.launch {
-                    try {
-                        ClipboardManager.moveToFavoriteFolder(entry, destinationId)
-                        service.toast(R.string.clipboard_saved_to_folder)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        service.toast(R.string.save_failed)
-                    }
-                }
+            override fun onChooseFavoriteFolder(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>) {
+                showFavoritePicker(anchor, entry, destinations)
             }
 
             override fun onEdit(id: Int) {
@@ -227,7 +220,7 @@ internal class ClipboardContent(
 
             override fun shouldShowUpload(entry: ClipboardEntry): Boolean {
                 return entry.text.isNotBlank() &&
-                    currentCategory in setOf(ClipboardCategory.Favorites, ClipboardCategory.Local)
+                    (entry.isFavorite() || (entry.source == ClipboardEntry.SOURCE_LOCAL && !entry.isUriEntry()))
             }
 
             override fun onUpload(entry: ClipboardEntry) {
@@ -303,24 +296,33 @@ internal class ClipboardContent(
 
     private fun submitCategory(category: ClipboardCategory) {
         currentCategory = category
-        sharedPreferences.edit { putString(LAST_OPENED_CATEGORY_KEY, category.name) }
-        ui.setSelectedCategory(category)
-        updateFolderLabel()
+        // The media shortcut can still open a filtered view without persisting a hidden tab.
+        if (category == ClipboardCategory.All || category == ClipboardCategory.Favorites) {
+            sharedPreferences.edit { putString(LAST_OPENED_CATEGORY_KEY, category.name) }
+        }
+        ui.setSelectedTab(selectedTabId())
         stateMachine.push(ClipboardListeningUpdated, ClipboardListeningEnabled to canBrowse())
-        filter.value = filter.value.copy(category = category)
+        filter.value = filter.value.copy(category = category, folderId = currentFolderId)
     }
 
-    private fun submitFolder(id: Int?) {
+    private fun saveSelectedFolder(id: Int) {
         currentFolderId = id
-        sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, id ?: ClipboardFolder.HISTORY_ID) }
-        updateFolderLabel()
-        filter.value = filter.value.copy(folderId = id)
+        sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, id) }
     }
 
-    private fun updateFolderLabel() {
-        val name = favoriteDestinations().firstOrNull { it.id == currentFolderId }?.name
-            ?: context.getString(R.string.clipboard_all_favorites)
-        ui.setFavoriteFolder(currentCategory == ClipboardCategory.Favorites, name)
+    private fun selectTab(id: Int) {
+        if (id == ClipboardFolder.HISTORY_ID) {
+            submitCategory(ClipboardCategory.All)
+        } else {
+            saveSelectedFolder(id)
+            submitCategory(ClipboardCategory.Favorites)
+        }
+    }
+
+    private fun selectedTabId(): Int? = when (currentCategory) {
+        ClipboardCategory.All -> ClipboardFolder.HISTORY_ID
+        ClipboardCategory.Favorites -> currentFolderId
+        else -> null
     }
 
     fun setQuery(query: String) {
@@ -334,8 +336,8 @@ internal class ClipboardContent(
                 itemAnimator = null
                 adapter = this@ClipboardContent.adapter
             }
-            setSelectedCategory(currentCategory)
-            setOnCategorySelectedListener(::submitCategory)
+            setSelectedTab(selectedTabId())
+            setOnCategorySelectedListener(::selectTab)
             ItemTouchHelper(object : ItemTouchHelper.Callback() {
                 override fun getMovementFlags(
                     recyclerView: RecyclerView,
@@ -360,7 +362,7 @@ internal class ClipboardContent(
             enableUi.enableButton.setOnClickListener {
                 clipboardEnabledPref.setValue(true)
             }
-            folderButton.setOnClickListener { showFolderMenu() }
+            addFolderButton.setOnClickListener { editFolder(null) }
             deleteAllButton.setOnClickListener {
                 val category = currentCategory
                 service.lifecycleScope.launch {
@@ -377,38 +379,48 @@ internal class ClipboardContent(
     }
 
     private var promptMenu: PopupMenu? = null
+    private var folderPicker: PopupWindow? = null
 
     private fun editFolder(folder: ClipboardFolder?) {
+        val previousCategory = currentCategory
         returnToKeyboard()
         ClipboardFolderEditor.open(service, folder) { id ->
-            id?.let { sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, it) } }
-            restoreFavorites()
+            if (id != null) sharedPreferences.edit { putInt(LAST_OPENED_FOLDER_KEY, id) }
+            restoreCategory(if (id != null) ClipboardCategory.Favorites else previousCategory)
         }
     }
 
-    private fun showFolderMenu() {
+    private fun showFolderMenu(anchor: View, folder: ClipboardFolder) {
         promptMenu?.dismiss()
-        promptMenu = PopupMenu(context, ui.folderButton).apply {
-            menu.item(R.string.clipboard_all_favorites) { submitFolder(null) }
-            favoriteDestinations().forEach { folder ->
-                menu.item(folder.name) { submitFolder(folder.id) }
-            }
-            menu.item(R.string.clipboard_new_folder) {
-                editFolder(null)
-            }
-            namedFolders.firstOrNull { it.id == currentFolderId }?.let { folder ->
-                menu.item(R.string.clipboard_rename_folder) {
-                    editFolder(folder)
-                }
-                menu.item(R.string.clipboard_delete_folder_keep_items) {
-                    service.lifecycleScope.launch {
-                        ClipboardManager.removeFolder(folder.id)
-                    }
-                }
+        promptMenu = PopupMenu(context, anchor).apply {
+            menu.item(R.string.clipboard_rename_folder) { editFolder(folder) }
+            menu.item(R.string.clipboard_delete_folder_keep_items) {
+                service.lifecycleScope.launch { ClipboardManager.removeFolder(folder.id) }
             }
             setOnDismissListener { if (it === promptMenu) promptMenu = null }
             show()
         }
+    }
+
+    private fun showFavoritePicker(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>) {
+        if (!attached || !anchor.isAttachedToWindow) return
+        folderPicker?.dismiss()
+        val popup = ui.favoritePicker(destinations) { destinationId ->
+            folderPicker?.dismiss()
+            service.lifecycleScope.launch {
+                try {
+                    ClipboardManager.moveToFavoriteFolder(entry, destinationId)
+                    service.toast(R.string.clipboard_saved_to_folder)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    service.toast(R.string.save_failed)
+                }
+            }
+        }
+        folderPicker = popup
+        popup.setOnDismissListener { if (folderPicker === popup) folderPicker = null }
+        popup.showAsDropDown(anchor)
     }
 
     private fun promptDeleteAll(category: ClipboardCategory, skipPinned: Boolean) {
@@ -525,11 +537,10 @@ internal class ClipboardContent(
         scope.launch {
             ClipboardManager.favoriteFolders().collectLatest { folders ->
                 namedFolders = folders
-                val selected = currentFolderId
-                if (selected != null && selected != ClipboardFolder.DEFAULT_ID && folders.none { it.id == selected }) {
-                    submitFolder(null)
-                } else {
-                    updateFolderLabel()
+                ui.setFavoriteFolders(folders, ::showFolderMenu)
+                if (currentFolderId != ClipboardFolder.DEFAULT_ID && folders.none { it.id == currentFolderId }) {
+                    saveSelectedFolder(ClipboardFolder.DEFAULT_ID)
+                    submitCategory(currentCategory)
                 }
             }
         }
@@ -550,6 +561,7 @@ internal class ClipboardContent(
         adapter.onDetached()
         scope.cancel()
         promptMenu?.dismiss()
+        folderPicker?.dismiss()
         snackbarInstance?.dismiss()
     }
 
