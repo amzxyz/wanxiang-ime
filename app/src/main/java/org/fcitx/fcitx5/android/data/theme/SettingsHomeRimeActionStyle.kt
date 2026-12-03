@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.appcompat.R as AppCompatR
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.R as MaterialR
+import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
 import org.fcitx.fcitx5.android.databinding.SettingsHomeRimeActionsBinding
 import org.fcitx.fcitx5.android.utils.settingsColor
 
@@ -43,9 +44,8 @@ internal object SettingsHomeRimeActionStyle {
         val surfaceBright = context.settingsColor(MaterialR.attr.colorSurfaceBright)
         val surfaceContainerLow = context.settingsColor(MaterialR.attr.colorSurfaceContainerLow)
         val surfaceContainer = context.settingsColor(MaterialR.attr.colorSurfaceContainer)
-        val onSurface = context.settingsColor(MaterialR.attr.colorOnSurface)
         val onSurfaceVariant = context.settingsColor(MaterialR.attr.colorOnSurfaceVariant)
-        val dark = ThemeManager.isDarkMode
+        val dark = SettingsUiPreferences.isDark(context)
 
         val deployTop = ColorUtils.blendARGB(primary, Color.WHITE, if (dark) 0.16f else 0.28f)
         val deployBottom = ColorUtils.blendARGB(primary, Color.BLACK, if (dark) 0.24f else 0.20f)
@@ -68,14 +68,14 @@ internal object SettingsHomeRimeActionStyle {
 
     fun apply(context: Context, actions: SettingsHomeRimeActionsBinding) {
         val palette = resolve(context)
-        val dark = ThemeManager.isDarkMode
-        actions.settingsRimeRedeployCircle.background = circleSurface(
+        val dark = SettingsUiPreferences.isDark(context)
+        actions.settingsRimeRedeployCircle.background = circleSurface(context,
             intArrayOf(palette.deployTop, palette.deployMid, palette.deployBottom),
             ColorUtils.setAlphaComponent(Color.WHITE, if (dark) 0x70 else 0xA0),
             ColorUtils.setAlphaComponent(palette.onPrimary, 0x35),
             if (dark) 0x28 else 0x42
         )
-        actions.settingsRimeSyncCircle.background = circleSurface(
+        actions.settingsRimeSyncCircle.background = circleSurface(context,
             intArrayOf(palette.syncTop, palette.syncMid, palette.syncBottom),
             ColorUtils.setAlphaComponent(Color.WHITE, if (dark) 0x48 else 0xC0),
             ColorUtils.setAlphaComponent(palette.primary, 0x45),
@@ -93,6 +93,7 @@ internal object SettingsHomeRimeActionStyle {
     }
 
     private fun circleSurface(
+        context: Context,
         colors: IntArray,
         stroke: Int,
         rim: Int,
@@ -100,7 +101,7 @@ internal object SettingsHomeRimeActionStyle {
     ): LayerDrawable {
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
             shape = GradientDrawable.OVAL
-            setStroke(dp(1f), stroke)
+            setStroke(dp(context, 1f), stroke)
         }
         // A translucent upper sheen gives the circle a glass-like light source without a bitmap.
         val gloss = GradientDrawable(
@@ -117,7 +118,7 @@ internal object SettingsHomeRimeActionStyle {
         val innerRim = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
-            setStroke(dp(1f), rim)
+            setStroke(dp(context, 1f), rim)
         }
         return LayerDrawable(arrayOf(base, gloss, innerRim))
     }
@@ -132,6 +133,6 @@ internal object SettingsHomeRimeActionStyle {
         }
     }
 
-    private fun dp(value: Float): Int =
-        (value * android.content.res.Resources.getSystem().displayMetrics.density + 0.5f).toInt()
+    private fun dp(context: Context, value: Float): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
 }
