@@ -300,6 +300,10 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         InputFeedbacks.hapticFeedback(this)
         InputFeedbacks.soundEffect(soundEffect)
         InputFeedbacks.hapticFeedback(this, longPress = true, keyUp = true)
+        performTapAt(x, y)
+    }
+
+    protected open fun performTapAt(x: Float, y: Float) {
         performClick()
     }
 
@@ -433,6 +437,11 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         repeatStarted ||
                         swipeRepeatTriggered ||
                         gestureConsumed)
+                val tapX = pressDownX
+                val tapY = pressDownY
+                val nearDown = !holdSwipeEnabled && !holdCancelledByMovement &&
+                    event.eventTime - pressDownTime in 0L until longPressDelay.toLong() &&
+                    abs(x - tapX) <= touchSlop && abs(y - tapY) <= touchSlop
                 resetState()
                 if (shouldPerformClick) {
                     if (doubleTapEnabled) {
@@ -445,6 +454,8 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                             performClick()
                         }
                         lastClickTime = now
+                    } else if (nearDown) {
+                        performTapAt(tapX, tapY)
                     } else {
                         performClick()
                     }

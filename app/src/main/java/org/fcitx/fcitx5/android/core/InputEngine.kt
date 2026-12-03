@@ -15,6 +15,8 @@ interface InputEngine : FcitxAPI, FcitxLifecycleOwner {
     fun requireInputSession(generation: Long): Boolean
     fun setKeyboardWindowVisible(visible: Boolean) {}
     fun onKeyboardTouchStarted() {}
+    /** Next-code mask from the current settled input. */
+    val preferredTapKeys: Long get() = 0L
     fun captureInputKey(): InputKeyGate.Ticket?
     fun canDeliverInputKey(ticket: InputKeyGate.Ticket): Boolean
     fun releaseInputKey(ticket: InputKeyGate.Ticket)

@@ -1832,6 +1832,12 @@ class TextKeyboard private constructor(
         return layoutPreset(layoutJson, layoutState.ime)?.role == KeyboardRole.ENGLISH
     }
 
+    override fun preferredTapKeys(): Long {
+        if (isPreview || layoutForcedKey != null || isDisplayCapsOn() || isNumericLayoutShowing()) return 0L
+        val keys = FcitxDaemon.preferredTapKeys
+        return if (keys != 0L && !usesDirectKeyPresentation()) keys else 0L
+    }
+
     private fun transformAlphabet(c: String): String {
         return when (capsState) {
             CapsState.None -> c.lowercase()
