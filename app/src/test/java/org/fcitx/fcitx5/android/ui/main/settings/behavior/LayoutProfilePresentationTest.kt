@@ -19,6 +19,8 @@ import org.fcitx.fcitx5.android.input.config.KeyboardCompanions
 import org.fcitx.fcitx5.android.input.config.KeyboardLayoutDefinition
 import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
 import org.fcitx.fcitx5.android.input.config.KeyboardRole
+import org.fcitx.fcitx5.android.input.config.UserConfigFiles
+import org.fcitx.fcitx5.android.ui.common.WrappingActionRow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
 import org.junit.Test
@@ -48,21 +50,33 @@ class LayoutProfilePresentationTest {
         return list
     }
 
-    @Test fun libraryExpandsGroupsInPlaceAboveCreationAndIndependentKeyboards() {
+    private fun bottomActions(activity: TextKeyboardLayoutProfileManagerActivity): WrappingActionRow =
+        ReflectionHelpers.getField(activity, "bottomActions")
+
+    @Test fun libraryShowsBoldSectionsAboveItsActionsAndExpandsGroupsInPlace() {
         val prefs = AppPrefs.getInstance().keyboard
         val bindings = prefs.schemaKeyboardBindings.getValue()
         val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
         try {
             val activity = controller.get()
             val list = awaitList(activity)
+            assertEquals(2, list.childCount)
             val groups = list.getChildAt(0) as LinearLayout
-            assertEquals(activity.getString(R.string.keyboard_library_groups), (groups.getChildAt(0) as TextView).text.toString())
-            assertEquals(activity.getString(R.string.keyboard_library_new_group), (groups.getChildAt(1) as TextView).text.toString())
-            val actions = (list.getChildAt(1) as ViewGroup).descendants.filterIsInstance<TextView>()
-                .map { it.text.toString() }.toList()
-            assertEquals(listOf(activity.getString(R.string.keyboard_library_new_layout),
-                activity.getString(R.string.keyboard_library_import_legacy)), actions)
-            assertEquals(activity.getString(R.string.keyboard_library_layouts), (list.getChildAt(2) as TextView).text.toString())
+            val keyboards = list.getChildAt(1) as LinearLayout
+            val groupsTitle = groups.getChildAt(0) as TextView
+            val keyboardsTitle = keyboards.getChildAt(0) as TextView
+            assertEquals(activity.getString(R.string.keyboard_library_groups), groupsTitle.text.toString())
+            assertEquals(activity.getString(R.string.keyboard_library_layouts), keyboardsTitle.text.toString())
+            assertTrue(groupsTitle.typeface.isBold)
+            assertTrue(keyboardsTitle.typeface.isBold)
+
+            val actions = bottomActions(activity)
+            val page = (list.parent as View).parent as LinearLayout
+            assertSame(actions, page.getChildAt(page.childCount - 1))
+            val buttons = actions.descendants.filterIsInstance<MaterialButton>().toList()
+            assertEquals(listOf(activity.getString(R.string.keyboard_library_new_group),
+                activity.getString(R.string.keyboard_library_new_layout)), buttons.map { it.text.toString() })
+            assertTrue(buttons.all { it.strokeWidth > 0 })
 
             val toggle = groups.descendants.filterIsInstance<TextView>().single { it.text == "中文14键 · 万象" }
             val members = (toggle.parent as LinearLayout).getChildAt(1) as LinearLayout
@@ -108,7 +122,7 @@ class LayoutProfilePresentationTest {
             val groups = list.getChildAt(0) as LinearLayout
             assertFalse(groups.descendants.filterIsInstance<MaterialButton>().any { it.text == main.name })
             assertTrue(list.descendants.filterIsInstance<TextView>().any { it.text == main.name })
-            groups.descendants.filterIsInstance<MaterialButton>().single {
+            bottomActions(activity).descendants.filterIsInstance<MaterialButton>().single {
                 it.text == activity.getString(R.string.keyboard_library_new_group)
             }.performClick()
 
@@ -130,6 +144,42 @@ class LayoutProfilePresentationTest {
         } finally {
             controller.pause().stop().destroy()
             KeyboardLibraryStore.deleteLayout(main.id)
+        }
+    }
+
+    @Test fun legacyImportAppearsOnlyWithAProfileAndImportsIt() {
+        val profile = "旧布局-${KeyboardLibraryStore.newId()}"
+        val file = requireNotNull(UserConfigFiles.textKeyboardLayoutJson(profile))
+        val content = """{"legacy":[[{"type":"SpaceKey"}]]}"""
+        file.parentFile?.mkdirs()
+        file.writeText(content)
+        val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            awaitList(activity)
+            val buttons = bottomActions(activity).descendants.filterIsInstance<MaterialButton>().toList()
+            assertEquals(listOf(
+                R.string.keyboard_library_new_group,
+                R.string.keyboard_library_new_layout,
+                R.string.keyboard_library_import_legacy,
+            ).map { activity.getString(it) }, buttons.map { it.text.toString() })
+            buttons.last().performClick()
+
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            val options = requireNotNull(dialog.listView)
+            val choices = options.adapter
+            val position = (0 until choices.count).single { choices.getItem(it).toString() == profile }
+            options.performItemClick(null, position, choices.getItemId(position))
+            awaitList(activity) { root ->
+                root.descendants.filterIsInstance<TextView>().any { it.text == profile }
+            }
+            assertEquals("legacy", KeyboardLibraryStore.read().layouts.values.single { it.alias == profile }.name)
+            assertEquals(content, file.readText())
+        } finally {
+            controller.pause().stop().destroy()
+            KeyboardLibraryStore.read().layouts.values.singleOrNull { it.alias == profile }
+                ?.let { KeyboardLibraryStore.deleteLayout(it.id) }
+            file.delete()
         }
     }
 

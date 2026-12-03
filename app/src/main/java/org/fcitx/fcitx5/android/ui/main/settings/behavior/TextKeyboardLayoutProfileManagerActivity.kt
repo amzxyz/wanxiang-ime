@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -17,6 +18,7 @@ import androidx.core.view.descendants
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +39,9 @@ import timber.log.Timber
 /** The library manages resources; the editor never applies them implicitly. */
 class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
     private lateinit var list: LinearLayout
+    private lateinit var bottomActions: WrappingActionRow
     private var catalog: KeyboardLayoutCatalog? = null
+    private var legacyProfiles = emptyList<String>()
     private var busy = false
     private val expandedGroups = mutableSetOf<String>()
 
@@ -57,6 +61,11 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         }
         root.addView(ScrollView(this).apply { addView(list) },
             LinearLayout.LayoutParams(-1, 0, 1f))
+        bottomActions = WrappingActionRow(this).apply {
+            setPaddingRelative(dp(16), dp(4), dp(16), dp(8))
+            visibility = View.GONE
+        }
+        root.addView(bottomActions, LinearLayout.LayoutParams(-1, -2))
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }
@@ -80,7 +89,14 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         list.descendants.filterIsInstance<MaterialSpinner>().forEach { it.isEnabled = false }
         lifecycleScope.launch {
             try {
-                catalog = withContext(Dispatchers.IO) { operation() }
+                val (updatedCatalog, profiles) = withContext(Dispatchers.IO) {
+                    val updated = operation()
+                    val availableProfiles = UserConfigFiles.listTextKeyboardLayoutProfiles()
+                        .filter { UserConfigFiles.textKeyboardLayoutJson(it)?.isFile == true }
+                    updated to availableProfiles
+                }
+                catalog = updatedCatalog
+                legacyProfiles = profiles
                 if (successMessage != 0 && !isDestroyed) toast(successMessage)
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) {
@@ -99,9 +115,21 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
     private fun sectionTitle(label: Int) = TextView(this).apply {
         setText(label)
         setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
+        textSize = 18f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(settingsColor(com.google.android.material.R.attr.colorOnSurface))
         setPaddingRelative(dp(12), dp(8), dp(12), dp(4))
         ViewCompat.setAccessibilityHeading(this, true)
     }
+
+    private fun actionButton(label: Int, action: () -> Unit) =
+        MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(label)
+            isAllCaps = false
+            minimumHeight = dp(48)
+            setPaddingRelative(dp(12), paddingTop, dp(12), paddingBottom)
+            setOnClickListener { if (!busy) action() }
+        }
 
     private fun render() {
         list.removeAllViews()
@@ -113,9 +141,6 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         val groupSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(sectionTitle(R.string.keyboard_library_groups))
-            addView(EditorUi.settingRow(context, R.string.keyboard_library_new_group) {
-                if (!busy) chooseCreationSource(layouts, asGroup = true)
-            })
             for (main in groups) {
                 addView(groupCard(data, layouts, main), LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = dp(4)
@@ -123,19 +148,26 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
             }
         }
         list.addView(groupSection)
-        list.addView(WrappingActionRow(this).apply {
-            addView(EditorUi.button(context, R.string.keyboard_library_new_layout, tonal = true) {
-                if (!busy) chooseCreationSource(layouts, asGroup = false)
-            })
-            addView(EditorUi.button(context, R.string.keyboard_library_import_legacy) {
-                if (!busy) importLegacy()
-            })
+        list.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sectionTitle(R.string.keyboard_library_layouts))
+            layouts.forEach { addView(keyboardRow(it)) }
         }, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
-            bottomMargin = dp(8)
         })
-        list.addView(sectionTitle(R.string.keyboard_library_layouts))
-        layouts.forEach { list.addView(keyboardRow(it)) }
+        bottomActions.apply {
+            removeAllViews()
+            addView(actionButton(R.string.keyboard_library_new_group) {
+                chooseCreationSource(layouts, asGroup = true)
+            })
+            addView(actionButton(R.string.keyboard_library_new_layout) {
+                chooseCreationSource(layouts, asGroup = false)
+            })
+            if (legacyProfiles.isNotEmpty()) {
+                addView(actionButton(R.string.keyboard_library_import_legacy) { importLegacy(legacyProfiles) })
+            }
+            isVisible = true
+        }
     }
 
     private fun keyboardRow(layout: KeyboardLayoutDefinition) = LinearLayout(this).apply {
@@ -344,9 +376,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         })
     }
 
-    private fun importLegacy() {
-        val profiles = UserConfigFiles.listTextKeyboardLayoutProfiles()
-            .filter { UserConfigFiles.textKeyboardLayoutJson(it)?.isFile == true }
+    private fun importLegacy(profiles: List<String>) {
         MaterialAlertDialogBuilder(this).setTitle(R.string.keyboard_library_import_legacy)
             .setItems(profiles.toTypedArray()) { _, index ->
                 val name = profiles[index]
