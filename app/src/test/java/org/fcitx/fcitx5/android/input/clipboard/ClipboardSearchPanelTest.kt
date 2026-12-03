@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.ImageButton
+import android.widget.PopupMenu
 import android.widget.PopupWindow
 import android.graphics.drawable.GradientDrawable
 import com.google.android.material.button.MaterialButton
@@ -152,8 +153,40 @@ class ClipboardSearchPanelTest {
         await { session.content.ui.categoryBar.findViewWithTag<View>(workFolder.id) != null }
         val labels = descendants(session.content.ui.categoryBar).filterIsInstance<TextView>().map { it.text.toString() }
         assertEquals(listOf(service.getString(ClipboardCategory.All.titleRes),
-            service.getString(ClipboardCategory.Favorites.titleRes), "+", workFolder.name), labels)
+            service.getString(ClipboardCategory.Favorites.titleRes), workFolder.name, "+"), labels)
         assertNull(shadowOf(service).nextStartedActivity)
+    }
+
+    @Test fun favoriteActionUsesASubmenuOnlyWhenThereAreMultipleDestinations() {
+        val session = open()
+        val context = session.query.context
+        val adapter = session.content.adapter
+        val entry = adapter.snapshot().items.single { it.id == 1 }
+        val favoritesName = context.getString(R.string.clipboard_category_favorites)
+        fun menuFor(item: ClipboardEntry) = PopupMenu(context, session.content.ui.addFolderButton).menu.apply {
+            adapter.addFavoriteDestinationActions(this, context, item, iconTint = 0)
+        }
+
+        await { session.content.ui.categoryBar.findViewWithTag<View>(workFolder.id) != null }
+        val folderAction = menuFor(entry).getItem(0)
+        assertEquals(context.getString(R.string.clipboard_save_to_folder), folderAction.title.toString())
+        val categories = checkNotNull(folderAction.subMenu)
+        assertEquals(listOf(favoritesName, workFolder.name),
+            (0 until categories.size()).map { categories.getItem(it).title.toString() })
+        val move = menuFor(entry.copy(folderId = workFolder.id)).getItem(0)
+        assertFalse(move.hasSubMenu())
+        assertEquals(context.getString(R.string.clipboard_move_to_named_folder, favoritesName), move.title.toString())
+
+        runBlocking { ClipboardManager.removeFolder(workFolder.id) }
+        await { session.content.ui.categoryBar.findViewWithTag<View>(workFolder.id) == null }
+        assertEquals(0, menuFor(entry.copy(folderId = ClipboardFolder.DEFAULT_ID)).size())
+        val menu = menuFor(entry)
+        val add = menu.getItem(0)
+        assertFalse(add.hasSubMenu())
+        assertEquals(context.getString(R.string.add_to_favorites), add.title.toString())
+        assertTrue(menu.performIdentifierAction(add.itemId, 0))
+        await { entry.id !in ids(session) }
+        assertEquals(ClipboardFolder.DEFAULT_ID, runBlocking { database.clipboardDao().get(entry.id)?.folderId })
     }
 
     @Test fun changingFavoriteCategoriesUsesTheSameQueryAndKeepsTheOriginalEditorUntouched() {

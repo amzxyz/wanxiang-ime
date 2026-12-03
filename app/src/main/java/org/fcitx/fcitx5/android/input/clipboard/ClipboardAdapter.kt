@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Patterns
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
@@ -31,6 +32,7 @@ import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.item
 import org.fcitx.fcitx5.android.utils.loadThumbnailBitmap
 import org.fcitx.fcitx5.android.utils.queryFileName
+import org.fcitx.fcitx5.android.utils.subMenu
 import splitties.resources.styledColor
 import kotlin.math.min
 
@@ -196,15 +198,7 @@ abstract class ClipboardAdapter(
             if (entry.pinned) R.drawable.ic_outline_push_pin_24 else R.drawable.ic_baseline_push_pin_24,
             iconTint
         ) { onSetPinned(entry, !entry.pinned) }
-        val destinations = favoriteFolders().filter { it.id != entry.folderId }
-        if (destinations.isNotEmpty()) {
-            val moveLabel = if (entry.isFavorite()) R.string.clipboard_move_to_folder else R.string.clipboard_save_to_folder
-            menu.item(moveLabel, R.drawable.ic_settings_line_folder, iconTint) {
-                anchor.post {
-                    if (anchor.isAttachedToWindow) onChooseFavoriteFolder(anchor, entry, destinations)
-                }
-            }
-        }
+        addFavoriteDestinationActions(menu, anchor.context, entry, iconTint)
         if (!isUriEntry) {
             menu.item(R.string.edit, R.drawable.ic_baseline_edit_24, iconTint) {
                 onEdit(entry.id)
@@ -261,6 +255,32 @@ abstract class ClipboardAdapter(
         popup.show()
     }
 
+    internal fun addFavoriteDestinationActions(menu: Menu, context: Context, entry: ClipboardEntry, iconTint: Int) {
+        val destinations = favoriteFolders().filter { it.id != entry.folderId }
+        when (destinations.size) {
+            0 -> return
+            1 -> {
+                val folder = destinations.single()
+                val title = if (entry.isFavorite()) {
+                    context.getString(R.string.clipboard_move_to_named_folder, folder.name)
+                } else {
+                    context.getString(R.string.add_to_favorites)
+                }
+                menu.item(title, R.drawable.ic_settings_line_folder, iconTint) {
+                    onMoveToFolder(entry, folder.id)
+                }
+            }
+            else -> {
+                val title = if (entry.isFavorite()) R.string.clipboard_move_to_folder else R.string.clipboard_save_to_folder
+                menu.subMenu(title, R.drawable.ic_settings_line_folder, iconTint) {
+                    destinations.forEach { folder ->
+                        item(folder.name) { onMoveToFolder(entry, folder.id) }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onViewRecycled(holder: ViewHolder) {
         holder.thumbnailJob?.cancel()
         holder.thumbnailJob = null
@@ -282,7 +302,7 @@ abstract class ClipboardAdapter(
 
     abstract fun favoriteFolders(): List<ClipboardFolder>
 
-    abstract fun onChooseFavoriteFolder(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>)
+    abstract fun onMoveToFolder(entry: ClipboardEntry, destinationId: Int)
 
     abstract fun onEdit(id: Int)
 

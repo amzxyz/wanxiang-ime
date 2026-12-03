@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -120,8 +119,8 @@ class ClipboardSearchAppearanceTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             groups.layout(0, 0, groups.measuredWidth, groups.measuredHeight)
             val row = groups.getChildAt(0) as LinearLayout
-            assertSame(ui.addFolderButton, row.getChildAt(2))
-            assertEquals(folders.last().id, row.getChildAt(row.childCount - 1).tag)
+            assertSame(ui.addFolderButton, row.getChildAt(row.childCount - 1))
+            assertEquals(folders.last().id, row.getChildAt(row.childCount - 2).tag)
             assertTrue(row.width > groups.width)
             assertTrue(groups.canScrollHorizontally(1) || groups.canScrollHorizontally(-1))
             val chips = children(groups).filterIsInstance<Chip>()
@@ -137,21 +136,19 @@ class ClipboardSearchAppearanceTest {
         }
     }
 
-    @Test fun favoritePickerScrollsDirectlyToTheChosenFolder() {
+    @Test fun addCategoryButtonStaysLastAfterAddingAndRemovingCategories() {
         val ui = ClipboardUi(appContext, keyboard)
-        val folders = listOf(ClipboardFolder(ClipboardFolder.DEFAULT_ID, "收藏")) +
-            (1..14).map { ClipboardFolder(it, "分类$it") }
-        var selected: Int? = null
-        val picker = ui.favoritePicker(folders) { selected = it }
-        val scroller = picker.contentView as HorizontalScrollView
-        scroller.measure(View.MeasureSpec.makeMeasureSpec(picker.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        scroller.layout(0, 0, scroller.measuredWidth, scroller.measuredHeight)
-        val row = scroller.getChildAt(0) as LinearLayout
-        assertEquals(folders.map { it.id }, (0 until row.childCount).map { row.getChildAt(it).tag })
-        assertTrue(scroller.canScrollHorizontally(1))
-        row.getChildAt(row.childCount - 1).performClick()
-        assertEquals(folders.last().id, selected)
+        val row = ui.categoryBar.getChildAt(0) as LinearLayout
+        val links = ClipboardFolder(1, "网址")
+        val work = ClipboardFolder(2, "工作")
+        listOf(emptyList(), listOf(links), listOf(links, work), listOf(work)).forEach { folders ->
+            ui.setFavoriteFolders(folders) { _, _ -> }
+            assertSame(ui.addFolderButton, row.getChildAt(row.childCount - 1))
+            assertEquals(
+                listOf(ClipboardFolder.HISTORY_ID, ClipboardFolder.DEFAULT_ID) + folders.map { it.id },
+                (0 until row.childCount - 1).map { row.getChildAt(it).tag }
+            )
+        }
     }
 
     @Test fun ordinaryKeyboardClipboardKeepsItsOwnThemeColorsAndCompactGroupHeight() {

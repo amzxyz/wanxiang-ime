@@ -13,11 +13,9 @@ import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.ViewAnimator
 import androidx.core.graphics.ColorUtils
@@ -192,11 +190,11 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
         setOnClickListener { onTabSelected(id) }
     }
 
-    private fun LinearLayout.addCategoryButton(button: View, height: Int = if (searchMode) wrapContent else ctx.dp(30)) {
+    private fun LinearLayout.addCategoryButton(button: View, index: Int = childCount) {
+        val height = if (searchMode) wrapContent else ctx.dp(30)
         val spacing = if (searchMode) 4 else 6
-        val margin = if (childCount == 0) 0 else ctx.dp(spacing)
-        addView(button, LinearLayout.LayoutParams(wrapContent, height).apply {
-            marginStart = margin
+        addView(button, index, LinearLayout.LayoutParams(wrapContent, height).apply {
+            if (index > 0) marginStart = ctx.dp(spacing)
         })
     }
 
@@ -220,7 +218,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
                 }
             }
             categoryButtons[folder.id] = tab
-            categoryRow.addCategoryButton(tab)
+            categoryRow.addCategoryButton(tab, index = categoryRow.childCount - 1)
         }
         setSelectedTab(selectedTab)
     }
@@ -247,37 +245,6 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme, private v
             viewAnimator.displayedChild = if (isFavorites) 3 else 1
         }
         setDeleteButtonShown(viewAnimator.displayedChild == 0)
-    }
-
-    fun favoritePicker(folders: List<ClipboardFolder>, onSelected: (Int) -> Unit): PopupWindow {
-        val row = horizontalLayout {
-            gravity = Gravity.CENTER_VERTICAL
-            setPaddingDp(8, 4, 8, 4)
-            folders.forEach { folder ->
-                val choice = createCategoryButton(folder.name).apply {
-                    tag = folder.id
-                    if (this is Chip) isCheckable = false
-                    setOnClickListener { onSelected(folder.id) }
-                }
-                addCategoryButton(choice, ctx.dp(48))
-            }
-        }
-        val viewport = root.width.takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels
-        row.measure(
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val width = minOf(row.measuredWidth, (viewport - ctx.dp(16)).coerceAtLeast(ctx.dp(48)))
-        return PopupWindow(categoryScroller(row), width, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-            elevation = ctx.dp(6).toFloat()
-            setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius = ctx.dp(12).toFloat()
-                setColor(palette.surface)
-                setStroke(ctx.dp(1), palette.outline)
-            })
-        }
     }
 
     fun switchUiByState(state: ClipboardStateMachine.State) {

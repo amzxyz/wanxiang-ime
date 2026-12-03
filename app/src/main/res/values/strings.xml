@@ -136,6 +136,7 @@
     <string name="clipboard_unpin">Unpin</string>
     <string name="clipboard_save_to_folder">Add to Favorites</string>
     <string name="clipboard_move_to_folder">Move to category</string>
+    <string name="clipboard_move_to_named_folder">Move to %1$s</string>
     <string name="clipboard_new_folder">New category</string>
     <string name="clipboard_rename_folder">Rename category</string>
     <string name="clipboard_delete_folder_keep_items">Delete category and keep items</string>

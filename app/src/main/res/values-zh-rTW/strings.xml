@@ -129,6 +129,7 @@
     <string name="clipboard_unpin">取消置頂</string>
     <string name="clipboard_save_to_folder">加入收藏至</string>
     <string name="clipboard_move_to_folder">移到分類</string>
+    <string name="clipboard_move_to_named_folder">移到「%1$s」</string>
     <string name="clipboard_new_folder">新增分類</string>
     <string name="clipboard_rename_folder">重新命名分類</string>
     <string name="clipboard_delete_folder_keep_items">刪除分類並保留項目</string>

@@ -16,7 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupMenu
-import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.core.text.bold
@@ -154,8 +153,18 @@ internal class ClipboardContent(
 
             override fun favoriteFolders() = favoriteDestinations()
 
-            override fun onChooseFavoriteFolder(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>) {
-                showFavoritePicker(anchor, entry, destinations)
+            override fun onMoveToFolder(entry: ClipboardEntry, destinationId: Int) {
+                if (!attached) return
+                service.lifecycleScope.launch {
+                    try {
+                        ClipboardManager.moveToFavoriteFolder(entry, destinationId)
+                        service.toast(R.string.clipboard_saved_to_folder)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        service.toast(R.string.save_failed)
+                    }
+                }
             }
 
             override fun onEdit(id: Int) {
@@ -379,7 +388,6 @@ internal class ClipboardContent(
     }
 
     private var promptMenu: PopupMenu? = null
-    private var folderPicker: PopupWindow? = null
 
     private fun editFolder(folder: ClipboardFolder?) {
         val previousCategory = currentCategory
@@ -400,27 +408,6 @@ internal class ClipboardContent(
             setOnDismissListener { if (it === promptMenu) promptMenu = null }
             show()
         }
-    }
-
-    private fun showFavoritePicker(anchor: View, entry: ClipboardEntry, destinations: List<ClipboardFolder>) {
-        if (!attached || !anchor.isAttachedToWindow) return
-        folderPicker?.dismiss()
-        val popup = ui.favoritePicker(destinations) { destinationId ->
-            folderPicker?.dismiss()
-            service.lifecycleScope.launch {
-                try {
-                    ClipboardManager.moveToFavoriteFolder(entry, destinationId)
-                    service.toast(R.string.clipboard_saved_to_folder)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    service.toast(R.string.save_failed)
-                }
-            }
-        }
-        folderPicker = popup
-        popup.setOnDismissListener { if (folderPicker === popup) folderPicker = null }
-        popup.showAsDropDown(anchor)
     }
 
     private fun promptDeleteAll(category: ClipboardCategory, skipPinned: Boolean) {
@@ -561,7 +548,6 @@ internal class ClipboardContent(
         adapter.onDetached()
         scope.cancel()
         promptMenu?.dismiss()
-        folderPicker?.dismiss()
         snackbarInstance?.dismiss()
     }
 
