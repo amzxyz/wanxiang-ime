@@ -8,7 +8,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -76,6 +79,7 @@ abstract class KeyView(
      * 切换时比对它，不一致就重建视图，否则键面会继续显示基础键的图标。
      */
     open val themedIconSlot: String? get() = null
+    open val themedSharedLetterSlots: List<String> get() = emptyList()
 
     /** Layout-owned labels of the last applied state, not the transformed visible text. */
     internal var renderedAppearance: KeyDef.Appearance = def
@@ -712,10 +716,12 @@ class AltTextKeyView(
      * 叠在图标上层（叠加，而不是各占一半位置）。主题没配该槽位时整层 GONE，键面与
      * 以前完全一致。
      */
-    private val iconSlot: String? = null
+    private val iconSlot: String? = null,
+    override val themedSharedLetterSlots: List<String> = emptyList()
 ) :
     TextKeyView(ctx, theme, def, horizontalGapScale), SwipeHintAwareKeyView {
     override val themedIconSlot: String? get() = iconSlot
+    private val hasThemedIcons get() = iconSlot != null || themedSharedLetterSlots.isNotEmpty()
     private enum class AltTextLayoutMode {
         TopRight,
         TopCenter,
@@ -1010,7 +1016,7 @@ class AltTextKeyView(
      * 居中，图标也不动。每次布局都重设上下约束，避免从底部模式切到其它模式时留下旧锚点。
      */
     private fun applyIconLayerPosition(mode: AltTextLayoutMode) {
-        if (iconSlot == null) return
+        if (!hasThemedIcons) return
         val bottomLabel = when (mode) {
             AltTextLayoutMode.Bottom -> altText
             AltTextLayoutMode.DirectionalDownBottom -> altText1
@@ -1310,13 +1316,16 @@ class AltTextKeyView(
         lastGestureLayoutMode = null
         lastMoveMainTextForAltLabel = null
         applyLayout()
+        if (img.visibility == View.VISIBLE && themedSharedLetterSlots.isNotEmpty()) {
+            updateIconContentDescription()
+        }
     }
 
     /**
      * 重新解析主题图标（切主题 / 切图标主题时由 BaseKeyboard.refreshIconTheme 调用）。
      */
     fun reapplyIconThemeOverride() {
-        if (iconSlot == null) return
+        if (!hasThemedIcons) return
         if (iconSizePx > 0) applyIconDrawable(iconSizePx)
         lastLayoutMode = null
         lastGestureLayoutMode = null
@@ -1326,7 +1335,7 @@ class AltTextKeyView(
     /**
      * 按当前键面尺寸调整图标层，返回是否真的改了布局。
      *
-     * 图标盒只由键高决定，与键宽无关。主题里的图标共用同一个 viewBox（水彩是
+     * 单图标盒只由键高决定。主题里的图标共用同一个 viewBox（水彩是
      * 0 0 66.4 66.4），同一个框才能画出同一个大小；以前按 min(宽, 高) 取框，?123
      * 这类宽键的框比字母键大一半，同一张图在宽键上就大一圈。键太矮时按比例收一次，
      * 免得图标顶出键面。
@@ -1338,15 +1347,28 @@ class AltTextKeyView(
         width: Int = appearanceView.measuredWidth,
         height: Int = appearanceView.measuredHeight
     ): Boolean {
-        if (iconSlot == null) return false
+        if (!hasThemedIcons) return false
         if (width <= 0 || height <= 0) return false
         val fixed = (KEY_ICON_SIZE_DP * resources.displayMetrics.density).roundToInt()
         val raw = min(fixed, (height * KEY_ICON_MAX_RATIO).roundToInt())
-        val size = max(8, raw / 8 * 8)
-        if (size == iconSizePx) return false
+        val count = themedSharedLetterSlots.size
+        val gap = dp(1)
+        val size: Int
+        val layerWidth: Int
+        if (count == 0) {
+            size = max(8, raw / 8 * 8)
+            layerWidth = size
+        } else {
+            val totalGap = gap * (count - 1)
+            val faceWidth = (measuredWidth * (1f - layoutMarginLeft - layoutMarginRight)).roundToInt()
+            val available = (min(width, faceWidth) - 2 * hMargin - totalGap).coerceAtLeast(0)
+            size = min(raw, available / count) / 8 * 8
+            layerWidth = if (size > 0) count * size + totalGap else 0
+        }
+        if (size == iconSizePx && layerWidth == img.layoutParams.width) return false
         iconSizePx = size
         img.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            this.width = size
+            this.width = layerWidth
             this.height = size
         }
         applyIconDrawable(size)
@@ -1354,10 +1376,13 @@ class AltTextKeyView(
     }
 
     private fun applyIconDrawable(sizePx: Int) {
-        val slot = iconSlot ?: return
         val ink = iconTextColor()
         iconInkColor = ink
-        val info = IconThemeManager.resolveIconDrawableInfo(slot, sizePx, ink)
+        val info = when {
+            sizePx == 0 -> null
+            iconSlot != null -> IconThemeManager.resolveIconDrawableInfo(iconSlot, sizePx, ink)
+            else -> resolveSharedLetterIcons(sizePx, ink)?.let { IconThemeManager.IconDrawableInfo(it, false) }
+        }
         if (info == null) {
             iconThemeTintWithTheme = null
             img.setImageDrawable(null)
@@ -1374,7 +1399,22 @@ class AltTextKeyView(
         // 有图标时主字符让位：图标就是键面主体，文字副标签仍叠在上层。
         mainText.visibility = View.GONE
         // 主字符 GONE 之后 TalkBack 就只剩副标签可读了，把字母挂到键的无障碍描述上。
+        updateIconContentDescription()
+    }
+
+    private fun updateIconContentDescription() {
         contentDescription = mainText.text?.toString()?.takeIf { it.isNotBlank() }
+            ?: themedSharedLetterSlots.takeIf { it.isNotEmpty() }?.joinToString(" ") {
+                it.substringAfterLast('.').uppercase()
+            }
+    }
+
+    private fun resolveSharedLetterIcons(sizePx: Int, ink: Int): Drawable? {
+        val letters = themedSharedLetterSlots.map { slot ->
+            val icon = IconThemeManager.resolveIconDrawableInfo(slot, sizePx, ink) ?: return null
+            icon.drawable.apply { if (icon.tintWithTheme) setTint(ink) }
+        }
+        return SharedLetterIcons(letters, sizePx, dp(1))
     }
 
     /** 图标层该用的文字色：多色图标拿它替换近黑笔画，单色图标直接 tint 成这个颜色。 */
@@ -1452,7 +1492,7 @@ class AltTextKeyView(
         applyIconTint()
         // 多色图标的近黑笔画是按旧文字色烧进位图的，主题一换就得按新颜色重新光栅化；
         // 单色图标靠 tint，不受影响。
-        if (iconThemeTintWithTheme == false && iconSlot != null && iconSizePx > 0 &&
+        if (iconThemeTintWithTheme == false && iconSizePx > 0 &&
             iconInkColor != iconTextColor()
         ) {
             applyIconDrawable(iconSizePx)
@@ -1460,6 +1500,46 @@ class AltTextKeyView(
         lastLayoutMode = null
         lastGestureLayoutMode = null
         applyLayout()
+    }
+
+    private class SharedLetterIcons(
+        private val letters: List<Drawable>,
+        private val cellSize: Int,
+        private val gap: Int
+    ) : Drawable() {
+        override fun getIntrinsicWidth(): Int = letters.size * cellSize + (letters.size - 1) * gap
+        override fun getIntrinsicHeight(): Int = cellSize
+
+        override fun onBoundsChange(bounds: Rect) {
+            val scale = bounds.width().toFloat() / intrinsicWidth
+            val width = cellSize * scale
+            letters.forEachIndexed { index, glyph ->
+                val left = bounds.left + (cellSize + gap) * scale * index
+                val glyphWidth = glyph.intrinsicWidth.takeIf { it > 0 } ?: cellSize
+                val glyphHeight = glyph.intrinsicHeight.takeIf { it > 0 } ?: cellSize
+                val fit = min(width / glyphWidth, bounds.height().toFloat() / glyphHeight)
+                val x = left + (width - glyphWidth * fit) / 2
+                val y = bounds.top + (bounds.height() - glyphHeight * fit) / 2
+                glyph.setBounds(
+                    x.roundToInt(), y.roundToInt(),
+                    (x + glyphWidth * fit).roundToInt(), (y + glyphHeight * fit).roundToInt()
+                )
+            }
+        }
+
+        override fun draw(canvas: Canvas) = letters.forEach { it.draw(canvas) }
+
+        override fun setAlpha(alpha: Int) {
+            letters.forEach { it.alpha = alpha }
+            invalidateSelf()
+        }
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            letters.forEach { it.colorFilter = colorFilter }
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Drawable")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     private companion object {

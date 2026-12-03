@@ -20,6 +20,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorForm
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder.Companion.SHARED_KEY_TYPE
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.MacroEditorDialogFragment
 import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeColorEditorActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.adapter.KeyboardLayoutAdapter
@@ -42,6 +43,18 @@ class KeyEditorFormTest {
 
     private fun options(key: Map<String, Any?>) = Intent().putExtra(
         KeyEditorForm.EXTRA_KEY_DATA, KeyEditorForm.toSerializableMap(key))
+
+    private fun keyTypeFixture(type: String): Map<String, Any?> = buildMap {
+        put("type", type)
+        put("main", "a")
+        put("alt", "A")
+        put("label", "Key")
+        put("rowHeightPercent", 22f)
+        if (type == SHARED_KEY_TYPE) {
+            put("sharedLetters", listOf("w", "e"))
+            put("tap", mapOf("macro" to listOf(mapOf("type" to "text", "text" to "2"))))
+        }
+    }
 
     private fun field(form: KeyEditorForm, label: String): EditText {
         return (form.view as ViewGroup).descendants.filterIsInstance<TextInputLayout>()
@@ -75,13 +88,13 @@ class KeyEditorFormTest {
 
     @Test fun everyKeyTypeKeepsGeometryAndColorThroughTheSharedForm() = page { activity ->
         for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
-            val key = mutableMapOf<String, Any?>("type" to type, "weight" to 0.25f,
-                "rowHeightPercent" to 22f, "splitAfter" to true, "textColor" to -16711936,
-                "main" to "a", "alt" to "A", "label" to "Key")
+            val key = keyTypeFixture(type) +
+                mapOf("weight" to 0.25f, "splitAfter" to true, "textColor" to -16711936)
             val form = KeyEditorForm(activity, options(key))
             val result = form.validatedDraft(false)
             assertNotNull(type, result)
-            assertEquals(type, result!!["type"])
+            val expectedType = if (type == SHARED_KEY_TYPE) "MacroKey" else type
+            assertEquals(expectedType, result!!["type"])
             assertEquals(type, 0.25f, result["weight"])
             assertEquals(type, 22f, result["rowHeightPercent"])
             assertEquals(type, true, result["splitAfter"])
@@ -222,7 +235,7 @@ class KeyEditorFormTest {
 
     @Test fun splitBoundaryCanBeSetAndClearedForEveryKeyTypeAndRestoredAfterRecreation() = page { activity ->
         for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
-            val args = options(mapOf("type" to type, "main" to "a", "alt" to "A", "label" to "Key", "rowHeightPercent" to 22f))
+            val args = options(keyTypeFixture(type))
             val form = KeyEditorForm(activity, args)
             activity.setContentView(form.view)
             val checkbox = splitCheckbox(form.view as ViewGroup)
@@ -284,6 +297,43 @@ class KeyEditorFormTest {
         val result = KeyEditorForm(activity, options(key)).validatedDraft(false)
         assertNotNull(result)
         assertEquals("keys.letter.q", result!!["iconSlot"])
+    }
+
+    @Test fun sharedKeyKeepsTheTapActionSeparateFromItsOrderedLetters() = page { activity ->
+        val args = options(mapOf("type" to SHARED_KEY_TYPE, "displayText" to "快捷"))
+        var launched: Intent? = null
+        val form = KeyEditorForm(activity, args, launchMacro = { launched = it })
+        activity.setContentView(form.view)
+        val letters = activity.getString(R.string.layout_editor_shared_letters)
+        val memberField = field(form, letters)
+        memberField.setText("C，A B")
+        assertNull(form.validatedDraft(false))
+        val title = activity.getString(R.string.layout_editor_shared_key_send)
+        val tapRow = (form.view as ViewGroup).descendants.filterIsInstance<LinearLayout>().single {
+            it.childCount == 3 && (it.getChildAt(0) as? TextView)?.text == title
+        }
+        tapRow.getChildAt(2).performClick()
+        assertEquals("tap", launched?.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
+
+        val recreated = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+        val steps = arrayListOf<Map<*, *>>(
+            mapOf("type" to "tap", "keys" to listOf(mapOf("fcitx" to "2")))
+        )
+        recreated.acceptMacroResult(ActivityResult(Activity.RESULT_OK, Intent()
+            .putExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN, "tap")
+            .putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps)))
+
+        val saved = requireNotNull(recreated.validatedDraft(false))
+        assertEquals("MacroKey", saved["type"])
+        assertEquals(listOf("c", "a", "b"), saved["sharedLetters"])
+        assertEquals("C A B", saved["label"])
+        assertEquals("快捷", saved["displayText"])
+        assertEquals(steps, (saved["tap"] as Map<*, *>)["macro"])
+
+        val reopened = KeyEditorForm(activity, options(saved + ("altLabel" to "快捷动作")))
+        assertEquals("快捷动作", reopened.validatedDraft(false)?.get("altLabel"))
+        field(reopened, letters).setText("a A")
+        assertNull(reopened.validatedDraft(false))
     }
 
     /**

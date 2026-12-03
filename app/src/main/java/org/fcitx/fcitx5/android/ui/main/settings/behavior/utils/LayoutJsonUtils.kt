@@ -151,6 +151,7 @@ object LayoutJsonUtils {
         "main",
         "alt",
         "displayText",
+        "sharedLetters",
         "label",
         "altLabel",
         "subLabel",
@@ -429,6 +430,9 @@ object LayoutJsonUtils {
             main = obj["main"]?.jsonPrimitive?.contentOrNull,
             alt = obj["alt"]?.jsonPrimitive?.contentOrNull,
             displayText = obj["displayText"],  // AlphabetKey 和 MacroKey 共用
+            sharedLetters = (obj["sharedLetters"] as? JsonArray)?.map { letter ->
+                (letter as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }?.let(::normalizeSharedKeyLetters),
             label = obj["label"]?.jsonPrimitive?.contentOrNull,
             altLabel = obj["altLabel"]?.jsonPrimitive?.contentOrNull,
             longPressLabel = obj["longPressLabel"]?.jsonPrimitive?.contentOrNull,
@@ -956,7 +960,8 @@ object LayoutJsonUtils {
          * 覆盖键型自带的槽位；留空表示沿用键型默认。
          */
         val iconSlot: String? = null,
-        val composeOverride: KeyJson? = null
+        val composeOverride: KeyJson? = null,
+        val sharedLetters: List<String>? = null
     )
 
     private fun putDirectionalSwipeFieldsForKey(
@@ -1148,6 +1153,7 @@ object LayoutJsonUtils {
             json["splitRowDisabled"] = true
         }
         keyDef.iconSlotOverride?.let { json["iconSlot"] = it }
+        keyDef.sharedLetters?.let { json["sharedLetters"] = it }
 
         return json
     }
@@ -1491,6 +1497,9 @@ object LayoutJsonUtils {
         if (key.splitAfter == true) keyDef.splitAfter = true
         if (key.splitRowDisabled == true) keyDef.splitRowDisabled = true
         key.iconSlot?.let { keyDef.iconSlotOverride = it }
+        if (key.sharedLetters != null && (keyDef is AlphabetKey || keyDef is MacroKey)) {
+            keyDef.sharedLetters = key.sharedLetters
+        }
         key.composeOverride?.let { override ->
             val overrideDef = createKeyDef(
                 override.copy(composeOverride = null, weight = null, rowHeightPercent = null),

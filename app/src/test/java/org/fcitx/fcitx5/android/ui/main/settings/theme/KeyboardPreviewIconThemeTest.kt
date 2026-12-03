@@ -4,6 +4,9 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.View
@@ -80,6 +83,55 @@ class KeyboardPreviewIconThemeTest {
                     "The preview should render the selected SVG, not retain the old letter glyph",
                     letter.img.drawable is BitmapDrawable
                 )
+            }
+        } finally {
+            IconThemeManager.selectTheme(previousTheme)
+            preview.dispose()
+            activity.finish()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun sharedLetterIconsUseDeclaredOrderAndRequireEveryMemberIcon() {
+        val context = RuntimeEnvironment.getApplication()
+        SplitKeyboardStateManager.init(context)
+        val previousTheme = IconThemeManager.activeTheme
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val preview = KeyboardPreviewUi(activity, ThemePreset.PixelLight)
+        val sharedLayout = Json.parseToJsonElement("""
+            {"rime":{"default":[[
+              {"type":"AlphabetKey","main":"q","alt":"1","displayText":"快捷",
+                "sharedLetters":["e","w"],"weight":1}
+            ]]}}
+        """.trimIndent()).jsonObject
+        try {
+            IconThemeManager.selectTheme(IconTheme.default())
+            activity.setContentView(preview.root)
+            TextKeyboard.withPreviewLayout(sharedLayout) {
+                preview.setTheme(ThemePreset.PixelLight)
+                shadowOf(Looper.getMainLooper()).idle()
+                val alphabet = preview.root.allViews.filterIsInstance<TextKeyboard>().single()
+                    .allViews.filterIsInstance<AltTextKeyView>().single()
+                val partial = mapOf("keys.letter.q" to svg("#00FF00"), "keys.letter.e" to svg("#FF00FF"))
+                IconThemeManager.selectTheme(IconTheme(name = "preview-shared-partial", icons = partial))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(View.GONE, alphabet.img.visibility)
+                assertEquals(View.VISIBLE, alphabet.mainText.visibility)
+                assertEquals("快捷", alphabet.mainText.text.toString())
+
+                IconThemeManager.selectTheme(IconTheme(
+                    name = "preview-shared-complete", icons = partial + ("keys.letter.w" to svg("#00FFFF"))
+                ))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(View.VISIBLE, alphabet.img.visibility)
+                assertEquals(View.GONE, alphabet.mainText.visibility)
+                val group = requireNotNull(alphabet.img.drawable)
+                val bitmap = Bitmap.createBitmap(group.intrinsicWidth, group.intrinsicHeight, Bitmap.Config.ARGB_8888)
+                group.setBounds(0, 0, bitmap.width, bitmap.height)
+                group.draw(Canvas(bitmap))
+                assertEquals(Color.MAGENTA, bitmap.getPixel(bitmap.width / 4, bitmap.height / 2))
+                assertEquals(Color.CYAN, bitmap.getPixel(bitmap.width * 3 / 4, bitmap.height / 2))
             }
         } finally {
             IconThemeManager.selectTheme(previousTheme)

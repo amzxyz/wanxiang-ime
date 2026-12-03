@@ -10,6 +10,9 @@ import java.io.File
 
 class KeyboardLayoutCatalogTest {
     private val rows = JsonArray(listOf(JsonArray(listOf(JsonObject(mapOf("type" to JsonPrimitive("SpaceKey")))))))
+    private fun withoutSharedLetters(row: JsonElement) =
+        JsonArray(row.jsonArray.map { key -> JsonObject(key.jsonObject - "sharedLetters") })
+
     private fun keyboard(id: String, role: KeyboardRole = KeyboardRole.CHINESE) =
         KeyboardLayoutDefinition(id, id, role, rows)
     private val catalog = KeyboardLayoutCatalog(KeyboardLayoutLibrary(listOf(
@@ -100,7 +103,8 @@ class KeyboardLayoutCatalogTest {
             assertEquals(digits.map { "KP_$it" }, rows.first().jsonArray.map {
                 it.jsonObject.getValue("sym").jsonPrimitive.content
             })
-            val previousRows = (if (id == "builtin-zh-17") rows.drop(1) else rows).toMutableList()
+            val previousRows = (if (id == "builtin-zh-17") rows.drop(1) else rows)
+                .map(::withoutSharedLetters).toMutableList<JsonElement>()
             val previousBottom = previousRows.last().jsonArray.toMutableList()
             for ((index, width) in mapOf(1 to 0.15, 2 to 0.12, 4 to 0.12)) {
                 previousBottom[index] = JsonObject(previousBottom[index].jsonObject + ("weight" to JsonPrimitive(width)))
@@ -121,7 +125,10 @@ class KeyboardLayoutCatalogTest {
                 customTop[0] = JsonObject(customTop[0].jsonObject + ("displayText" to JsonPrimitive("自定义")))
                 previousRows[0] = JsonArray(customTop)
                 val custom = saved(previousRows)
-                assertSame(custom, BuiltinLayoutCatalog.refreshPresetRows(custom, current))
+                val updatedRows = BuiltinLayoutCatalog.refreshPresetRows(custom, current)
+                    .content.jsonObject.getValue("default").jsonArray
+                assertEquals(previousRows.size, updatedRows.size)
+                assertEquals(customTop[0], updatedRows.first().jsonArray.first())
             }
         }
     }
@@ -173,14 +180,18 @@ class KeyboardLayoutCatalogTest {
         val preset = builtins.layouts.getValue("builtin-zh-14")
         val content = preset.content.jsonObject
         val height = JsonObject(mapOf("keyboard_height_percent" to JsonPrimitive(32)))
-        val old = preset.copy(alias = "原布局", content = JsonObject(content + ("__meta__" to height)))
+        val oldRows = JsonArray(content.getValue("default").jsonArray.map(::withoutSharedLetters))
+        val old = preset.copy(alias = "原布局", content = JsonObject(content + mapOf(
+            "__meta__" to height, "default" to oldRows
+        )))
         val refreshed = BuiltinLayoutCatalog.refreshPresetRows(old, preset)
         assertEquals(old.alias, refreshed.alias)
         assertEquals(JsonPrimitive(32), refreshed.content.jsonObject.getValue("__meta__").jsonObject["keyboard_height_percent"])
         assertEquals(AuxBarConfig.parse(preset.content), AuxBarConfig.parse(refreshed.content))
         val disabled = BuiltinLayoutCatalog.preserveAuxBarChoice(old, preset)
-        assertNull(AuxBarConfig.parse(disabled.content))
-        assertSame(disabled, BuiltinLayoutCatalog.refreshPresetRows(disabled, preset))
+        val updatedDisabled = BuiltinLayoutCatalog.refreshPresetRows(disabled, preset)
+        assertNull(AuxBarConfig.parse(updatedDisabled.content))
+        assertEquals(content["default"], updatedDisabled.content.jsonObject["default"])
     }
 
     @Test fun old26KeyBottomRowUpgradesOnlyWhenStillUnedited() {
@@ -215,7 +226,7 @@ class KeyboardLayoutCatalogTest {
             """{"type":"AlphabetKey","main":"M","alt":";","displayText":"M","weight":0.14}"""
         )
         val oldEditRow = JsonArray(editRow.map { entry ->
-            val key = entry.jsonObject
+            val key = JsonObject(entry.jsonObject - "sharedLetters")
             if (key["label"]?.jsonPrimitive?.content == "M") return@map previousM
             val label = key["swipeDownLabel"]?.jsonPrimitive?.content ?: return@map key
             val action = key.getValue("swipeDown").jsonObject.getValue("macro").jsonArray.single()
@@ -240,7 +251,8 @@ class KeyboardLayoutCatalogTest {
         val old = layoutWithRow(editRowIndex, oldEditRow)
         assertEquals(preset, BuiltinLayoutCatalog.refreshPresetRows(old, preset))
         val recent = layoutWithRow(editRowIndex, JsonArray(editRow.map { entry ->
-            if (entry.jsonObject["label"]?.jsonPrimitive?.content == "M") previousM else entry
+            if (entry.jsonObject["label"]?.jsonPrimitive?.content == "M") previousM
+            else JsonObject(entry.jsonObject - "sharedLetters")
         }))
         assertEquals(preset, BuiltinLayoutCatalog.refreshPresetRows(recent, preset))
 

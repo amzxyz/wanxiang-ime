@@ -149,6 +149,44 @@ class LayoutJsonUtilsTest {
         assertEquals("Q", keys[0].label)
     }
 
+    @Test
+    fun sharedLetterSlotsRoundTripWithoutChangingLabelsAndSendActions() {
+        val key = LayoutJsonUtils.parseKeyJsonArray(row("""
+            [{
+              "type": "MacroKey", "label": "2", "displayText": "快捷",
+              "tap": {"macro": [{"type": "tap", "keys": [{"fcitx": "2"}]}]},
+              "sharedLetters": ["C", "a", "B"],
+              "composeOverride": {
+                "type": "AlphabetKey", "main": "x", "alt": "3",
+                "sharedLetters": ["d", "E"], "iconSlot": "keys.letter.x"
+              }
+            }]
+        """.trimIndent())).single()
+        val def = LayoutJsonUtils.createKeyDef(key) as MacroKey
+        assertEquals("快捷", def.displayText)
+        assertEquals(KeyRef.Fcitx("2"), (def.tap.steps.single() as MacroStep.Tap).keys.single())
+        assertEquals(listOf("keys.letter.c", "keys.letter.a", "keys.letter.b"), def.effectiveSharedLetterSlots)
+        val compose = requireNotNull(def.composeOverride)
+        assertEquals("keys.letter.x", compose.effectiveIconSlot)
+        assertTrue(compose.effectiveSharedLetterSlots.isEmpty())
+
+        val serialized = LayoutJsonUtils.keyDefToJson(def)
+        assertEquals(listOf("c", "a", "b"), serialized["sharedLetters"])
+        assertEquals(listOf("d", "e"), (serialized["composeOverride"] as Map<*, *>)["sharedLetters"])
+    }
+
+    @Test
+    fun malformedOrDuplicateSharedLettersKeepTheOrdinaryLetterIcon() {
+        for (invalid in listOf("""["w", "W"]""", """["w", {}]""", """["w", "1"]""", """["w"]""")) {
+            val key = LayoutJsonUtils.parseKeyJsonArray(row("""
+                [{"type": "AlphabetKey", "main": "q", "alt": "1", "sharedLetters": $invalid}]
+            """.trimIndent())).single()
+            val def = requireNotNull(LayoutJsonUtils.createKeyDef(key))
+            assertEquals("keys.letter.q", def.effectiveIconSlot)
+            assertTrue(def.effectiveSharedLetterSlots.isEmpty())
+        }
+    }
+
     /** parseLayoutRows (editor path) skips the same malformed elements. */
     @Test
     fun parseLayoutRowsSkipsMalformedElements() {

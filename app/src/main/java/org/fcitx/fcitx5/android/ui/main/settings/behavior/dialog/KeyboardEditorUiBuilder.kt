@@ -51,9 +51,10 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
     companion object {
         private const val DIALOG_LABEL_TEXT_SIZE_SP = 13f
         private const val DIALOG_CONTENT_TEXT_SIZE_SP = 14f
+        internal const val SHARED_KEY_TYPE = "SharedKey"
 
         /**
-         * 按键类型的**配置值**，这些字符串会写进布局 JSON，必须保持英文原名。
+         * 按键类型的编辑器选项。共键选项以带共键字母的 MacroKey 保存在布局里。
          *
          * 下拉框显示的是「英文名 + 本地化说明」（见 [KEY_TYPE_LABELS] 与
          * [describeKeyType]）；读取选中项一律按位置查本数组，不要读 `selectedItem`
@@ -73,7 +74,8 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
             "NumPadKey",
             "MiniSpaceKey",
             "PlaceholderKey",
-            "MacroKey"
+            "MacroKey",
+            SHARED_KEY_TYPE
         )
 
         /**
@@ -95,7 +97,8 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
             R.string.text_keyboard_layout_key_type_numpad,
             R.string.text_keyboard_layout_key_type_mini_space,
             R.string.text_keyboard_layout_key_type_placeholder,
-            R.string.text_keyboard_layout_key_type_macro
+            R.string.text_keyboard_layout_key_type_macro,
+            R.string.layout_editor_shared_key
         )
 
         val SWITCH_TARGET_OPTIONS = listOf(
@@ -136,12 +139,12 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
      * 下拉框显示英文类型名和简洁的本地化名称；选中值按位置取 [KEY_TYPES]。
      *
      * @param container Parent container
-     * @param keyData Current key data
+     * @param currentType Current editor key type
      * @return Spinner instance
      */
     fun setupTypeSpinner(
         container: LinearLayout,
-        keyData: Map<String, Any?>
+        currentType: String
     ): Spinner {
         val typeLabel = TextView(activity).apply {
             text = activity.getString(R.string.text_keyboard_layout_key_type)
@@ -171,7 +174,6 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
                 label(position, convertView, true)
         }
 
-        val currentType = keyData["type"] as? String ?: "AlphabetKey"
         val typePosition = KEY_TYPES.indexOf(currentType)
         if (typePosition >= 0) typeSpinner.setSelection(typePosition)
 
@@ -192,6 +194,7 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
         val type = KEY_TYPES.getOrNull(index) ?: return ""
         val labelRes = KEY_TYPE_LABELS.getOrNull(index)
             ?: return type
+        if (type == SHARED_KEY_TYPE) return activity.getString(labelRes)
         return activity.getString(R.string.text_keyboard_layout_key_type_format, type, activity.getString(labelRes))
     }
 

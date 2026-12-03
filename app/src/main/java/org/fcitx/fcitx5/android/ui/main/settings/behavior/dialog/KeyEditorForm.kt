@@ -9,6 +9,7 @@ import org.fcitx.fcitx5.android.ui.common.setSettingsChoices
 
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
 
 import android.content.Intent
@@ -30,6 +31,8 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.SystemColorResourceId
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeMonet
+import org.fcitx.fcitx5.android.input.keyboard.normalizeSharedKeyLetters
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyboardEditorUiBuilder.Companion.SHARED_KEY_TYPE
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
 import org.fcitx.fcitx5.android.ui.main.settings.theme.SystemColorResourcePickerDialog
 import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeColorEditorActivity
@@ -145,7 +148,9 @@ class KeyEditorForm(
     private lateinit var typeSpinner: Spinner
     private lateinit var fieldsContainer: LinearLayout
     private var selectedType: String = "AlphabetKey"
+    private val storageType get() = if (selectedType == SHARED_KEY_TYPE) "MacroKey" else selectedType
     private var splitAfterCheckBox: android.widget.CheckBox? = null
+    private var sharedLettersEdit: EditText? = null
 
     private var alphabetMainEdit: EditText? = null
     private var alphabetAltEdit: EditText? = null
@@ -337,9 +342,9 @@ class KeyEditorForm(
         inheritedBaseKeyColorData = serializableExtraCompat<HashMap<String, Any?>>(intent, EXTRA_BASE_KEY_COLOR_DATA)
             ?.toMutableMap()
             ?: mutableMapOf()
-        selectedType = intent.getStringExtra(EXTRA_FIXED_TYPE)
-            ?: keyData["type"] as? String
-            ?: "AlphabetKey"
+        val type = intent.getStringExtra(EXTRA_FIXED_TYPE) ?: keyData["type"] as? String ?: "AlphabetKey"
+        val sharedLetters = (keyData["sharedLetters"] as? List<*>)?.let(::normalizeSharedKeyLetters)
+        selectedType = if (type == "MacroKey" && !sharedLetters.isNullOrEmpty()) SHARED_KEY_TYPE else type
         keyData["type"] = selectedType
         // 占位键的「自定义颜色」开关：显式写了 transparent=false 就是开着；此外只要这份
         // 键数据里**本来就有颜色取值**（手写 JSON 的情况，用户可能没写 transparent），
@@ -358,7 +363,7 @@ class KeyEditorForm(
 
     private fun buildForm() {
         contentContainer.removeAllViews()
-        typeSpinner = uiBuilder.setupTypeSpinner(contentContainer, keyData)
+        typeSpinner = uiBuilder.setupTypeSpinner(contentContainer, selectedType)
         if (lockTypeSelection) {
             typeSpinner.isEnabled = false
             typeSpinner.alpha = 0.6f
@@ -401,6 +406,7 @@ class KeyEditorForm(
 
         fieldsContainer.removeAllViews()
         splitAfterCheckBox = null
+        sharedLettersEdit = null
         alphabetMainEdit = null
         alphabetAltEdit = null
         alphabetWeightEdit = null
@@ -457,7 +463,7 @@ class KeyEditorForm(
             macroDisplayTextModeItems.addAll(items)
         }
 
-        when (selectedType) {
+        when (storageType) {
             "AlphabetKey" -> {
                 val mainEdit = uiBuilder.createEditField(
                     getString(R.string.text_keyboard_layout_key_main),
@@ -469,6 +475,7 @@ class KeyEditorForm(
                 )
                 fieldsContainer.addView(mainEdit.first)
                 fieldsContainer.addView(altEdit.first)
+                addSharedLettersField(required = false)
                 if (!disableWeightEditing) {
                     val weightEdit = uiBuilder.createEditField(
                         getString(R.string.text_keyboard_layout_key_weight),
@@ -629,10 +636,16 @@ class KeyEditorForm(
             }
 
             "MacroKey" -> {
+                val isSharedKey = selectedType == SHARED_KEY_TYPE
+                if (isSharedKey) addSharedLettersField(required = true)
                 val labelEdit = uiBuilder.createEditField(
                     getString(R.string.text_keyboard_layout_key_label),
                     keyData["label"] as? String ?: ""
                 )
+                if (isSharedKey) {
+                    (labelEdit.first.getChildAt(0) as TextInputLayout).placeholderText =
+                        getString(R.string.layout_editor_shared_key_label_hint)
+                }
                 val longPressLabelEdit = uiBuilder.createEditField(
                     getString(R.string.text_keyboard_layout_longpress_label),
                     keyData["longPressLabel"] as? String ?: ""
@@ -691,11 +704,15 @@ class KeyEditorForm(
                 macroSwipeDownStepsData = swipeDownMacroSteps
                 macroLongPressStepsData = longPressMacroSteps
 
+                val tapTitle = getString(
+                    if (isSharedKey) R.string.layout_editor_shared_key_send
+                    else R.string.text_keyboard_layout_macro_tap_event
+                )
                 createMacroEditorButton(
-                    title = getString(R.string.text_keyboard_layout_macro_tap_event),
+                    title = tapTitle,
                     previewText = buildMacroPreview(tapMacroSteps),
                     onClick = {
-                        openMacroEditor(macroTapStepsData, getString(R.string.text_keyboard_layout_macro_tap_event), SLOT_TAP) { newSteps ->
+                        openMacroEditor(macroTapStepsData, tapTitle, SLOT_TAP) { newSteps ->
                             val draft = buildDraftKeyData()
                             macroTapStepsData = newSteps
                             draft["tap"] = mapOf("macro" to newSteps)
@@ -1144,6 +1161,28 @@ class KeyEditorForm(
         keyData.putAll(draft)
     }
 
+    private fun addSharedLettersField(required: Boolean) {
+        val label = if (required) R.string.layout_editor_shared_letters
+            else R.string.layout_editor_shared_letters_optional
+        val letters = (keyData["sharedLetters"] as? List<*>)?.joinToString(" ")
+        val (container, edit) = uiBuilder.createEditField(getString(label), letters.orEmpty())
+        (container.getChildAt(0) as TextInputLayout).helperText =
+            getString(R.string.layout_editor_shared_letters_hint)
+        sharedLettersEdit = edit
+        fieldsContainer.addView(container)
+    }
+
+    private fun readSharedLettersField(): List<String>? = sharedLettersEdit?.text
+        ?.filterNot { it.isWhitespace() || it == ',' || it == '，' }
+        ?.map { it.toString() }
+
+    private fun appendSharedLetters(key: MutableMap<String, Any?>, letters: List<String>?) {
+        if (storageType != "AlphabetKey" && storageType != "MacroKey") return
+        if (!letters.isNullOrEmpty() || "sharedLetters" in keyData) {
+            key["sharedLetters"] = letters.orEmpty()
+        }
+    }
+
     fun saveState(outState: Bundle) {
         // Snapshot the draft (including edits typed into fields) so a rotation does not throw
         // it away and silently fall back to the values passed in the Intent.
@@ -1229,7 +1268,8 @@ class KeyEditorForm(
 
     private fun addDirectionalSwipeLabelEditors(keyData: Map<String, Any?>) {
         val hasDirectionalLabel = keyData.containsKey("swipeUpLabel") || keyData.containsKey("swipeDownLabel")
-        val legacyLabel = if (keyData["type"] == "MacroKey") {
+        val type = keyData["type"]
+        val legacyLabel = if (type == "MacroKey" || type == SHARED_KEY_TYPE) {
             keyData["altLabel"] as? String
         } else {
             keyData["swipeLabel"] as? String
@@ -1256,10 +1296,10 @@ class KeyEditorForm(
     // Changing unrelated attributes must not silently pin them to that direction.
     private fun preserveOrdinarySwipe(draft: MutableMap<String, Any?>) {
         if (selectedType != keyData["type"] ||
-            selectedType !in setOf("MacroKey", "CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey", "BackspaceKey")) return
+            storageType !in setOf("MacroKey", "CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey", "BackspaceKey")) return
         val slots = listOf("swipeUp", "swipeDown", "swipeUpLabel", "swipeDownLabel")
         if (slots.any { keyData.containsKey(it) }) return
-        val labelKey = if (selectedType == "MacroKey") "altLabel" else "swipeLabel"
+        val labelKey = if (storageType == "MacroKey") "altLabel" else "swipeLabel"
         val label = (keyData[labelKey] as? String)?.trim().orEmpty()
         val steps = macroStepsOf(keyData["swipe"])
         if (label.isEmpty() && steps.isEmpty()) return
@@ -1592,8 +1632,9 @@ class KeyEditorForm(
     private fun buildDraftKeyData(): MutableMap<String, Any?> {
         val draft = mutableMapOf<String, Any?>()
         draft["type"] = selectedType
+        appendSharedLetters(draft, readSharedLettersField())
 
-        when (selectedType) {
+        when (storageType) {
             "AlphabetKey" -> {
                 val main = alphabetMainEdit?.text?.toString().orEmpty()
                 val alt = alphabetAltEdit?.text?.toString().orEmpty()
@@ -1859,7 +1900,7 @@ class KeyEditorForm(
      */
     private fun applyMacroStepsToSlot(slot: String, steps: List<Any>) {
         val draft = buildDraftKeyData()
-        val isMacroKey = keyData["type"] == "MacroKey"
+        val isMacroKey = storageType == "MacroKey"
         when (slot) {
             SLOT_TAP -> {
                 macroTapStepsData = steps
@@ -1977,7 +2018,6 @@ class KeyEditorForm(
     fun validatedDraft(showErrors: Boolean = true): MutableMap<String, Any?>? {
         showValidationErrors = showErrors
         return validateAndSave(
-            selectedType,
             alphabetMainEdit,
             alphabetAltEdit,
             alphabetWeightEdit,
@@ -2050,7 +2090,6 @@ class KeyEditorForm(
     }
 
     private fun validateAndSave(
-        selectedType: String,
         alphabetMainEdit: EditText?,
         alphabetAltEdit: EditText?,
         alphabetWeightEdit: EditText?,
@@ -2074,6 +2113,16 @@ class KeyEditorForm(
         macroWeightEdit: EditText?,
         simpleWeightEdit: EditText?
     ): MutableMap<String, Any?>? {
+        val isSharedKey = selectedType == SHARED_KEY_TYPE
+        val typedLetters = readSharedLettersField()
+        val sharedLetters = typedLetters?.let(::normalizeSharedKeyLetters)
+        if ((isSharedKey && sharedLetters.isNullOrEmpty()) || (typedLetters != null && sharedLetters == null)) {
+            if (showValidationErrors) {
+                sharedLettersEdit?.error = getString(R.string.layout_editor_shared_letters_invalid)
+                sharedLettersEdit?.requestFocus()
+            }
+            return null
+        }
         if (selectedType == "AlphabetKey") {
             val main = alphabetMainEdit?.text?.toString()?.trim().orEmpty()
             val alt = alphabetAltEdit?.text?.toString()?.trim().orEmpty()
@@ -2096,10 +2145,16 @@ class KeyEditorForm(
             }
         }
 
-        if (selectedType == "MacroKey") {
+        if (storageType == "MacroKey") {
             val label = macroLabelEdit?.text?.toString()?.trim().orEmpty()
-            if (label.isEmpty()) {
+            if (!isSharedKey && label.isEmpty()) {
                 if (showValidationErrors) Toast.makeText(this, R.string.text_keyboard_layout_macro_key_label_required, Toast.LENGTH_SHORT).show()
+                return null
+            }
+            if (isSharedKey && macroTapStepsData.isEmpty()) {
+                if (showValidationErrors) {
+                    Toast.makeText(this, R.string.layout_editor_shared_key_send_required, Toast.LENGTH_SHORT).show()
+                }
                 return null
             }
             val longPressLabel = macroLongPressLabelEdit?.text?.toString()?.trim().orEmpty()
@@ -2122,9 +2177,10 @@ class KeyEditorForm(
         }
 
         val newKey = mutableMapOf<String, Any?>()
-        newKey["type"] = selectedType
+        newKey["type"] = storageType
+        appendSharedLetters(newKey, sharedLetters)
 
-        when (selectedType) {
+        when (storageType) {
             "AlphabetKey" -> {
                 val main = alphabetMainEdit?.text?.toString().orEmpty()
                 newKey["main"] = main
@@ -2180,7 +2236,9 @@ class KeyEditorForm(
 
             "MacroKey" -> {
                 val baseLabel = macroLabelEdit?.text?.toString().orEmpty()
-                newKey["label"] = baseLabel
+                newKey["label"] = if (isSharedKey && baseLabel.isBlank()) {
+                    sharedLetters.orEmpty().joinToString(" ") { it.uppercase() }
+                } else baseLabel
                 appendDirectionalSwipeLabels(newKey)
                 val longPressLabel = macroLongPressLabelEdit?.text?.toString().orEmpty()
                 if (longPressLabel.isNotEmpty()) newKey["longPressLabel"] = longPressLabel
@@ -2355,7 +2413,7 @@ class KeyEditorForm(
 
     private fun availableColorFields(): List<EditableColorField> {
         return editableColorFields.filter { field ->
-            field.supportedTypes?.contains(selectedType) ?: true
+            field.supportedTypes?.contains(storageType) ?: true
         }
     }
 

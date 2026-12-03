@@ -2110,7 +2110,10 @@ abstract class BaseKeyboard(
         val activeAppearance = appearanceOverride ?: resolvedAppearance
         return when (activeAppearance) {
             is KeyDef.Appearance.ToolbarText -> ToolbarTextKeyView(context, theme, activeAppearance, horizontalGapScale)
-            is KeyDef.Appearance.AltText -> AltTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
+            is KeyDef.Appearance.AltText -> AltTextKeyView(
+                context, theme, activeAppearance, horizontalGapScale,
+                activeDef.effectiveIconSlot, activeDef.effectiveSharedLetterSlots
+            )
             is KeyDef.Appearance.ImageAltText -> ImageAltTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
             is KeyDef.Appearance.ImageText -> ImageTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
             is KeyDef.Appearance.Text -> TextKeyView(context, theme, activeAppearance, horizontalGapScale)
@@ -2467,7 +2470,8 @@ abstract class BaseKeyboard(
         // keep the same view instance to avoid touch race and expensive hierarchy churn.
         // 合成态可能换成另一枚外观（含另一枚图标槽位）：视图只在构造时绑定图标槽位，
         // 槽位不同就必须重建，否则键面继续显示普通态的主题图标。
-        val iconSlotChanged = currentView.themedIconSlot != newDef.effectiveIconSlot
+        val iconSlotChanged = currentView.themedIconSlot != newDef.effectiveIconSlot ||
+            currentView.themedSharedLetterSlots != newDef.effectiveSharedLetterSlots
 
         return iconSlotChanged ||
             oldAppearance.variant != newAppearance.variant ||

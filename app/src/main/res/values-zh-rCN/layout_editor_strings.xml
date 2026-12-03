@@ -114,4 +114,12 @@
     <string name="layout_editor_split_preview_reference">普通排列（对照）</string>
     <string name="keyboard_library_role_symbol">符号键盘</string>
     <string name="keyboard_library_default_symbol_picker">内置符号面板</string>
+    <string name="layout_editor_shared_key">共键按键</string>
+    <string name="layout_editor_shared_key_send">点按发送</string>
+    <string name="layout_editor_shared_letters">共键字母</string>
+    <string name="layout_editor_shared_letters_optional">共键字母（可选）</string>
+    <string name="layout_editor_shared_letters_hint">按顺序填写 2 至 4 个不同字母，例如 W E。</string>
+    <string name="layout_editor_shared_key_label_hint">留空时用共键字母作键帽文字</string>
+    <string name="layout_editor_shared_letters_invalid">请输入 2 至 4 个不同的 A–Z 字母。</string>
+    <string name="layout_editor_shared_key_send_required">请设置点按发送的动作。</string>
 </resources>

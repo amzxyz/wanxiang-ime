@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 import android.graphics.Typeface
 import androidx.annotation.DrawableRes
 import org.fcitx.fcitx5.android.data.InputFeedbacks
+import org.fcitx.fcitx5.android.data.theme.IconTheme
 
 open class KeyDef(
     val appearance: Appearance,
@@ -67,8 +68,20 @@ open class KeyDef(
      */
     var iconSlotOverride: String? = null
 
-    /** 实际生效的图标槽位：布局里点名的优先，否则回落到键型自带的。 */
-    val effectiveIconSlot: String? get() = iconSlotOverride ?: iconSlot
+    private var sharedLetterIconSlots: List<String> = emptyList()
+
+    // A missing field allows built-in defaults to be added. An empty list explicitly opts out.
+    var sharedLetters: List<String>? = null
+        set(value) {
+            field = value?.let(::normalizeSharedKeyLetters)
+            sharedLetterIconSlots = field?.mapNotNull { IconTheme.letterSlotOf(it) } ?: emptyList()
+        }
+
+    val effectiveIconSlot: String?
+        get() = iconSlotOverride ?: iconSlot.takeIf { sharedLetterIconSlots.isEmpty() }
+
+    val effectiveSharedLetterSlots: List<String>
+        get() = if (iconSlotOverride == null) sharedLetterIconSlots else emptyList()
 
     sealed class Appearance(
         val percentWidth: Float,

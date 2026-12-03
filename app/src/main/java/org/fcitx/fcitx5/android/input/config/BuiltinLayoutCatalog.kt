@@ -146,12 +146,43 @@ internal object BuiltinLayoutCatalog {
         saved: KeyboardLayoutDefinition,
         preset: KeyboardLayoutDefinition,
     ): KeyboardLayoutDefinition {
-        fun rows(content: JsonElement): JsonArray? =
-            (content as? JsonArray) ?: (content as? JsonObject)?.get("default") as? JsonArray
+        val refreshed = refreshLegacyPresetRows(saved, preset)
+        val presetRows = defaultRows(preset.content) ?: return refreshed
+        val sharedKeys = buildMap<JsonElement, JsonElement> {
+            for (row in presetRows) {
+                for (key in (row as? JsonArray).orEmpty()) {
+                    if (key is JsonObject && "sharedLetters" in key) {
+                        put(JsonObject(key - "sharedLetters"), key)
+                    }
+                }
+            }
+        }
+        if (sharedKeys.isEmpty()) return refreshed
+        val content = refreshed.content
+        val rows = defaultRows(content) ?: return refreshed
+        // Backfill only keys whose saved properties match the bundled key before this field
+        // was introduced. Explicit membership, including an empty list, takes precedence.
+        val updated = JsonArray(rows.map { row ->
+            if (row is JsonArray) JsonArray(row.map { key -> sharedKeys[key] ?: key }) else row
+        })
+        if (updated == rows) return refreshed
+        return refreshed.copy(content = replaceDefaultRows(content, updated))
+    }
+
+    private fun defaultRows(content: JsonElement): JsonArray? =
+        (content as? JsonArray) ?: (content as? JsonObject)?.get("default") as? JsonArray
+
+    private fun replaceDefaultRows(content: JsonElement, rows: JsonArray): JsonElement =
+        if (content is JsonObject) JsonObject(content + ("default" to rows)) else rows
+
+    private fun refreshLegacyPresetRows(
+        saved: KeyboardLayoutDefinition,
+        preset: KeyboardLayoutDefinition,
+    ): KeyboardLayoutDefinition {
         val previousBottom = oldBottomRows[saved.id] ?: return saved
         val content = saved.content
-        val savedRows = rows(content) ?: return saved
-        val presetRows = rows(preset.content) ?: return saved
+        val savedRows = defaultRows(content) ?: return saved
+        val presetRows = defaultRows(preset.content) ?: return saved
         beforeCodeChoiceRows[saved.id]?.let { (upperRowsHash, bottomRowHash) ->
             val root = (content as? JsonObject).orEmpty()
             val metadata = (root["__meta__"] as? JsonObject).orEmpty()
@@ -187,8 +218,7 @@ internal object BuiltinLayoutCatalog {
             updatedRows.add(0, presetRows.first())
         }
         if (updatedRows == savedRows) return saved
-        val updated = JsonArray(updatedRows)
-        return saved.copy(content = if (content is JsonObject) JsonObject(content + ("default" to updated)) else updated)
+        return saved.copy(content = replaceDefaultRows(content, JsonArray(updatedRows)))
     }
 
     /** Only the application preset knows these default scheme mappings. */

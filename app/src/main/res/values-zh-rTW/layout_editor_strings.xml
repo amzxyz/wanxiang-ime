@@ -77,4 +77,12 @@
     <string name="keyboard_library_group_saved">鍵盤組已儲存</string>
     <string name="rime_schema_keyboard">鍵盤組</string>
     <string name="rime_schema_keyboard_default">預設（%1$s）</string>
+    <string name="layout_editor_shared_key">共鍵按鍵</string>
+    <string name="layout_editor_shared_key_send">點按傳送</string>
+    <string name="layout_editor_shared_letters">共鍵字母</string>
+    <string name="layout_editor_shared_letters_optional">共鍵字母（選填）</string>
+    <string name="layout_editor_shared_letters_hint">依序填寫 2 至 4 個不同字母，例如 W E。</string>
+    <string name="layout_editor_shared_key_label_hint">留空時使用共鍵字母作為鍵帽文字</string>
+    <string name="layout_editor_shared_letters_invalid">請輸入 2 至 4 個不同的 A–Z 字母。</string>
+    <string name="layout_editor_shared_key_send_required">請設定點按傳送的動作。</string>
 </resources>

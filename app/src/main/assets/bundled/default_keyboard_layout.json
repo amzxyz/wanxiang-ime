@@ -1383,6 +1383,7 @@
             "main": "W",
             "alt": "\"",
             "displayText": "W E",
+            "sharedLetters": ["w", "e"],
             "weight": 0.14
           },
           {
@@ -1390,6 +1391,7 @@
             "main": "R",
             "alt": "+",
             "displayText": "R T",
+            "sharedLetters": ["r", "t"],
             "weight": 0.14
           },
           {
@@ -1411,6 +1413,7 @@
             "main": "I",
             "alt": "?",
             "displayText": "I O",
+            "sharedLetters": ["i", "o"],
             "weight": 0.14
           },
           {
@@ -1435,6 +1438,7 @@
             "main": "S",
             "alt": "*",
             "displayText": "S D",
+            "sharedLetters": ["s", "d"],
             "weight": 0.14
           },
           {
@@ -1442,6 +1446,7 @@
             "main": "F",
             "alt": "=",
             "displayText": "F G",
+            "sharedLetters": ["f", "g"],
             "weight": 0.14
           },
           {
@@ -1456,6 +1461,7 @@
             "main": "J",
             "alt": "(",
             "displayText": "J K",
+            "sharedLetters": ["j", "k"],
             "weight": 0.14
           },
           {
@@ -1502,6 +1508,7 @@
           {
             "type": "MacroKey",
             "displayText": "X C",
+            "sharedLetters": ["x", "c"],
             "label": "X",
             "swipeDownLabel": "复",
             "weight": 0.14,
@@ -1556,6 +1563,7 @@
           {
             "type": "MacroKey",
             "displayText": "B N",
+            "sharedLetters": ["b", "n"],
             "label": "B",
             "swipeDownLabel": "切",
             "weight": 0.14,
@@ -2209,6 +2217,7 @@
             "main": "Q",
             "alt": "`",
             "displayText": "Q W",
+            "sharedLetters": ["q", "w"],
             "weight": 0.2,
             "rowHeightPercent": 21.1
           },
@@ -2217,6 +2226,7 @@
             "main": "E",
             "alt": "/",
             "displayText": "E R",
+            "sharedLetters": ["e", "r"],
             "weight": 0.2
           },
           {
@@ -2224,6 +2234,7 @@
             "main": "T",
             "alt": "-",
             "displayText": "T Y",
+            "sharedLetters": ["t", "y"],
             "weight": 0.2
           },
           {
@@ -2231,6 +2242,7 @@
             "main": "U",
             "alt": "=",
             "displayText": "U I",
+            "sharedLetters": ["u", "i"],
             "weight": 0.2
           },
           {
@@ -2238,6 +2250,7 @@
             "main": "O",
             "alt": "'",
             "displayText": "O P",
+            "sharedLetters": ["o", "p"],
             "weight": 0.2
           }
         ],
@@ -2247,6 +2260,7 @@
             "main": "A",
             "alt": "\\",
             "displayText": "A S",
+            "sharedLetters": ["a", "s"],
             "weight": 0.2,
             "rowHeightPercent": 21.1
           },
@@ -2255,6 +2269,7 @@
             "main": "D",
             "alt": ":",
             "displayText": "D F",
+            "sharedLetters": ["d", "f"],
             "weight": 0.2
           },
           {
@@ -2262,6 +2277,7 @@
             "main": "G",
             "alt": "+",
             "displayText": "G H",
+            "sharedLetters": ["g", "h"],
             "weight": 0.2
           },
           {
@@ -2269,6 +2285,7 @@
             "main": "J",
             "alt": "`",
             "displayText": "J K",
+            "sharedLetters": ["j", "k"],
             "weight": 0.2
           },
           {
@@ -2290,6 +2307,7 @@
             "main": "Z",
             "alt": "'",
             "displayText": "Z X",
+            "sharedLetters": ["z", "x"],
             "weight": 0.175
           },
           {
@@ -2297,6 +2315,7 @@
             "main": "C",
             "alt": "\"",
             "displayText": "C V",
+            "sharedLetters": ["c", "v"],
             "weight": 0.175
           },
           {
@@ -2304,6 +2323,7 @@
             "main": "B",
             "alt": "?",
             "displayText": "B N",
+            "sharedLetters": ["b", "n"],
             "weight": 0.175
           },
           {
@@ -2500,6 +2520,7 @@
             "main": "Q",
             "alt": "`",
             "displayText": "QW",
+            "sharedLetters": ["q", "w"],
             "weight": 0.16666666666666666
           },
           {
@@ -2507,6 +2528,7 @@
             "main": "E",
             "alt": "%",
             "displayText": "ER",
+            "sharedLetters": ["e", "r"],
             "weight": 0.16666666666666666
           },
           {
@@ -2521,6 +2543,7 @@
             "main": "Y",
             "alt": "2",
             "displayText": "YU",
+            "sharedLetters": ["y", "u"],
             "weight": 0.16666666666666666
           },
           {
@@ -2535,6 +2558,7 @@
             "main": "O",
             "alt": "/",
             "displayText": "OP",
+            "sharedLetters": ["o", "p"],
             "weight": 0.16666666666666666
           }
         ],
@@ -2544,6 +2568,7 @@
             "main": "A",
             "alt": "@",
             "displayText": "AS",
+            "sharedLetters": ["a", "s"],
             "weight": 0.16666666666666666
           },
           {
@@ -2551,6 +2576,7 @@
             "main": "D",
             "alt": "\\",
             "displayText": "DF",
+            "sharedLetters": ["d", "f"],
             "weight": 0.16666666666666666
           },
           {
@@ -2579,6 +2605,7 @@
             "main": "K",
             "alt": "0",
             "displayText": "KL",
+            "sharedLetters": ["k", "l"],
             "weight": 0.16666666666666666
           }
         ],
@@ -2602,6 +2629,7 @@
             "main": "C",
             "alt": "7",
             "displayText": "CV",
+            "sharedLetters": ["c", "v"],
             "weight": 0.16666666666666666
           },
           {
@@ -2609,6 +2637,7 @@
             "main": "B",
             "alt": "8",
             "displayText": "BN",
+            "sharedLetters": ["b", "n"],
             "weight": 0.16666666666666666
           },
           {

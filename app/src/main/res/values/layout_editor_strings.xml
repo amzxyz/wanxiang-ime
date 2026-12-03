@@ -114,4 +114,12 @@
     <string name="layout_editor_split_preview_reference">Normal arrangement (reference)</string>
     <string name="keyboard_library_role_symbol">Symbols</string>
     <string name="keyboard_library_default_symbol_picker">Built-in symbol picker</string>
+    <string name="layout_editor_shared_key">Shared letter key</string>
+    <string name="layout_editor_shared_key_send">Tap action</string>
+    <string name="layout_editor_shared_letters">Shared letters</string>
+    <string name="layout_editor_shared_letters_optional">Shared letters (optional)</string>
+    <string name="layout_editor_shared_letters_hint">Enter 2–4 different letters in order, for example W E.</string>
+    <string name="layout_editor_shared_key_label_hint">Use the shared letters as the label</string>
+    <string name="layout_editor_shared_letters_invalid">Enter 2–4 different letters from A–Z.</string>
+    <string name="layout_editor_shared_key_send_required">Set the tap action.</string>
 </resources>
