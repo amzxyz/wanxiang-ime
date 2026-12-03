@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
@@ -50,9 +51,10 @@ internal class PinyinSelectorView(
     private var ink = theme.altKeyTextColor
     private var highlight = theme.keyPressHighlightColor
     private var rowHeight = context.dp(40)
+    private val scrollTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrollThumbWidth = context.dp(2).toFloat()
-    private val minScrollThumbHeight = context.dp(12).toFloat()
+    private val minScrollThumbHeight = context.dp(18).toFloat()
     private var scrollTrackInset = scrollThumbWidth
     private var textScale = 1f
     private var items = emptyList<PinyinSelectorItem>()
@@ -96,29 +98,11 @@ internal class PinyinSelectorView(
         itemAnimator = null
         adapter = this@PinyinSelectorView.adapter
         isNestedScrollingEnabled = false
+        isVerticalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
-        addItemDecoration(object : RecyclerView.ItemDecoration() {
-            override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-                val extent = parent.computeVerticalScrollExtent()
-                val range = parent.computeVerticalScrollRange()
-                if (extent <= 0 || range <= extent) return
-
-                // Keep the thumb below the rounded upper corners and above the lower ones.
-                val inset = minOf(scrollTrackInset, parent.width / 2f, parent.height / 4f)
-                val trackHeight = parent.height - 2 * inset
-                val thumbHeight = (trackHeight * extent / range)
-                    .coerceAtLeast(minScrollThumbHeight).coerceAtMost(trackHeight)
-                val progress = parent.computeVerticalScrollOffset() / (range - extent).toFloat()
-                val top = inset + (trackHeight - thumbHeight) * progress.coerceIn(0f, 1f)
-                val left = if (parent.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
-                    0f
-                } else {
-                    parent.width - scrollThumbWidth
-                }
-                val corner = scrollThumbWidth / 2
-                canvas.drawRoundRect(
-                    left, top, left + scrollThumbWidth, top + thumbHeight, corner, corner, scrollThumbPaint,
-                )
+        addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                this@PinyinSelectorView.postInvalidateOnAnimation()
             }
         })
     }
@@ -129,6 +113,32 @@ internal class PinyinSelectorView(
     }
 
     private class LabelHolder(val label: AutoScaleTextView) : RecyclerView.ViewHolder(label)
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val viewport = list.height
+        val contentHeight = rowHeight.toFloat() * items.size
+        if (viewport <= 0 || contentHeight <= viewport || list.width < 3 * scrollThumbWidth) return
+
+        // Draw over the list, inset from its rounded clip and the edge of the key.
+        val inset = minOf(scrollTrackInset, viewport / 4f)
+        val trackTop = list.top + inset
+        val trackBottom = list.bottom - inset
+        val trackHeight = trackBottom - trackTop
+        val thumbHeight = (trackHeight * viewport / contentHeight)
+            .coerceAtLeast(minScrollThumbHeight).coerceAtMost(trackHeight)
+        val progress = (list.computeVerticalScrollOffset() / (contentHeight - viewport)).coerceIn(0f, 1f)
+        val thumbTop = trackTop + (trackHeight - thumbHeight) * progress
+        val left = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+            list.left + scrollThumbWidth
+        } else {
+            list.right - 2 * scrollThumbWidth
+        }
+        val right = left + scrollThumbWidth
+        val corner = scrollThumbWidth / 2
+        canvas.drawRoundRect(left, trackTop, right, trackBottom, corner, corner, scrollTrackPaint)
+        canvas.drawRoundRect(left, thumbTop, right, thumbTop + thumbHeight, corner, corner, scrollThumbPaint)
+    }
 
     fun updatePanel(panel: FcitxEvent.InputPanelEvent.Data?, inputSession: Long) {
         if (lastPanel === panel && lastSession == inputSession) return
@@ -168,6 +178,7 @@ internal class PinyinSelectorView(
             items.firstOrNull()?.inputSession != next.firstOrNull()?.inputSession
         items = next
         adapter.notifyDataSetChanged()
+        invalidate()
         if (resetScroll && items.isNotEmpty()) {
             list.stopScroll()
             list.scrollToPosition(0)
@@ -197,11 +208,23 @@ internal class PinyinSelectorView(
         ink = color("altKeyTextColor", theme.altKeyTextColor)
         highlight = theme.keyPressHighlightColor
         val radius = context.dp(prefs.keyRadius.getValue().toFloat())
-        scrollThumbPaint.color = ink
+        val keyBorder = prefs.keyBorder.getValue()
+        val backdrop = if (keyBorder) theme.backgroundColor else theme.keyboardColor
+        val face = ColorUtils.compositeColors(fill, ColorUtils.setAlphaComponent(backdrop, 255))
+        val preferred = ColorUtils.setAlphaComponent(ink, 255)
+        val keyText = ColorUtils.setAlphaComponent(theme.keyTextColor, 255)
+        val thumb = when {
+            ColorUtils.calculateContrast(preferred, face) >= 4.5 -> preferred
+            ColorUtils.calculateContrast(keyText, face) >= 4.5 -> keyText
+            ColorUtils.calculateContrast(Color.BLACK, face) >= 4.5 -> Color.BLACK
+            else -> Color.WHITE
+        }
+        scrollThumbPaint.color = thumb
+        scrollTrackPaint.color = ColorUtils.blendARGB(face, thumb, 0.22f)
         scrollTrackInset = maxOf(radius, scrollThumbWidth)
         val depth = context.dp(1)
         background = when {
-            !prefs.keyBorder.getValue() -> insetRadiusDrawable(horizontalMargin, verticalMargin, radius, fill)
+            !keyBorder -> insetRadiusDrawable(horizontalMargin, verticalMargin, radius, fill)
             prefs.keyBorderStroke.getValue() ->
                 borderedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
             else -> shadowedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
@@ -211,5 +234,6 @@ internal class PinyinSelectorView(
         list.background = radiusDrawable(radius, Color.TRANSPARENT)
         list.clipToOutline = true
         adapter.notifyDataSetChanged()
+        invalidate()
     }
 }

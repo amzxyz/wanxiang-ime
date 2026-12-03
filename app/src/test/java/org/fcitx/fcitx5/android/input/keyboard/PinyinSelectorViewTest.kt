@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.CandidateAction
@@ -27,12 +28,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-mdpi", application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class])
 class PinyinSelectorViewTest {
-    @Test fun drawsAThinThumbOnlyWhileChoicesOverflow() {
+    @Test fun drawsAnInsetTrackAndMovingThinThumbOnlyWhileChoicesOverflow() {
         val context = RuntimeEnvironment.getApplication()
         val theme = ThemePreset.PixelLight
-        val selector = PinyinSelectorView(context, theme, 0, 0, emptyList()) { }
+        val selector = PinyinSelectorView(context, theme, 3, 2, emptyList()) { }
+        selector.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val list = selector.getChildAt(0) as RecyclerView
-        list.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        val thumbColor = theme.keyTextColor
+        val trackColor = ColorUtils.blendARGB(theme.altKeyBackgroundColor, thumbColor, 0.22f)
         val session = 42L
         fun showChoices(count: Int) {
             val actions = Array(count) { index ->
@@ -43,40 +46,70 @@ class PinyinSelectorViewTest {
                 tabs = actions,
                 codeChoiceInputSession = session,
             ), session)
-            selector.measure(
-                View.MeasureSpec.makeMeasureSpec(64, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY),
-            )
-            selector.layout(0, 0, 64, 160)
+            layoutSelector(selector)
         }
 
-        fun thumbRows(): List<Int> {
-            val bitmap = Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
-            return try {
-                list.draw(Canvas(bitmap))
-                val ink = theme.altKeyTextColor
-                val rows = (0 until list.height).filter { bitmap.getPixel(list.width - 1, it) == ink }
-                if (rows.isNotEmpty()) {
-                    val middle = rows[rows.size / 2]
-                    assertEquals(ink, bitmap.getPixel(list.width - 2, middle))
-                    assertEquals(Color.TRANSPARENT, bitmap.getPixel(list.width - 3, middle))
-                }
-                rows
-            } finally {
-                bitmap.recycle()
+        fun thumbRows(overflow: Boolean): List<Int> = drawSelector(selector) { bitmap ->
+            val x = list.right - 3
+            val rows = (list.top until list.bottom).filter { bitmap.getPixel(x, it) == thumbColor }
+            assertEquals(overflow, (list.top until list.bottom).any { bitmap.getPixel(x, it) == trackColor })
+            if (rows.isNotEmpty()) {
+                val middle = rows[rows.size / 2]
+                assertEquals(thumbColor, bitmap.getPixel(x - 1, middle))
+                assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(x - 2, middle))
+                assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(x + 1, middle))
             }
+            rows
         }
 
         showChoices(4)
-        assertTrue(thumbRows().isEmpty())
+        assertTrue(thumbRows(overflow = false).isEmpty())
         showChoices(5)
-        assertTrue(thumbRows().isNotEmpty())
+        assertTrue(thumbRows(overflow = true).isNotEmpty())
         showChoices(80)
-        val before = thumbRows()
-        assertTrue(before.size >= 10)
+        val before = thumbRows(overflow = true)
+        assertTrue(before.size >= 16)
         list.scrollBy(0, list.height)
-        assertTrue(thumbRows().first() > before.first())
+        assertTrue(thumbRows(overflow = true).first() > before.first())
         showChoices(4)
-        assertTrue(thumbRows().isEmpty())
+        assertTrue(thumbRows(overflow = false).isEmpty())
+    }
+
+    @Test fun keepsTheIndicatorVisibleWithLowContrastThemeColorsInRtl() {
+        val context = RuntimeEnvironment.getApplication()
+        val dark = ThemePreset.PixelDark
+        val theme = dark.copy(keyTextColor = dark.altKeyBackgroundColor,
+            altKeyTextColor = dark.altKeyBackgroundColor)
+        val selector = PinyinSelectorView(context, theme, 3, 2, List(12) { "。" }) { }
+        selector.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        selector.updatePanel(null, 42L)
+        layoutSelector(selector)
+        val list = selector.getChildAt(0) as RecyclerView
+        drawSelector(selector) { bitmap ->
+            val x = list.left + 3
+            val rows = (list.top until list.bottom).filter { bitmap.getPixel(x, it) == Color.WHITE }
+            assertTrue(rows.isNotEmpty())
+            val middle = rows[rows.size / 2]
+            assertEquals(Color.WHITE, bitmap.getPixel(x - 1, middle))
+            assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(list.right - 3, middle))
+        }
+    }
+
+    private fun layoutSelector(selector: PinyinSelectorView) {
+        selector.measure(
+            View.MeasureSpec.makeMeasureSpec(64, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY),
+        )
+        selector.layout(0, 0, 64, 160)
+    }
+
+    private fun <T> drawSelector(selector: PinyinSelectorView, check: (Bitmap) -> T): T {
+        val bitmap = Bitmap.createBitmap(selector.width, selector.height, Bitmap.Config.ARGB_8888)
+        return try {
+            selector.draw(Canvas(bitmap))
+            check(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
     }
 }
