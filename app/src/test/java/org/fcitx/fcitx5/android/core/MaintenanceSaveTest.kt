@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.fcitx.directrime.Snapshot
 import org.fcitx.fcitx5.android.FcitxApplication
+import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.status.activateStatusAreaAction
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.After
@@ -28,6 +29,8 @@ class MaintenanceSaveTest {
     private lateinit var backend: DirectRimeBackend
     private lateinit var owner: ExecutorCoroutineDispatcher
     private lateinit var before: Snapshot
+    private val syncFailureMessage get() = FcitxApplication.getInstance().directBootAwareContext
+        .getString(R.string.rime_user_dictionary_sync_failed)
 
     private fun ready(generation: Long, revision: Long = 2) = Snapshot(
         generation, revision, 0, false, 0, "", "", "fixture", false,
@@ -77,7 +80,7 @@ class MaintenanceSaveTest {
             release.countDown()
             val error = withTimeout(5_000) { saving.await() }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
-            assertEquals("用户词典同步失败", error?.message)
+            assertEquals(syncFailureMessage, error?.message)
             assertFalse(backend.acceptsInput)
         } finally { release.countDown(); saving.cancelAndJoin(); backend.releaseInputKey(ticket) }
     }
@@ -119,7 +122,7 @@ class MaintenanceSaveTest {
         }
         var error: Exception? = null
         backend.activateStatusAreaAction(12) { error = it }
-        assertEquals("用户词典同步失败", error?.message)
+        assertEquals(syncFailureMessage, error?.message)
         assertTrue("Failure must restore the current generation without reviving the old session", restoredGeneration > before.generation)
         assertFalse(ReflectionHelpers.getField<Boolean>(backend, "maintenance"))
         assertFalse("A failed native maintenance must not accept ordinary Rime input", backend.acceptsInput)
