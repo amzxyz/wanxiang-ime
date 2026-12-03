@@ -2,14 +2,13 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  * SPDX-FileCopyrightText: Copyright 2026 Fcitx5 for Android Contributors
  */
-package org.fcitx.fcitx5.android.data.theme
+package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Build
-import androidx.appcompat.R as AppCompatR
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.R as MaterialR
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
@@ -37,13 +36,12 @@ internal object SettingsHomeRimeActionStyle {
     )
 
     fun resolve(context: Context): Palette {
-        val primary = context.settingsColor(AppCompatR.attr.colorPrimary)
+        val primary = context.settingsColor(android.R.attr.colorAccent)
         val onPrimary = context.settingsColor(MaterialR.attr.colorOnPrimary)
         val primaryContainer = context.settingsColor(MaterialR.attr.colorPrimaryContainer)
         val surface = context.settingsColor(MaterialR.attr.colorSurface)
         val surfaceBright = context.settingsColor(MaterialR.attr.colorSurfaceBright)
         val surfaceContainerLow = context.settingsColor(MaterialR.attr.colorSurfaceContainerLow)
-        val surfaceContainer = context.settingsColor(MaterialR.attr.colorSurfaceContainer)
         val onSurfaceVariant = context.settingsColor(MaterialR.attr.colorOnSurfaceVariant)
         val dark = SettingsUiPreferences.isDark(context)
 

@@ -10,7 +10,7 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <!-- 次要操作：浅紫白色圆形底，紫色同步图标。 -->
+    <!-- 次要操作：由当前主题生成浅色渐变、边缘高光和主题色图标。 -->
     <LinearLayout
         android:id="@+id/settings_rime_sync"
         android:layout_width="88dp"
@@ -38,8 +38,7 @@
                 android:layout_height="36dp"
                 android:layout_gravity="center"
                 android:src="@drawable/ic_settings_home_sync_24"
-                android:tint="@android:color/white"
-                android:duplicateParentState="true"
+                                android:duplicateParentState="true"
                 android:importantForAccessibility="no" />
         </FrameLayout>
 
@@ -59,7 +58,7 @@
             android:importantForAccessibility="no" />
     </LinearLayout>
 
-    <!-- 主操作：右侧更大的紫色渐变圆形按钮，使用叠层部署图标。 -->
+    <!-- 主操作：右侧更大的主题主色渐变圆形按钮，使用叠层部署图标。 -->
     <LinearLayout
         android:id="@+id/settings_rime_redeploy"
         android:layout_width="96dp"

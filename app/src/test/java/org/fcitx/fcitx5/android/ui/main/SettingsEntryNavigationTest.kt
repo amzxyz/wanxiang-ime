@@ -113,7 +113,7 @@ class SettingsEntryNavigationTest {
             val syncIcon = root.findViewById<ImageView>(R.id.settings_rime_sync_icon)
             val deployLabel = root.findViewById<TextView>(R.id.settings_rime_redeploy_label)
             val syncLabel = root.findViewById<TextView>(R.id.settings_rime_sync_label)
-            val palette = org.fcitx.fcitx5.android.data.theme.SettingsHomeRimeActionStyle.resolve(activity)
+            val palette = SettingsHomeRimeActionStyle.resolve(activity)
             val deployLayers = deployCircle.background as LayerDrawable
             val syncLayers = syncCircle.background as LayerDrawable
 
