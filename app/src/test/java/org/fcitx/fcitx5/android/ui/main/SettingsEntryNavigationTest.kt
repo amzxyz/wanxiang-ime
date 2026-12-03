@@ -124,6 +124,19 @@ class SettingsEntryNavigationTest {
             assertEquals(1, deploy.indexOfChild(deployLabel))
             assertEquals(0, sync.indexOfChild(syncCircle))
             assertEquals(1, sync.indexOfChild(syncLabel))
+            val circleSize = activity.resources.getDimensionPixelSize(R.dimen.settings_home_rime_action_diameter)
+            val iconSize = activity.resources.getDimensionPixelSize(R.dimen.settings_home_rime_action_icon_size)
+            for (circle in listOf(deployCircle, syncCircle)) {
+                assertEquals(circleSize, circle.layoutParams.width)
+                assertEquals(circleSize, circle.layoutParams.height)
+            }
+            for (icon in listOf(deployIcon, syncIcon)) {
+                assertEquals(iconSize, icon.layoutParams.width)
+                assertEquals(iconSize, icon.layoutParams.height)
+            }
+            assertEquals(sync.minimumWidth, deploy.minimumWidth)
+            assertTrue(deploy.minimumWidth >= circleSize)
+            assertEquals(syncLabel.textSize, deployLabel.textSize, 0f)
             assertEquals(3, deployLayers.numberOfLayers)
             assertEquals(3, syncLayers.numberOfLayers)
             assertEquals(GradientDrawable.OVAL, (deployLayers.getDrawable(0) as GradientDrawable).shape)
