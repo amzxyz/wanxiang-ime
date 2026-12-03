@@ -101,6 +101,10 @@ internal class PinyinSelectorView(
         isVerticalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                this@PinyinSelectorView.postInvalidateOnAnimation()
+            }
+
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 this@PinyinSelectorView.postInvalidateOnAnimation()
             }
@@ -136,6 +140,9 @@ internal class PinyinSelectorView(
         }
         val right = left + scrollThumbWidth
         val corner = scrollThumbWidth / 2
+        val scrolling = list.scrollState != RecyclerView.SCROLL_STATE_IDLE
+        scrollTrackPaint.alpha = if (scrolling) 72 else 14
+        scrollThumbPaint.alpha = if (scrolling) 144 else 16
         canvas.drawRoundRect(left, trackTop, right, trackBottom, corner, corner, scrollTrackPaint)
         canvas.drawRoundRect(left, thumbTop, right, thumbTop + thumbHeight, corner, corner, scrollThumbPaint)
     }

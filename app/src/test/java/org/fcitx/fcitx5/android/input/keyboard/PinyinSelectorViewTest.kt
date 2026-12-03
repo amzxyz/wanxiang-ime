@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
-import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.CandidateAction
@@ -34,8 +33,7 @@ class PinyinSelectorViewTest {
         val selector = PinyinSelectorView(context, theme, 3, 2, emptyList()) { }
         selector.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val list = selector.getChildAt(0) as RecyclerView
-        val thumbColor = theme.keyTextColor
-        val trackColor = ColorUtils.blendARGB(theme.altKeyBackgroundColor, thumbColor, 0.22f)
+        val face = theme.altKeyBackgroundColor
         val session = 42L
         fun showChoices(count: Int) {
             val actions = Array(count) { index ->
@@ -49,30 +47,64 @@ class PinyinSelectorViewTest {
             layoutSelector(selector)
         }
 
-        fun thumbRows(overflow: Boolean): List<Int> = drawSelector(selector) { bitmap ->
+        fun thumbRows(): List<Int> = drawSelector(selector) { bitmap ->
             val x = list.right - 3
-            val rows = (list.top until list.bottom).filter { bitmap.getPixel(x, it) == thumbColor }
-            assertEquals(overflow, (list.top until list.bottom).any { bitmap.getPixel(x, it) == trackColor })
+            val rows = (list.top until list.bottom).filter { row ->
+                bitmap.getPixel(x + 1, row) == face &&
+                    Color.red(face) - Color.red(bitmap.getPixel(x, row)) > 8
+            }
             if (rows.isNotEmpty()) {
                 val middle = rows[rows.size / 2]
-                assertEquals(thumbColor, bitmap.getPixel(x - 1, middle))
-                assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(x - 2, middle))
-                assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(x + 1, middle))
+                assertEquals(bitmap.getPixel(x, middle), bitmap.getPixel(x - 1, middle))
+                assertEquals(face, bitmap.getPixel(x - 2, middle))
+                assertEquals(face, bitmap.getPixel(x + 1, middle))
             }
             rows
         }
 
+        fun trackShadeAtCenter() = drawSelector(selector) {
+            Color.red(face) - Color.red(it.getPixel(list.right - 3, list.top + list.height / 2))
+        }
+
         showChoices(4)
-        assertTrue(thumbRows(overflow = false).isEmpty())
+        assertTrue(thumbRows().isEmpty())
+        assertEquals(0, trackShadeAtCenter())
         showChoices(5)
-        assertTrue(thumbRows(overflow = true).isNotEmpty())
+        assertTrue(thumbRows().isNotEmpty())
         showChoices(80)
-        val before = thumbRows(overflow = true)
+        val before = thumbRows()
         assertTrue(before.size >= 16)
+        assertTrue(trackShadeAtCenter() in 1..8)
         list.scrollBy(0, list.height)
-        assertTrue(thumbRows(overflow = true).first() > before.first())
+        assertTrue(thumbRows().first() > before.first())
         showChoices(4)
-        assertTrue(thumbRows(overflow = false).isEmpty())
+        assertTrue(thumbRows().isEmpty())
+        assertEquals(0, trackShadeAtCenter())
+    }
+
+    @Test fun strengthensTheThumbDuringScrollingAndSoftensItAtRest() {
+        val context = RuntimeEnvironment.getApplication()
+        val theme = ThemePreset.PixelLight
+        val face = theme.altKeyBackgroundColor
+        val selector = PinyinSelectorView(context, theme, 3, 2, List(12) { "。" }) { }
+        selector.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        selector.updatePanel(null, 42L)
+        layoutSelector(selector)
+        val list = selector.getChildAt(0) as RecyclerView
+        fun thumbShade() = drawSelector(selector) { bitmap ->
+            val x = list.right - 3
+            (list.top until list.bottom)
+                .filter { bitmap.getPixel(x + 1, it) == face }
+                .maxOf { Color.red(face) - Color.red(bitmap.getPixel(x, it)) }
+        }
+
+        val idle = thumbShade()
+        assertTrue(idle in 1..20)
+        list.smoothScrollBy(0, list.height)
+        assertEquals(RecyclerView.SCROLL_STATE_SETTLING, list.scrollState)
+        assertTrue(thumbShade() > idle + 35)
+        list.stopScroll()
+        assertEquals(idle, thumbShade())
     }
 
     @Test fun keepsTheIndicatorVisibleWithLowContrastThemeColorsInRtl() {
@@ -87,11 +119,15 @@ class PinyinSelectorViewTest {
         val list = selector.getChildAt(0) as RecyclerView
         drawSelector(selector) { bitmap ->
             val x = list.left + 3
-            val rows = (list.top until list.bottom).filter { bitmap.getPixel(x, it) == Color.WHITE }
+            val face = theme.altKeyBackgroundColor
+            val rows = (list.top until list.bottom).filter { row ->
+                bitmap.getPixel(x - 2, row) == face &&
+                    Color.red(bitmap.getPixel(x, row)) - Color.red(face) > 8
+            }
             assertTrue(rows.isNotEmpty())
             val middle = rows[rows.size / 2]
-            assertEquals(Color.WHITE, bitmap.getPixel(x - 1, middle))
-            assertEquals(theme.altKeyBackgroundColor, bitmap.getPixel(list.right - 3, middle))
+            assertEquals(bitmap.getPixel(x, middle), bitmap.getPixel(x - 1, middle))
+            assertEquals(face, bitmap.getPixel(list.right - 3, middle))
         }
     }
 
