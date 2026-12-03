@@ -36,6 +36,7 @@ import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.databinding.SettingsHomeRimeActionsBinding
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
+import org.fcitx.fcitx5.android.data.theme.SettingsHomeRimeActionStyle
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
@@ -123,6 +124,7 @@ class MainFragment : PaddingPreferenceFragment() {
         val page = view.findViewById<CoordinatorLayout>(R.id.settings_page) ?: return
         val actions = SettingsHomeRimeActionsBinding.inflate(layoutInflater, page, true)
         rimeActions = actions
+        SettingsHomeRimeActionStyle.apply(requireContext(), actions)
         actions.root.isVisible = !searchPreference.hasQuery
         actions.settingsRimeRedeploy.setOnClickListener {
             viewModel.requestRimeMaintenance(requireContext(), MainViewModel.RimeMaintenance.Deploy)

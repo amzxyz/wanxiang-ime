@@ -3,10 +3,12 @@ package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
@@ -107,8 +109,13 @@ class SettingsEntryNavigationTest {
             val sync = root.findViewById<LinearLayout>(R.id.settings_rime_sync)
             val deployCircle = root.findViewById<FrameLayout>(R.id.settings_rime_redeploy_circle)
             val syncCircle = root.findViewById<FrameLayout>(R.id.settings_rime_sync_circle)
+            val deployIcon = root.findViewById<ImageView>(R.id.settings_rime_redeploy_icon)
+            val syncIcon = root.findViewById<ImageView>(R.id.settings_rime_sync_icon)
             val deployLabel = root.findViewById<TextView>(R.id.settings_rime_redeploy_label)
             val syncLabel = root.findViewById<TextView>(R.id.settings_rime_sync_label)
+            val palette = org.fcitx.fcitx5.android.data.theme.SettingsHomeRimeActionStyle.resolve(activity)
+            val deployLayers = deployCircle.background as LayerDrawable
+            val syncLayers = syncCircle.background as LayerDrawable
 
             assertEquals(Gravity.BOTTOM or Gravity.END, (actions.layoutParams as CoordinatorLayout.LayoutParams).gravity)
             assertEquals(LinearLayout.VERTICAL, deploy.orientation)
@@ -117,8 +124,14 @@ class SettingsEntryNavigationTest {
             assertEquals(1, deploy.indexOfChild(deployLabel))
             assertEquals(0, sync.indexOfChild(syncCircle))
             assertEquals(1, sync.indexOfChild(syncLabel))
-            assertEquals(GradientDrawable.OVAL, (deployCircle.background as GradientDrawable).shape)
-            assertEquals(GradientDrawable.OVAL, (syncCircle.background as GradientDrawable).shape)
+            assertEquals(3, deployLayers.numberOfLayers)
+            assertEquals(3, syncLayers.numberOfLayers)
+            assertEquals(GradientDrawable.OVAL, (deployLayers.getDrawable(0) as GradientDrawable).shape)
+            assertEquals(GradientDrawable.OVAL, (syncLayers.getDrawable(0) as GradientDrawable).shape)
+            assertEquals(palette.onPrimary, deployIcon.imageTintList?.defaultColor)
+            assertEquals(palette.primary, syncIcon.imageTintList?.defaultColor)
+            assertEquals(palette.primary, deployLabel.currentTextColor)
+            assertEquals(palette.syncLabel, syncLabel.currentTextColor)
             assertEquals(activity.getString(R.string.settings_home_action_deploy), deployLabel.text.toString())
             assertEquals(activity.getString(R.string.settings_home_action_sync), syncLabel.text.toString())
             assertEquals(activity.getString(R.string.settings_home_action_deploy), deploy.contentDescription.toString())

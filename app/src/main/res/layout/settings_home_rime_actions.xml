@@ -26,18 +26,19 @@
             android:id="@+id/settings_rime_sync_circle"
             android:layout_width="72dp"
             android:layout_height="72dp"
-            android:background="@drawable/bg_settings_home_action_sync"
+            android:background="@android:color/transparent"
             android:foreground="@drawable/ripple_settings_home_action"
             android:elevation="5dp"
             android:clipToOutline="true"
             android:duplicateParentState="true">
 
             <ImageView
+                android:id="@+id/settings_rime_sync_icon"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_gravity="center"
                 android:src="@drawable/ic_settings_home_sync_24"
-                android:tint="@color/settings_home_sync_icon"
+                android:tint="@android:color/white"
                 android:duplicateParentState="true"
                 android:importantForAccessibility="no" />
         </FrameLayout>
@@ -48,7 +49,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/settings_home_action_sync"
-            android:textColor="@color/settings_home_sync_label"
+            android:textColor="?attr/colorPrimary"
             android:textSize="15sp"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
@@ -74,13 +75,14 @@
             android:id="@+id/settings_rime_redeploy_circle"
             android:layout_width="84dp"
             android:layout_height="84dp"
-            android:background="@drawable/bg_settings_home_action_deploy"
+            android:background="@android:color/transparent"
             android:foreground="@drawable/ripple_settings_home_action"
             android:elevation="8dp"
             android:clipToOutline="true"
             android:duplicateParentState="true">
 
             <ImageView
+                android:id="@+id/settings_rime_redeploy_icon"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:layout_gravity="center"
@@ -95,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/settings_home_action_deploy"
-            android:textColor="@color/settings_home_deploy_label"
+            android:textColor="?attr/colorPrimary"
             android:textSize="16sp"
             android:fontFamily="sans-serif"
             android:textStyle="bold"
