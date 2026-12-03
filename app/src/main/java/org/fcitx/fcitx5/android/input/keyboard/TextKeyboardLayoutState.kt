@@ -31,7 +31,8 @@ internal class TextKeyboardLayoutState(
     /** Key shared by parsed KeyDefs and the matching row views. */
     var rowCacheKey: String = ""
 
-    var uppercaseLetters: Boolean = false
+    /** Null means letter casing follows the current input mode. */
+    var uppercaseLetters: Boolean? = null
 
     /** Aux bar config resolved by the last layout pass of this keyboard. */
     var auxBarConfig: AuxBarConfig? = null

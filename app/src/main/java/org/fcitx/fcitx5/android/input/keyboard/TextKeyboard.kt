@@ -1330,7 +1330,7 @@ class TextKeyboard private constructor(
             val legacyTargetIsUp = legacySwipeTargetIsUp()
             val variant = state.variant
             val json = textLayoutJson
-            state.uppercaseLetters = !isDirectKeyboardInput(ime, passwordDefaultLayout, previewLayoutOverride != null)
+            state.uppercaseLetters = null
 
             fun recordHeightOverride(value: Int?) {
                 if (!prepareDefault) resolvedLayoutHeightPercentOverride = value
@@ -2517,8 +2517,9 @@ class TextKeyboard private constructor(
     }
 
     private fun updateAlphabetKeys() {
-        val uppercase = isDisplayCapsOn() || (layoutState.previewUppercaseLetters ?: layoutState.uppercaseLetters)
         val direct = usesDirectKeyPresentation()
+        val uppercaseByDefault = layoutState.previewUppercaseLetters ?: layoutState.uppercaseLetters ?: !direct
+        val uppercase = isDisplayCapsOn() || uppercaseByDefault
         textKeys.forEach { key ->
             val appearance = key.renderedAppearance as? KeyDef.Appearance.AltText ?: return@forEach
             if (appearance.staticDisplay || appearance.keepDisplayTextCase || key.tag == R.id.button_space) {
