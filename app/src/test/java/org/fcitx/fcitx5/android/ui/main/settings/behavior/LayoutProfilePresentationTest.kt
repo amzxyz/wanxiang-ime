@@ -43,16 +43,18 @@ class LayoutProfilePresentationTest {
         return list
     }
 
-    @Test fun libraryShowsFlatKeyboardsWithoutChangingSelectionOnEntry() {
+    @Test fun libraryShowsGroupsBeforeCreateKeyboardWithoutChangingSelectionOnEntry() {
         val prefs = AppPrefs.getInstance().keyboard
         val bindings = prefs.schemaKeyboardBindings.getValue()
         val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
         try {
             val activity = controller.get()
             val list = awaitList(activity)
+            val groupsEntry = list.getChildAt(0) as TextView
+            assertEquals(activity.getString(R.string.keyboard_library_groups), groupsEntry.text.toString())
+            assertEquals(activity.getString(R.string.keyboard_library_new_layout), (list.getChildAt(1) as TextView).text.toString())
             val labels = list.descendants.filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertTrue(labels.contains("万象"))
-            assertFalse(labels.contains(activity.getString(R.string.keyboard_library_groups)))
             for (name in listOf("中文26键", "中文9键", "中文14键", "中文17键", "中文18键", "英文26键", "数字键盘")) {
                 assertTrue("Missing keyboard: $name", labels.any { it == name || it.startsWith("$name · ") })
             }
@@ -63,6 +65,14 @@ class LayoutProfilePresentationTest {
             assertEquals("万象", (row.getChildAt(1) as TextView).text.toString())
             assertTrue(labels.contains("英文键盘"))
             assertTrue(labels.contains("功能键盘"))
+            groupsEntry.performClick()
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+            try {
+                val choices = requireNotNull(dialog.listView).adapter
+                val groups = (0 until choices.count).map { choices.getItem(it).toString() }
+                assertTrue(groups.any { it.startsWith("中文26键") })
+                assertFalse(groups.any { it.startsWith("英文26键") || it.startsWith("数字键盘") })
+            } finally { dialog.dismiss() }
             assertEquals(bindings, prefs.schemaKeyboardBindings.getValue())
         } finally { controller.pause().stop().destroy() }
     }
@@ -126,8 +136,12 @@ class LayoutProfilePresentationTest {
             assertThrows(IllegalArgumentException::class.java) {
                 KeyboardLibraryStore.bind(schema, symbolId)
             }
-            KeyboardLibraryStore.saveLayout(layout.copy(id = mainId,
-                companions = KeyboardCompanions(symbolId = symbolId)))
+            val main = layout.copy(id = mainId)
+            KeyboardLibraryStore.saveLayout(main)
+            val groupSaved = KeyboardLibraryStore.saveCompanions(mainId, KeyboardCompanions(symbolId = symbolId))
+            assertEquals(main.content, groupSaved.layouts.getValue(mainId).content)
+            val staleEdit = KeyboardLibraryStore.saveLayout(main.copy(name = "测试主键盘"), preserveCompanions = true)
+            assertEquals(symbolId, staleEdit.layouts.getValue(mainId).companions?.symbolId)
             KeyboardLibraryStore.bind(schema, mainId)
             val bindings = KeyboardLibraryStore.bindings()
             assertEquals(symbolId, KeyboardLibraryStore.read().resolve(KeyboardRole.SYMBOL, schema, bindings)?.id)

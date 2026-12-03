@@ -5,16 +5,19 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import androidx.appcompat.widget.TooltipCompat
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.utils.settingsColor
 
@@ -29,6 +32,33 @@ internal object EditorUi {
             minimumHeight = context.dp(48)
             setOnClickListener { action() }
         }
+
+    fun settingRow(context: Context, label: Int, icon: Int = R.drawable.ic_settings_chevron, action: () -> Unit) =
+        button(context, label, action = action).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setSingleLine(false)
+            insetTop = 0
+            insetBottom = 0
+            setPaddingRelative(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+            setIconResource(icon)
+            iconGravity = MaterialButton.ICON_GRAVITY_END
+            iconSize = context.dp(20)
+        }
+
+    fun settingSwitch(context: Context, label: Int) = MaterialSwitch(context).apply {
+        setText(label)
+        textSize = 14f
+        minimumHeight = context.dp(48)
+        setPaddingRelative(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+    }
+
+    fun keyboardRoleLabel(role: KeyboardRole) = when (role) {
+        KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
+        KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
+        KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
+        KeyboardRole.SYMBOL -> R.string.keyboard_library_role_symbol
+        KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
+    }
 
     fun icon(context: Context, drawable: Int, label: Int, action: () -> Unit) =
         MaterialButton(ContextThemeWrapper(context, R.style.ThemeOverlay_Fcitx_KeyboardEditor)).apply {

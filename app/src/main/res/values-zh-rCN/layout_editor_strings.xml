@@ -64,6 +64,7 @@
     <string name="keyboard_layout_follow_schema">跟随输入方案</string>
     <string name="keyboard_library_title">键盘库</string>
     <string name="keyboard_library_groups">键盘组</string>
+    <string name="keyboard_library_group_saved">键盘组已保存</string>
     <string name="keyboard_library_new_group">新建键盘组</string>
     <string name="keyboard_library_active">使用中</string>
     <string name="keyboard_library_follow">当前中文键盘：%1$s（点击恢复跟随方案）</string>
@@ -100,20 +101,17 @@
     <string name="keyboard_library_summary">创建与编辑键盘</string>
     <string name="rime_schema_keyboard">键盘组</string>
     <string name="rime_schema_keyboard_default">默认（%1$s）</string>
-    <string name="layout_editor_preview_regular">普通键面预览</string>
-    <string name="layout_editor_preview_composing">输入中键面预览</string>
-    <string name="layout_editor_preview_toggle">切换预览状态</string>
+    <string name="layout_editor_preview_regular">普通预览</string>
+    <string name="layout_editor_preview_composing">输入中预览</string>
     <string name="layout_editor_uppercase_letters">默认字母键帽显示大写</string>
     <string name="layout_editor_uppercase_overridden">已填写显示文本，此键使用自定义字样</string>
     <string name="layout_editor_cancel_editing">取消编辑</string>
     <string name="layout_editor_save_success">键盘布局已保存</string>
-    <string name="layout_editor_edit_details">编辑名称和用途</string>
+    <string name="layout_editor_edit_details">名称和用途</string>
     <string name="layout_editor_settings_expanded">已展开</string>
     <string name="layout_editor_settings_collapsed">已折叠</string>
     <string name="layout_editor_split_preview_active">分体排列（正在编辑）</string>
     <string name="layout_editor_split_preview_reference">普通排列（对照）</string>
-    <string name="keyboard_library_group">键盘组</string>
-    <string name="keyboard_library_group_member">%1$s · %2$s</string>
     <string name="keyboard_library_role_symbol">符号键盘</string>
     <string name="keyboard_library_default_symbol_picker">内置符号面板</string>
 </resources>

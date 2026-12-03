@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -18,8 +20,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.config.*
+import org.fcitx.fcitx5.android.ui.common.MaterialSpinner
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.common.showSettingsChoices
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
 import splitties.dimensions.dp
 import timber.log.Timber
 
@@ -55,13 +59,14 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
 
     private fun reload() = work { KeyboardLibraryStore.read() }
 
-    private fun work(operation: () -> KeyboardLayoutCatalog) {
+    private fun work(successMessage: Int = 0, operation: () -> KeyboardLayoutCatalog) {
         if (busy) return
         busy = true
         list.isEnabled = false
         lifecycleScope.launch {
             try {
                 catalog = withContext(Dispatchers.IO) { operation() }
+                if (successMessage != 0 && !isDestroyed) toast(successMessage)
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) {
                 Timber.e(e, "Keyboard library operation failed")
@@ -86,7 +91,12 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
     private fun render() {
         list.removeAllViews()
         val data = catalog ?: return
-        list.addView(button(getString(R.string.keyboard_library_new_layout)) { chooseCreationMode() })
+        list.addView(EditorUi.settingRow(this, R.string.keyboard_library_groups) {
+            if (!busy) chooseKeyboardGroup(data)
+        }, LinearLayout.LayoutParams(-1, -2))
+        list.addView(EditorUi.settingRow(this, R.string.keyboard_library_new_layout) {
+            if (!busy) chooseCreationMode()
+        }, LinearLayout.LayoutParams(-1, -2))
         data.layouts.values.sortedWith(compareBy({ it.role.ordinal }, { it.name }, { it.alias })).forEach { layout ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -110,13 +120,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
                     textSize = 16f
                 })
                 addView(TextView(this@TextKeyboardLayoutProfileManagerActivity).apply {
-                    setText(when (layout.role) {
-                        KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
-                        KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
-                        KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
-                        KeyboardRole.SYMBOL -> R.string.keyboard_library_role_symbol
-                        KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
-                    })
+                    setText(EditorUi.keyboardRoleLabel(layout.role))
                     textSize = 13f
                     alpha = 0.7f
                     setPaddingRelative(0, dp(3), 0, 0)
@@ -136,6 +140,69 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         }
         list.addView(button(getString(R.string.keyboard_library_import_legacy)) { importLegacy() })
     }
+
+    private fun chooseKeyboardGroup(data: KeyboardLayoutCatalog) {
+        val mains = data.layouts.values.filter { it.role == KeyboardRole.CHINESE }
+            .sortedWith(compareBy({ it.name }, { it.alias }))
+        showSettingsChoices(this, mains.map(::displayName), selected = -1,
+            title = getString(R.string.keyboard_library_groups)) { index ->
+            editKeyboardGroup(data, mains[index])
+        }
+    }
+
+    private fun editKeyboardGroup(data: KeyboardLayoutCatalog, main: KeyboardLayoutDefinition) {
+        val group = data.companionsFor(main)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPaddingRelative(dp(24), dp(8), dp(24), dp(8))
+        }
+        val selections = listOf(KeyboardRole.ENGLISH, KeyboardRole.NUMBER, KeyboardRole.SYMBOL)
+            .associateWith { role ->
+                val defaultId = BuiltinLayoutCatalog.defaultId(role)
+                val ids = listOf(defaultId) + data.layouts.values
+                    .filter { it.role == role && it.id != defaultId }
+                    .sortedWith(compareBy({ it.name }, { it.alias }))
+                    .map { it.id }
+                val names = ids.map { id ->
+                    data.layouts[id]?.let(::displayName)
+                        ?: getString(if (id == BuiltinLayoutCatalog.SYMBOL_PICKER_ID)
+                            R.string.keyboard_library_default_symbol_picker else R.string.default_)
+                }
+                val spinner = MaterialSpinner(this).apply {
+                    id = View.generateViewId()
+                    adapter = ArrayAdapter(this@TextKeyboardLayoutProfileManagerActivity,
+                        android.R.layout.simple_spinner_item, names).apply {
+                        setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                    }
+                    setSelection(ids.indexOf(group.layoutId(role)).coerceAtLeast(0))
+                }
+                panel.addView(TextView(this).apply {
+                    setText(EditorUi.keyboardRoleLabel(role))
+                    labelFor = spinner.id
+                    textSize = 14f
+                    setPaddingRelative(0, dp(8), 0, dp(4))
+                })
+                panel.addView(spinner, LinearLayout.LayoutParams(-1, -2))
+                ids to spinner
+            }
+        MaterialAlertDialogBuilder(this).setTitle(main.name)
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val updated = selections.entries.fold(group) { draft, (role, selection) ->
+                    val (ids, spinner) = selection
+                    val id = ids.getOrNull(spinner.selectedItemPosition) ?: draft.layoutId(role)
+                    draft.withLayout(role, id)
+                }
+                if (updated != group) work(R.string.keyboard_library_group_saved) {
+                    KeyboardLibraryStore.saveCompanions(main.id, updated)
+                }
+            }
+            .show()
+    }
+
+    private fun displayName(layout: KeyboardLayoutDefinition) =
+        if (layout.alias.isBlank()) layout.name else "${layout.name} · ${layout.alias}"
 
     private fun layoutActions(layout: KeyboardLayoutDefinition) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
@@ -170,9 +237,8 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         val layouts = catalog?.layouts?.values?.sortedWith(
             compareBy({ it.role.ordinal }, { it.name }, { it.alias })
         ).orEmpty()
-        showSettingsChoices(this, layouts.map {
-            it.name + if (it.alias.isBlank()) "" else " · " + it.alias
-        }, selected = -1, title = getString(R.string.keyboard_library_create_from_existing)) { i ->
+        showSettingsChoices(this, layouts.map(::displayName), selected = -1,
+            title = getString(R.string.keyboard_library_create_from_existing)) { i ->
             openEditor(layouts[i].id, true)
         }
     }

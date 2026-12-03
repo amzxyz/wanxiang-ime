@@ -6,9 +6,10 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
 import org.fcitx.fcitx5.android.ui.common.SettingsChoiceDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.setSettingsChoices
-import org.fcitx.fcitx5.android.ui.common.showSettingsChoices
 
 import org.fcitx.fcitx5.android.ui.common.MaterialSpinner
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -19,6 +20,7 @@ import android.content.Intent
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -83,9 +85,7 @@ import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.ConfigProvider
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
-import org.fcitx.fcitx5.android.input.config.BuiltinLayoutCatalog
 import org.fcitx.fcitx5.android.input.config.KeyboardCompanions
-import org.fcitx.fcitx5.android.input.config.KeyboardLayoutCatalog
 import org.fcitx.fcitx5.android.input.config.KeyboardLayoutDefinition
 import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import kotlinx.serialization.json.Json
@@ -240,24 +240,46 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
      */
     private var previewComposing: Boolean = false
 
-    private val compositionPreviewButton by lazy {
-        EditorUi.button(this, R.string.layout_editor_preview_regular, tonal = true) {
-            onComposingPreviewToggled(!previewComposing)
-        }.apply {
-            setIconResource(R.drawable.ic_baseline_swap_horiz_24)
-            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, getString(R.string.layout_editor_preview_toggle))
+    private val normalPreviewId = View.generateViewId()
+    private val composingPreviewId = View.generateViewId()
+    private val compositionPreviewModes by lazy {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val selectionColor = settingsColor(com.google.android.material.R.attr.colorSecondaryContainer)
+        val textColors = ColorStateList(states, intArrayOf(
+            settingsColor(com.google.android.material.R.attr.colorOnSecondaryContainer),
+            settingsColor(com.google.android.material.R.attr.colorOnSurface),
+        ))
+        val backgroundColors = ColorStateList(states, intArrayOf(selectionColor, Color.TRANSPARENT))
+        fun option(viewId: Int, label: Int) =
+            MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = viewId
+                setText(label)
+                isAllCaps = false
+                setSingleLine(false)
+                minimumHeight = dp(48)
+                setTextColor(textColors)
+                backgroundTintList = backgroundColors
+            }
+        MaterialButtonToggleGroup(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setSingleSelection(true)
+            setSelectionRequired(true)
+            addView(option(normalPreviewId, R.string.layout_editor_preview_regular),
+                LinearLayout.LayoutParams(0, wrapContent, 1f))
+            addView(option(composingPreviewId, R.string.layout_editor_preview_composing),
+                LinearLayout.LayoutParams(0, wrapContent, 1f))
+            check(if (previewComposing) composingPreviewId else normalPreviewId)
+            addOnButtonCheckedListener { _, id, checked ->
+                if (checked) onComposingPreviewToggled(id == composingPreviewId)
+            }
         }
     }
 
     /** Switches the edited arrangement of the current layout. */
-    private val splitLayoutCheckBox by lazy {
-        com.google.android.material.checkbox.MaterialCheckBox(this).apply {
-            text = getString(R.string.layout_editor_split)
-            minHeight = dp(48)
-            textSize = 13f
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+    private val splitLayoutSwitch by lazy {
+        EditorUi.settingSwitch(this, R.string.layout_editor_split).apply {
             setOnCheckedChangeListener { _, isChecked ->
-                onSplitCheckBoxToggled(isChecked)
+                onSplitArrangementToggled(isChecked)
             }
             // 长按给一次完整解释：分体选项管的是"哪个子布局的分体布局"，光靠标签看不出来。
             // 用长按而不是常驻一行说明，是为了不把工具栏撑高。
@@ -270,18 +292,17 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     private val splitLayoutOptions by lazy {
         LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(splitLayoutCheckBox, LinearLayout.LayoutParams(0, wrapContent, 1f))
-            addView(splitLayoutStatusLabel, LinearLayout.LayoutParams(wrapContent, wrapContent))
+            orientation = LinearLayout.VERTICAL
+            addView(splitLayoutSwitch, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(splitLayoutStatusLabel, LinearLayout.LayoutParams(matchParent, wrapContent))
         }
     }
 
-    /** 勾选框右侧的状态说明：「已有独立的…」/「未单独设置…」。 */
     private val splitLayoutStatusLabel by lazy {
         TextView(this).apply {
-            textSize = 11f
+            textSize = 12f
             setTextColor(settingsColor(android.R.attr.textColorSecondary))
-            setPadding(dp(8), 0, dp(4), 0)
+            setPaddingRelative(dp(12), 0, dp(12), dp(8))
         }
     }
 
@@ -317,18 +338,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private var keyboardSettingsExpanded = false
     private var updatingLayoutSettings = false
     private val keyboardSettingsButton by lazy {
-        EditorUi.button(this, R.string.keyboard_library_details) {
+        EditorUi.settingRow(this, R.string.keyboard_library_details, R.drawable.ic_baseline_expand_more_24) {
             setKeyboardSettingsExpanded(!keyboardSettingsExpanded)
-        }.apply {
-            iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-            setIconResource(R.drawable.ic_baseline_expand_more_24)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
     }
-    private val uppercaseLettersCheckBox by lazy {
-        com.google.android.material.checkbox.MaterialCheckBox(this).apply {
-            setText(R.string.layout_editor_uppercase_letters)
-            minHeight = dp(48)
+    private val uppercaseLettersSwitch by lazy {
+        EditorUi.settingSwitch(this, R.string.layout_editor_uppercase_letters).apply {
             setOnCheckedChangeListener { _, checked ->
                 if (!updatingLayoutSettings) {
                     libraryLayout = libraryLayout?.copy(uppercaseLetters = checked)
@@ -338,43 +353,24 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
         }
     }
-    private val companionButtons by lazy {
-        listOf(KeyboardRole.ENGLISH, KeyboardRole.NUMBER, KeyboardRole.SYMBOL).associateWith { role ->
-            EditorUi.button(this, libraryRoleLabel(role)) {
-                if (finishInlineEdit()) chooseKeyboardCompanion(role)
-            }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setIconResource(R.drawable.ic_baseline_expand_more_24)
-                iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-            }
-        }
-    }
-    private val groupSettings by lazy {
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            addView(settingsSectionLabel(R.string.keyboard_library_group))
-            companionButtons.values.forEach { addView(it, LinearLayout.LayoutParams(matchParent, wrapContent)) }
-        }
-    }
     private val keyboardSettings by lazy {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            addView(uppercaseLettersCheckBox, LinearLayout.LayoutParams(matchParent, wrapContent))
-            addView(splitLayoutOptions, LinearLayout.LayoutParams(matchParent, wrapContent))
+            val activity = this@TextKeyboardLayoutEditorActivity
             if (libraryMode) {
-                addView(groupSettings, LinearLayout.LayoutParams(matchParent, wrapContent))
-                addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.layout_editor_edit_details) {
+                addView(EditorUi.settingRow(activity, R.string.layout_editor_edit_details) {
                     if (finishInlineEdit()) editLibraryDetails()
-                })
+                }, LinearLayout.LayoutParams(matchParent, wrapContent))
             }
-            addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.text_keyboard_layout_layout_height_override) {
+            addView(EditorUi.settingRow(activity, R.string.text_keyboard_layout_layout_height_override) {
                 if (finishInlineEdit()) openLayoutHeightOverrideDialog()
-            })
-            addView(EditorUi.button(this@TextKeyboardLayoutEditorActivity, R.string.text_keyboard_layout_aux_bar) {
+            }, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(EditorUi.settingRow(activity, R.string.text_keyboard_layout_aux_bar) {
                 if (finishInlineEdit()) openAuxBarDialog()
-            })
+            }, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(uppercaseLettersSwitch, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(splitLayoutOptions, LinearLayout.LayoutParams(matchParent, wrapContent))
         }
     }
 
@@ -383,7 +379,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         keyboardSettings.visibility = if (expanded) View.VISIBLE else View.GONE
         keyboardSettingsButton.setIconResource(if (expanded) R.drawable.ic_baseline_expand_less_24
             else R.drawable.ic_baseline_expand_more_24)
-        androidx.core.view.ViewCompat.setStateDescription(keyboardSettingsButton,
+        ViewCompat.setStateDescription(keyboardSettingsButton,
             getString(if (expanded) R.string.layout_editor_settings_expanded else R.string.layout_editor_settings_collapsed))
         if (expanded) updateLayoutSettingsControls()
     }
@@ -392,11 +388,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
-            addView(spinnerContainer)
+            if (!libraryMode) addView(spinnerContainer)
             addView(keyboardSettingsButton, LinearLayout.LayoutParams(matchParent, wrapContent))
             addView(keyboardSettings, LinearLayout.LayoutParams(matchParent, wrapContent))
             addView(createDedicatedButton)
-            addView(compositionPreviewButton, LinearLayout.LayoutParams(matchParent, wrapContent))
+            addView(compositionPreviewModes, LinearLayout.LayoutParams(matchParent, wrapContent))
         }
     }
 
@@ -431,54 +427,15 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         if (!keyboardSettingsExpanded) return
         val layout = libraryLayout
         updatingLayoutSettings = true
-        uppercaseLettersCheckBox.visibility = if (layout != null) View.VISIBLE else View.GONE
+        uppercaseLettersSwitch.visibility = if (layout != null) View.VISIBLE else View.GONE
         fun usesAutomaticLabel(key: Map<*, *>) = isLetterKey(key) && !hasExplicitDisplayText(key)
-        uppercaseLettersCheckBox.isEnabled = layout != null && entries.values.any { rows ->
+        uppercaseLettersSwitch.isEnabled = layout != null && entries.values.any { rows ->
             rows.any { row -> row.any { key ->
                 usesAutomaticLabel(key) || (key["composeOverride"] as? Map<*, *>)?.let(::usesAutomaticLabel) == true
             } }
         }
-        uppercaseLettersCheckBox.isChecked = layout?.uppercaseLetters == true
+        uppercaseLettersSwitch.isChecked = layout?.uppercaseLetters == true
         updatingLayoutSettings = false
-        if (libraryMode) {
-            val group = layout?.takeIf { it.role == KeyboardRole.CHINESE }
-                ?.let { libraryCatalog?.companionsFor(it) }
-            groupSettings.visibility = if (group != null) View.VISIBLE else View.GONE
-            if (group != null) companionButtons.forEach { (role, button) ->
-                val name = companionName(group.layoutId(role))
-                button.text = getString(R.string.keyboard_library_group_member, getString(libraryRoleLabel(role)), name)
-            }
-        }
-    }
-
-    private fun libraryRoleLabel(role: KeyboardRole) = when (role) {
-        KeyboardRole.CHINESE -> R.string.keyboard_library_role_chinese
-        KeyboardRole.ENGLISH -> R.string.keyboard_library_role_english
-        KeyboardRole.NUMBER -> R.string.keyboard_library_role_number
-        KeyboardRole.SYMBOL -> R.string.keyboard_library_role_symbol
-        KeyboardRole.FUNCTION -> R.string.keyboard_library_role_function
-    }
-
-    private fun companionName(id: String): String = libraryCatalog?.layouts?.get(id)?.name
-        ?: getString(if (id == BuiltinLayoutCatalog.SYMBOL_PICKER_ID) R.string.keyboard_library_default_symbol_picker
-            else R.string.default_)
-
-    private fun chooseKeyboardCompanion(role: KeyboardRole) {
-        val layout = libraryLayout?.takeIf { it.role == KeyboardRole.CHINESE } ?: return
-        val catalog = libraryCatalog ?: return
-        val group = catalog.companionsFor(layout)
-        val defaultId = BuiltinLayoutCatalog.defaultId(role)
-        val ids = listOf(defaultId) + catalog.layouts.values
-            .filter { it.role == role && it.id != defaultId && it.id != layout.id }
-            .sortedBy { it.name }
-            .map { it.id }
-        showSettingsChoices(this, ids.map(::companionName), ids.indexOf(group.layoutId(role)),
-            title = getString(libraryRoleLabel(role))) { index ->
-            if (group.layoutId(role) != ids[index]) {
-                libraryLayout = layout.copy(companions = group.withLayout(role, ids[index]))
-                updateSaveButtonState()
-            }
-        }
     }
 
     private val inlineKeyResults = KeyEditorResultHost(this)
@@ -697,14 +654,11 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     private fun updateEditingChrome() {
         canvasHint.visibility = if (selectedKey == null && !structureVisible) View.VISIBLE else View.GONE
-        // Selection must never remove the controls used to switch layout/schema/variant.
-        spinnerContainer.visibility = View.VISIBLE
         addLayoutButton.visibility = if (libraryMode) View.GONE else View.VISIBLE
         val supportsCompositionPreview = currentLayout != TEXT_EDITOR_LAYOUT_NAME
         if (!supportsCompositionPreview) previewComposing = false
-        compositionPreviewButton.visibility = if (supportsCompositionPreview) View.VISIBLE else View.GONE
-        compositionPreviewButton.setText(if (previewComposing) R.string.layout_editor_preview_composing
-            else R.string.layout_editor_preview_regular)
+        compositionPreviewModes.visibility = if (supportsCompositionPreview) View.VISIBLE else View.GONE
+        compositionPreviewModes.check(if (previewComposing) composingPreviewId else normalPreviewId)
         updateLayoutSettingsControls()
         createDedicatedButton.visibility = if (previewSubModeLabel != null && currentLayout?.let { resolveExistingSubModeKey(it) == null } == true && !editingSplit) View.VISIBLE else View.GONE
         actionStrip.visibility = if (imeVisible) View.GONE else View.VISIBLE
@@ -845,7 +799,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     private val provider: ConfigProvider = ConfigProviders.provider
     private var layoutFile: File? = null
-    private var libraryCatalog: KeyboardLayoutCatalog? = null
     private var libraryLayout: KeyboardLayoutDefinition? = null
     private var libraryBaseline: KeyboardLayoutDefinition? = null
     private var librarySaving = false
@@ -1309,7 +1262,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // 无法用 putString 区分（两者读出来都是 null）。不额外标记的话，旋转后 loadState()
         // 会把选择顶回当前方案，用户的默认项选择被无声丢弃。
         outState.putBoolean(STATE_PREVIEW_SUBMODE_IS_DEFAULT_ITEM, previewSubModeLabel == null)
-        // 分体勾选框同样要跨重建保留。勾选状态映射到具体的条目，重建后由
+        // 分体开关同样要跨重建保留。开关状态映射到具体的条目，重建后由
         // normalizeEditingSplit() 校验它是否仍然存在。
         outState.putBoolean(STATE_EDITING_SPLIT, editingSplit)
         outState.putBoolean(STATE_PREVIEW_COMPOSING, previewComposing)
@@ -1321,9 +1274,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             outState.putString("library_author", it.author)
             outState.putString("library_alias", it.alias)
             outState.putBoolean("library_uppercase_letters", it.uppercaseLetters)
-            it.companions?.let { group ->
-                outState.putStringArray("library_companions", arrayOf(group.englishId, group.numberId, group.symbolId))
-            }
         }
         pendingEditorResults.save(outState)
         if (!stateLoaded) {
@@ -1616,7 +1566,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
      * the selected runtime layout or the user's old layout files. */
     private suspend fun loadLibraryState(state: Bundle?) {
         val id = currentLayoutProfile
-        val (source, baseline, catalog) = withContext(Dispatchers.IO) {
+        val (source, baseline) = withContext(Dispatchers.IO) {
             val catalog = KeyboardLibraryStore.read()
             val existing = catalog.layouts[id]
             val definition = existing ?: if (libraryBlank) {
@@ -1638,9 +1588,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     check(dataManager.lastLoadWarning == null && entries.containsKey("default"))
                 } finally { scratch.delete() }
             }
-            Triple(definition, existing, catalog)
+            definition to existing
         }
-        libraryCatalog = catalog
         libraryBaseline = baseline
         val role = state?.getString("library_role")?.let(KeyboardRole::valueOf) ?: source.role
         libraryLayout = source.copy(
@@ -1650,11 +1599,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             alias = state?.getString("library_alias") ?: source.alias,
             uppercaseLetters = state?.getBoolean("library_uppercase_letters", source.uppercaseLetters)
                 ?: source.uppercaseLetters,
-            companions = if (role == KeyboardRole.CHINESE) {
-                state?.getStringArray("library_companions")?.takeIf { it.size == 3 }
-                    ?.let { KeyboardCompanions(it[0], it[1], it[2]) }
-                    ?: source.companions ?: KeyboardCompanions()
-            } else null,
+            companions = if (role == KeyboardRole.CHINESE) source.companions ?: KeyboardCompanions() else null,
         )
         allImesFromJson = emptyArray()
         currentLayout = "default"
@@ -1678,14 +1623,14 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val roles = if (layout.id.startsWith("builtin-")) listOf(layout.role) else KeyboardRole.entries
         val role = android.widget.Spinner(this).apply {
             adapter = ArrayAdapter(this@TextKeyboardLayoutEditorActivity,
-                android.R.layout.simple_spinner_dropdown_item, roles.map { getString(libraryRoleLabel(it)) })
+                android.R.layout.simple_spinner_dropdown_item, roles.map { getString(EditorUi.keyboardRoleLabel(it)) })
             setSelection(roles.indexOf(layout.role))
             isEnabled = roles.size > 1
         }
         panel.addView(role)
         val author = field(R.string.keyboard_library_author, layout.author)
         val alias = field(R.string.keyboard_library_alias, layout.alias)
-        MaterialAlertDialogBuilder(this).setTitle(R.string.keyboard_library_details)
+        MaterialAlertDialogBuilder(this).setTitle(R.string.layout_editor_edit_details)
             .setView(panel).setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val title = name.text.toString().trim()
@@ -1731,9 +1676,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             val saved = layout.copy(
                 id = if (copyName == null) layout.id else KeyboardLibraryStore.newId(),
                 name = copyName ?: layout.name, content = content)
-            val catalog = withContext(Dispatchers.IO) { KeyboardLibraryStore.saveLayout(saved) }
+            val catalog = withContext(Dispatchers.IO) {
+                KeyboardLibraryStore.saveLayout(saved, preserveCompanions = copyName == null)
+            }
             val committed = catalog.layouts.getValue(saved.id)
-            libraryCatalog = catalog
             if (copyName == null) {
                 dataManager.acceptLibrarySave(snapshot)
                 libraryBaseline = committed
@@ -1835,14 +1781,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
 
     private fun buildSpinner() {
+        if (libraryMode) return
         spinnerContainer.removeAllViews()
-        if (libraryMode) {
-            spinnerContainer.addView(EditorUi.button(this, R.string.keyboard_library_details) {
-                if (finishInlineEdit()) editLibraryDetails()
-            })
-            spinnerContainer.visibility = View.VISIBLE
-            return
-        }
         // Build display list showing both uniqueName and displayName
         val displayItems = mutableListOf<String>()
         val layoutNameMap = mutableMapOf<String, String>() // display -> actual key
@@ -2035,7 +1975,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // 上面可能刚刚改过 previewSubModeLabel（换布局后原方案失效），勾选框指向的子布局
         // 随之变化：不校正就回填，会显示成"勾着、但那是上一个子布局的分体布局"。
         normalizeEditingSplit()
-        syncSplitCheckBoxState()
+        syncSplitSwitchState()
 
         // Update button behavior for submode
         updateLayoutButtonBehavior()
@@ -2067,7 +2007,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         // 那是最常见的用法，不能跟着一起消失。先校正指向、再回填状态，顺序不能反——
         // 反了会有一瞬间显示成"勾着、但那份分体布局并不存在"。
         normalizeEditingSplit()
-        syncSplitCheckBoxState()
+        syncSplitSwitchState()
 
         // Restore button behavior for base layout
         updateLayoutButtonBehavior()
@@ -2096,7 +2036,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
             menu.add(R.string.layout_editor_split_copy).apply {
                 isEnabled = currentLayout?.let { !dataManager.hasSplitLayout(it, currentSubLayoutLabel()) } == true
-                setOnMenuItemClickListener { onSplitCheckBoxToggled(true); true }
+                setOnMenuItemClickListener { onSplitArrangementToggled(true); true }
             }
         }.show()
     }
@@ -2258,7 +2198,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     // 换了子布局，原来勾着的分体布局多半属于上一个子布局：先校验再重建行，
                     // 否则编辑区会显示新子布局的普通排列、副标题却还说"正在编辑分体布局"。
                     normalizeEditingSplit()
-                    syncSplitCheckBoxState()
+                    syncSplitSwitchState()
                     buildRows()
                     updateLayoutButtonBehavior()
                     updateSaveButtonState()
@@ -2745,7 +2685,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         } else {
             rowsAdapter?.updateRows(rows)
         }
-        syncSplitCheckBoxState()
+        syncSplitSwitchState()
         // Update button behavior based on current submode state
         updateLayoutButtonBehavior()
         canvasOverlay.refresh()
@@ -3746,16 +3686,16 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
 
     /**
-     * 勾选框被拨动：进入/退出分体布局编辑，必要时先问是否新建。
+     * 分体开关被拨动：进入/退出分体布局编辑，必要时先问是否新建。
      *
      * 新建走确认框而不是静默创建：那是一次真实的未保存修改，用户可能只是想知道
      * "我到底配没配过"。
      */
-    private fun onSplitCheckBoxToggled(isChecked: Boolean) {
-        if (!finishInlineEdit()) { syncSplitCheckBoxState(); return }
+    private fun onSplitArrangementToggled(isChecked: Boolean) {
+        if (!finishInlineEdit()) { syncSplitSwitchState(); return }
         clearKeySelection()
         val layoutName = currentLayout ?: run {
-            splitLayoutCheckBox.isChecked = false
+            splitLayoutSwitch.isChecked = false
             return
         }
         if (!isChecked) {
@@ -3778,7 +3718,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val created = dataManager.addVariantLayout(layoutName, subLayout, LayoutVariant.Split)
                 if (created == null) {
-                    splitLayoutCheckBox.isChecked = false
+                    splitLayoutSwitch.isChecked = false
                     showToast(getString(R.string.text_keyboard_layout_split_layout_unavailable))
                     return@setPositiveButton
                 }
@@ -3787,22 +3727,22 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 showToast(getString(R.string.text_keyboard_layout_split_layout_created, target))
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->
-                splitLayoutCheckBox.isChecked = false
+                splitLayoutSwitch.isChecked = false
             }
             .setOnCancelListener {
-                splitLayoutCheckBox.isChecked = false
+                splitLayoutSwitch.isChecked = false
             }
             .show()
     }
 
     /**
-     * 分体勾选状态变化后统一刷新：行列表、预览、保存按钮、副标题、勾选框自身。
+     * 分体勾选状态变化后统一刷新：行列表、预览、保存按钮、副标题、分体开关。
      *
      * 保存按钮必须一起刷新：新建/删除一份分体布局就是一次真实的未保存修改，否则用户会
      * 以为已经落盘而直接退出（脏检查漏掉这条路径是静默丢配置）。
      */
     private fun refreshAfterSplitChange() {
-        syncSplitCheckBoxState()
+        syncSplitSwitchState()
         buildRows()
         updateLayoutButtonBehavior()
         currentLayout?.let { name ->
@@ -3813,20 +3753,20 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     }
 
     /**
-     * 按当前子布局刷新勾选框的勾选状态与右侧说明文案。
+     * 按当前子布局刷新分体开关及其状态说明。
      *
-     * 勾选框**始终可见**：没有方案下拉框的布局（非 Rime、或还没配任何方案专用布局）
+     * 分体开关在设置区**始终可见**：没有方案下拉框的布局（非 Rime、或还没配任何方案专用布局）
      * 同样能配分体布局——那正是"给这份布局的默认排列配一套分体键盘"最常见的情形。
      */
-    private fun syncSplitCheckBoxState() {
+    private fun syncSplitSwitchState() {
         val layoutName = currentLayout
         val subLayout = currentSubLayoutLabel()
         val hasOwn = layoutName != null && dataManager.hasSplitLayout(layoutName, subLayout)
-        // 先摘掉监听再改 isChecked：否则程序性地回填状态会再触发一次 onSplitCheckBoxToggled，
+        // 先摘掉监听再改 isChecked：否则程序性地回填状态会再触发一次 onSplitArrangementToggled，
         // 在那里又弹一次"要不要新建"的确认框。
-        splitLayoutCheckBox.setOnCheckedChangeListener(null)
-        splitLayoutCheckBox.isChecked = editingSplit && hasOwn
-        splitLayoutCheckBox.setOnCheckedChangeListener { _, isChecked -> onSplitCheckBoxToggled(isChecked) }
+        splitLayoutSwitch.setOnCheckedChangeListener(null)
+        splitLayoutSwitch.isChecked = editingSplit && hasOwn
+        splitLayoutSwitch.setOnCheckedChangeListener { _, isChecked -> onSplitArrangementToggled(isChecked) }
         splitLayoutStatusLabel.text = getString(
             if (hasOwn) R.string.text_keyboard_layout_split_layout_configured
             else R.string.text_keyboard_layout_split_layout_not_configured

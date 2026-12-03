@@ -179,9 +179,18 @@ internal object KeyboardLibraryStore {
         return after
     }
 
-    fun saveLayout(layout: KeyboardLayoutDefinition) = update { library ->
-        val saved = BuiltinLayoutCatalog.preserveAuxBarChoice(layout, BuiltinKeyboardLayout.catalog?.layouts?.get(layout.id))
+    fun saveLayout(layout: KeyboardLayoutDefinition, preserveCompanions: Boolean = false) = update { library ->
+        val current = if (preserveCompanions) library.layouts.firstOrNull { it.id == layout.id } else null
+        val definition = if (current != null) layout.copy(companions = current.companions) else layout
+        val saved = BuiltinLayoutCatalog.preserveAuxBarChoice(definition, BuiltinKeyboardLayout.catalog?.layouts?.get(layout.id))
         library.copy(layouts = library.layouts.filterNot { it.id == saved.id } + saved)
+    }
+
+    fun saveCompanions(mainId: String, companions: KeyboardCompanions) = update { library ->
+        require(library.layouts.any { it.id == mainId && it.role == KeyboardRole.CHINESE })
+        library.copy(layouts = library.layouts.map {
+            if (it.id == mainId) it.copy(companions = companions) else it
+        })
     }
 
     fun setHeight(layoutId: String, key: String, percent: Int): Boolean {
