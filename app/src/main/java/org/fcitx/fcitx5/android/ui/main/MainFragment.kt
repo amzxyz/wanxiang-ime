@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.DrawableRes
@@ -148,7 +149,26 @@ class MainFragment : PaddingPreferenceFragment() {
         rimeActions?.settingsRimeSync?.isEnabled = enabled
     }
 
+    private fun attachRimeActions() {
+        val actions = rimeActions ?: return
+        val page = view?.findViewById<CoordinatorLayout>(R.id.settings_page) ?: return
+        if (actions.root.parent !== page) {
+            (actions.root.parent as? ViewGroup)?.removeView(actions.root)
+            page.addView(actions.root)
+        }
+        actions.root.isVisible = !searchPreference.hasQuery
+        ViewCompat.requestApplyInsets(listView)
+    }
+
+    private fun detachRimeActions() {
+        val root = rimeActions?.root ?: return
+        root.isVisible = false
+        (root.parent as? ViewGroup)?.removeView(root)
+        view?.let { ViewCompat.requestApplyInsets(listView) }
+    }
+
     override fun onDestroyView() {
+        detachRimeActions()
         rimeActions = null
         super.onDestroyView()
     }
@@ -194,10 +214,13 @@ class MainFragment : PaddingPreferenceFragment() {
 
     override fun onResume() {
         super.onResume()
+        attachRimeActions()
         syncSearchBackCallback()
     }
 
     override fun onPause() {
+        // 悬浮操作只属于设置首页；离开首页时先从页面层级摘除。
+        detachRimeActions()
         // 离开本页（进子页面或退到后台）立刻交还返回键。
         searchBackCallback?.isEnabled = false
         super.onPause()

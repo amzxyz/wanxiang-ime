@@ -36,6 +36,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.RimeSchemeUpdatesFragm
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupAction
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
+import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
@@ -104,9 +105,14 @@ class SettingsEntryNavigationTest {
             val deploy = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_redeploy)
             val sync = root.findViewById<ExtendedFloatingActionButton>(R.id.settings_rime_sync)
             assertEquals(Gravity.BOTTOM or Gravity.END, (actions.layoutParams as CoordinatorLayout.LayoutParams).gravity)
-            val surface = activity.settingsColor(MaterialR.attr.colorSurface)
-            assertEquals(surface, deploy.backgroundTintList?.defaultColor)
-            assertEquals(surface, sync.backgroundTintList?.defaultColor)
+            val primary = activity.settingsColor(MaterialR.attr.colorPrimary)
+            val onPrimary = activity.settingsColor(MaterialR.attr.colorOnPrimary)
+            val secondaryContainer = activity.settingsColor(MaterialR.attr.colorSecondaryContainer)
+            val onSecondaryContainer = activity.settingsColor(MaterialR.attr.colorOnSecondaryContainer)
+            assertEquals(primary, deploy.backgroundTintList?.defaultColor)
+            assertEquals(onPrimary, deploy.textColors.defaultColor)
+            assertEquals(secondaryContainer, sync.backgroundTintList?.defaultColor)
+            assertEquals(onSecondaryContainer, sync.textColors.defaultColor)
             val indexed = SettingsSearchIndex.entries(activity)
             assertEquals(deploy.id, indexed.single { it.titleRes == R.string.reload_config }.homeActionId)
             assertEquals(sync.id, indexed.single { it.titleRes == R.string.rime_sync_user_dictionary }.homeActionId)
@@ -129,7 +135,9 @@ class SettingsEntryNavigationTest {
             assertEquals(listOf("rime" to "deploy", "rime" to "sync"), daemon.maintenanceCalls)
 
             home.preferenceScreen.find(activity.getString(R.string.rime_settings)).performClick()
-            assertNull(current().requireView().findViewById<View>(R.id.settings_home_rime_actions))
+            val engineSettings = current()
+            assertTrue(engineSettings is InputMethodConfigFragment)
+            assertNull(engineSettings.requireView().findViewById<View>(R.id.settings_home_rime_actions))
         }
     }
 
