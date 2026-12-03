@@ -241,81 +241,36 @@ abstract class BaseKeyboard(
 
     private val spaceSwipeMoveCursor = prefs.keyboard.spaceSwipeMoveCursor
 
-    /**
-     * 空格键（[SpaceKey]/[MiniSpaceKey]）注册表：视图 + 它在布局里配置的划动动作。
-     *
-     * 横向划动由光标开关控制，纵向划动由布局宏控制；没有宏时保留原来的纵向光标移动。
-     * 不注册 [KeyDef.Behavior.Swipe]：通用绑定会覆盖空格键的横向阈值。
-     */
-    private data class SpaceKeyEntry(val keyView: KeyView, val swipeAction: MacroAction?)
+    private val spaceKeys = mutableListOf<KeyView>()
 
-    private val spaceKeys = mutableListOf<SpaceKeyEntry>()
+    private fun KeyDef?.legacySpaceSwipe(): MacroAction? = when (this) {
+        is SpaceKey -> swipe
+        is MacroKey -> swipe
+        else -> null
+    }
 
-    /**
-     * 空格键是否参与划动手势。
-     *
-     * 光标移动和布局宏可以同时启用。两者都不成立时保持
-     * `swipeEnabled = false`，这样手指在空格键上移动不会取消长按（语音输入的按住说话
-     * 依赖长按判定，误取消会让录音半途中断）。
-     */
-    private fun spaceSwipeEnabledFor(swipeAction: MacroAction?): Boolean =
-        resolveSpaceSwipeEnabled(spaceSwipeMoveCursor.getValue(), swipeAction)
-
-    /**
-     * 两轴独立设定阈值：横向逐格移动光标；纵向有宏时使用更短的空格专用阈值，
-     * 无宏时保留原来的光标移动阈值。
-     */
-    private fun applySpaceSwipeThresholds(view: KeyView, swipeAction: MacroAction?) {
+    private fun refreshSpaceSwipeBinding(view: KeyView) {
         val cursor = spaceSwipeMoveCursor.getValue()
+        val swipe = view.boundKeyDef?.layoutMacros?.anySwipe ?: view.boundKeyDef.legacySpaceSwipe()
+        view.swipeEnabled = resolveSpaceSwipeEnabled(cursor, swipe)
         view.swipeThresholdX = if (cursor) spaceCursorSwipeThreshold else disabledSwipeThreshold
         view.swipeThresholdY = when {
-            swipeAction != null -> spaceMacroSwipeThreshold
+            swipe != null -> spaceMacroSwipeThreshold
             cursor -> selectionSwipeThreshold * 1.5f
             else -> disabledSwipeThreshold
         }
     }
 
-    /**
-     * 登记/更新一个空格键条目。
-     *
-     * 按**视图身份**（`===`）定位并就地替换，不能用 `indexOf`/`contains`：`SpaceKeyEntry`
-     * 是 data class，其 `equals` 会逐字段比较，两个内容相同的条目（同一布局里多个空格键
-     * 配了同一动作）会互相匹配到对方的槽位，把动作写到错的视图上。
-     */
-    private fun registerSpaceKeyEntry(view: KeyView, swipeAction: MacroAction?) {
-        for (i in spaceKeys.indices) {
-            if (spaceKeys[i].keyView === view) {
-                spaceKeys[i] = SpaceKeyEntry(view, swipeAction)
-                return
-            }
-        }
-        spaceKeys.add(SpaceKeyEntry(view, swipeAction))
+    private fun registerSpaceKeyView(view: KeyView) {
+        if (spaceKeys.none { it === view }) spaceKeys += view
     }
 
-    /**
-     * 摘掉某个视图的空格键记录。
-     *
-     * compose 重绑会换掉视图实例，旧实例必须跟着离开注册表：否则设置监听器会一直去
-     * 修改已经脱离视图树的旧视图，且每次 compose 往返都会留下一条记录、无界增长。
-     */
     private fun removeSpaceKeyEntry(view: KeyView) {
-        spaceKeys.removeAll { it.keyView === view }
+        spaceKeys.removeAll { it === view }
     }
 
     private val spaceSwipeChangeListener = ManagedPreference.OnChangeListener<Boolean> { _, _ ->
-        // 手势监听器运行时读取开关（见 createKeyView），因此切模式只需同步"是否参与
-        // 手势"与阈值。已记录的基线也要一起更新，否则下一次重绑会从基线恢复出旧值。
-        spaceKeys.forEach { entry ->
-            entry.keyView.swipeEnabled = spaceSwipeEnabledFor(entry.swipeAction)
-            applySpaceSwipeThresholds(entry.keyView, entry.swipeAction)
-            gestureBaselines[entry.keyView]?.let { baseline ->
-                gestureBaselines[entry.keyView] = baseline.copy(
-                    swipeEnabled = entry.keyView.swipeEnabled,
-                    swipeThresholdX = entry.keyView.swipeThresholdX,
-                    swipeThresholdY = entry.keyView.swipeThresholdY
-                )
-            }
-        }
+        spaceKeys.forEach(::refreshSpaceSwipeBinding)
     }
 
     /**
@@ -339,7 +294,7 @@ abstract class BaseKeyboard(
      * `onRepeatListener` 清空。
      */
     private fun applySpaceRepeatBinding(view: KeyView) {
-        if (!isSpaceRepeatEnabled()) {
+        if (!isSpaceRepeatEnabled() || view.boundKeyDef?.layoutMacros?.longPress != null) {
             view.repeatEnabled = false
             view.onRepeatListener = null
             return
@@ -352,14 +307,9 @@ abstract class BaseKeyboard(
         }
     }
 
-    /** 只对空格键生效的重绑入口（供 compose 重绑等通用路径调用）。 */
-    private fun refreshSpaceRepeatBinding(view: KeyView) {
-        if (spaceKeys.any { it.keyView === view }) applySpaceRepeatBinding(view)
-    }
-
     private val spaceLongPressChangeListener =
         ManagedPreference.OnChangeListener<SpaceLongPressBehavior> { _, _ ->
-            spaceKeys.forEach { entry -> applySpaceRepeatBinding(entry.keyView) }
+            spaceKeys.forEach(::applySpaceRepeatBinding)
         }
 
     private val vivoKeypressWorkaround by prefs.advanced.vivoKeypressWorkaround
@@ -643,25 +593,10 @@ abstract class BaseKeyboard(
                 keyView.onStatisticsPress = ::recordStatisticsPress
             }
             if (def is SpaceKey || def is MiniSpaceKey) {
-                // The pref is read once, when the view is built, so a reused row carries
-                // the values from whenever it was first created: toggling "swipe space to
-                // move cursor" had no effect on any layout already in the cache until the
-                // app restarted. Re-register and re-apply both the flag and the thresholds,
-                // and keep the recorded baseline in step (see [gestureBaselines]).
-                val swipeAction = (def as? SpaceKey)?.swipe
-                registerSpaceKeyEntry(keyView, swipeAction)
-                keyView.swipeEnabled = spaceSwipeEnabledFor(swipeAction)
-                applySpaceSwipeThresholds(keyView, swipeAction)
-                // 复用行不会走 applyBehaviorPopupBindings，重复绑定要在这一起重放
-                // （与划动开关同一理由：视图保留着上次创建时的值）。
+                // Reapply the current space preferences when restoring cached rows.
+                registerSpaceKeyView(keyView)
+                refreshSpaceSwipeBinding(keyView)
                 applySpaceRepeatBinding(keyView)
-                gestureBaselines[keyView]?.let { baseline ->
-                    gestureBaselines[keyView] = baseline.copy(
-                        swipeEnabled = keyView.swipeEnabled,
-                        swipeThresholdX = keyView.swipeThresholdX,
-                        swipeThresholdY = keyView.swipeThresholdY
-                    )
-                }
             }
             if (def.composeOverride != null) {
                 // Use the baseline recorded when this view was built. Deriving it from the
@@ -2138,23 +2073,22 @@ abstract class BaseKeyboard(
                 else -> InputFeedbacks.SoundEffect.Standard
             }
             if (def is SpaceKey || def is MiniSpaceKey) {
-                // 仅 SpaceKey 支持在布局编辑器里配置划动动作；MiniSpaceKey 保持纯光标语义。
-                val swipeAction = (def as? SpaceKey)?.swipe
                 // 自定义空格标签：空/纯空白视为未设置，交回 TextKeyboard 按方案名显示。
                 // 取 activeDef 而不是基础 def：合成态用的是 composeOverride 里的键定义，
                 // 标签也必须跟着换，否则合成时仍显示普通态的标签。
                 (this as? TextKeyView)?.spaceLabelOverride =
                     (activeDef as? SpaceKey)?.label?.takeIf { it.isNotBlank() }
-                if (registerSpaceKey) registerSpaceKeyEntry(this, swipeAction)
-                swipeEnabled = spaceSwipeEnabledFor(swipeAction)
+                if (registerSpaceKey) registerSpaceKeyView(this)
                 swipeRepeatEnabled = true
                 finalizeSwipeOnRelease = true
-                applySpaceSwipeThresholds(this, swipeAction)
                 var swipeDirectionLocked: SwipeAxis? = null
                 var downX = 0f
                 var downY = 0f
                 onGestureListener = OnGestureListener { view, event ->
                     val cursorMode = spaceSwipeMoveCursor.getValue()
+                    val key = (view as KeyView).boundKeyDef
+                    val configuredSwipe = key?.layoutMacros?.swipeFor(event.totalY)
+                    val swipeAction = configuredSwipe ?: key.legacySpaceSwipe()
                     when (event.type) {
                         GestureType.Down -> {
                             downX = event.x
@@ -2196,7 +2130,7 @@ abstract class BaseKeyboard(
                             // A vertical macro runs once, only on a real release. Horizontal
                             // cursor movement, long presses and cancelled touches never run it.
                             if (shouldRunSpaceSwipeMacro(axis, swipeAction, event) &&
-                                shouldTriggerSymbolBySwipe(view, event.totalY)
+                                (configuredSwipe != null || shouldTriggerSymbolBySwipe(view, event.totalY))
                             ) {
                                 onAction(requireNotNull(swipeAction))
                                 true
@@ -2208,9 +2142,6 @@ abstract class BaseKeyboard(
                 swipeEnabled = true
                 swipeRepeatEnabled = true
                 swipeThresholdX = selectionSwipeThreshold
-                swipeThresholdY = if (
-                    def.swipe != null || def.swipeUp != null || def.swipeDown != null
-                ) inputSwipeThreshold else disabledSwipeThreshold
                 var backspaceSwipeAxis: SwipeAxis? = null
                 onGestureListener = OnGestureListener { view, event ->
                     when (event.type) {
@@ -2249,19 +2180,22 @@ abstract class BaseKeyboard(
                                 kotlin.math.abs(event.totalY) > kotlin.math.abs(event.totalX)
                             ) SwipeAxis.Y else SwipeAxis.X
                             backspaceSwipeAxis = null
-                            val swipeAction = selectSwipeAction(
+                            val key = (view as KeyView).boundKeyDef
+                            val backspace = key as? BackspaceKey
+                            val swipeAction = key?.layoutMacros?.swipeFor(event.totalY) ?: selectSwipeAction(
                                 view,
                                 event.totalY,
                                 KeyDef.Behavior.Swipe(
-                                    upMacro = def.swipeUp,
-                                    downMacro = def.swipeDown,
-                                    legacyMacro = def.swipe,
-                                    overrideDefaults = def.swipeUp != null || def.swipeDown != null
+                                    upMacro = backspace?.swipeUp,
+                                    downMacro = backspace?.swipeDown,
+                                    legacyMacro = backspace?.swipe,
+                                    overrideDefaults = backspace?.swipeUp != null || backspace?.swipeDown != null
                                 )
                             )
                             if (
                                 swipeAxis == SwipeAxis.Y &&
                                 kotlin.math.abs(event.totalY) > kotlin.math.abs(event.totalX) &&
+                                !event.cancelled && !event.longPressTriggered && !event.consumed &&
                                 swipeAction != null
                             ) {
                                 onAction(swipeAction)
@@ -2295,28 +2229,7 @@ abstract class BaseKeyboard(
             applySpaceLabelOverride(this, activeDef)
             // 空格键的「长按重复输入」在 applyBehaviorPopupBindings 内部按视图重绑
             // （它会先清空 repeat 回调，所以由它自己收尾最稳），这里不再单独调用。
-            applyBehaviorPopupBindings(this, baseline, activeDef.behaviors, activeDef.popup)
-            if (def is BackspaceKey) {
-                // 长按退格进入连删时弹出"上滑清空"提示条；手指滑进提示条区域即清空。
-                // 必须在 applyBehaviorPopupBindings 之后绑定：它会先把这两个回调清空。
-                this.onRepeatStartListener = { v ->
-                    showBackspaceClearPopup(v)
-                }
-                this.onRepeatMoveListener = { v, x, y ->
-                    if (!backspaceClearTriggered && checkBackspaceClearPopupHit(v, x, y)) {
-                        backspaceClearTriggered = true
-                        InputFeedbacks.hapticFeedback(v, true)
-                        if (composing) {
-                            // 合成中：上滑只清掉正在打的码（发 Escape，等同引擎取消当前
-                            // 编码区），不动已上屏正文；非合成时才清空整个输入框。
-                            onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
-                        } else {
-                            executeClearAll()
-                        }
-                        dismissBackspaceClearPopup()
-                    }
-                }
-            }
+            applyBehaviorPopupBindings(this, baseline, activeDef)
             if (registerComposeAware && def.composeOverride != null) {
                 composeAwareKeys += ComposeAwareKey(def, this, baseline)
             }
@@ -2363,7 +2276,7 @@ abstract class BaseKeyboard(
 
         // First, rebind behaviors on existing views so taps during transition already use new actions.
         updates.forEach { u ->
-            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef.behaviors, u.activeDef.popup)
+            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef)
         }
 
         // Never swap out a view that currently has a finger on it: the old instance owns the
@@ -2395,7 +2308,7 @@ abstract class BaseKeyboard(
             // 合成态切换会把键面文字重置成外观自带的 displayText，自定义空格标签要跟着
             // activeDef 重新落一次（合成态用的是 composeOverride 里的键定义）。
             applySpaceLabelOverride(u.item.keyView, u.activeDef)
-            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef.behaviors, u.activeDef.popup)
+            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef)
         }
 
         // Behaviors were already rebound above, so the held key acts on the new composition
@@ -2922,9 +2835,11 @@ abstract class BaseKeyboard(
     private fun applyBehaviorPopupBindings(
         view: KeyView,
         baseline: GestureBaseline,
-        behaviors: Set<KeyDef.Behavior>,
-        popup: Array<KeyDef.Popup>?
+        activeDef: KeyDef
     ) {
+        val behaviors = activeDef.behaviors
+        val popup = activeDef.popup
+        view.boundKeyDef = activeDef
         view.boundBehaviors = behaviors
         view.setOnClickListener(null)
         view.setOnLongClickListener(null)
@@ -2941,6 +2856,17 @@ abstract class BaseKeyboard(
         view.swipeThresholdY = baseline.swipeThresholdY
         view.onGestureListener = baseline.onGestureListener
 
+        val isSpace = view.def.viewId == R.id.button_space || view.def.viewId == R.id.button_mini_space
+        val isBackspace = view.def.viewId == R.id.button_backspace
+        val directionalSwipe = activeDef.layoutMacros?.anySwipe
+        if (isSpace) refreshSpaceSwipeBinding(view)
+        if (isBackspace) {
+            val legacy = activeDef as? BackspaceKey
+            view.swipeThresholdY = if (directionalSwipe != null || legacy?.swipe != null ||
+                legacy?.swipeUp != null || legacy?.swipeDown != null
+            ) inputSwipeThreshold else disabledSwipeThreshold
+        }
+
         val interactive = behaviors.isNotEmpty() || !popup.isNullOrEmpty()
         view.isEnabled = interactive
         view.isClickable = interactive
@@ -2949,7 +2875,7 @@ abstract class BaseKeyboard(
         // 空格键的「长按重复输入空格」由设置驱动，不写在 KeyDef 的 behaviors 里
         // （那样缓存行会带着旧值，改设置不生效）。方法开头刚清空过 repeat 回调，
         // 这里统一重绑：创建、compose 重绑、行复用之外的路径都经过本方法。
-        refreshSpaceRepeatBinding(view)
+        if (isSpace) applySpaceRepeatBinding(view)
 
         var hasLongPressBehavior = false
         behaviors.forEach {
@@ -2981,6 +2907,7 @@ abstract class BaseKeyboard(
                     }
                 }
                 is KeyDef.Behavior.Swipe -> {
+                    if (isSpace || isBackspace) return@forEach
                     view.swipeEnabled = true
                     view.swipeThresholdX = disabledSwipeThreshold
                     view.swipeThresholdY = inputSwipeThreshold
@@ -2989,7 +2916,7 @@ abstract class BaseKeyboard(
                         when (event.type) {
                             GestureType.Up -> {
                                 val action = selectSwipeAction(currentView, event.totalY, it)
-                                if (!event.consumed && action != null) {
+                                if (!event.consumed && !event.cancelled && !event.longPressTriggered && action != null) {
                                     onAction(action)
                                     true
                                 } else {
@@ -3005,6 +2932,18 @@ abstract class BaseKeyboard(
                     view.onDoubleTapListener = { _ ->
                         onAction(it.action)
                     }
+                }
+            }
+        }
+        if (isBackspace && view.repeatEnabled) {
+            view.onRepeatStartListener = { showBackspaceClearPopup(it) }
+            view.onRepeatMoveListener = { currentView, x, y ->
+                if (!backspaceClearTriggered && checkBackspaceClearPopupHit(currentView, x, y)) {
+                    backspaceClearTriggered = true
+                    InputFeedbacks.hapticFeedback(currentView, true)
+                    if (composing) onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
+                    else executeClearAll()
+                    dismissBackspaceClearPopup()
                 }
             }
         }

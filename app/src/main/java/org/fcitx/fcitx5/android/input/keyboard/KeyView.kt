@@ -86,6 +86,7 @@ abstract class KeyView(
 
     /** The actions currently bound to this view, including composition overrides. */
     internal var boundBehaviors: Set<KeyDef.Behavior> = emptySet()
+    internal var boundKeyDef: KeyDef? = null
 
     val bordered: Boolean
     val borderStroke: Boolean
@@ -762,6 +763,7 @@ class AltTextKeyView(
         )
 
     private var lastLayoutMode: AltTextLayoutMode? = null
+    private var lastTopLabelAtRight: Boolean? = null
 
     /**
      * 手势方向用的布局：与副标签是否显示无关。
@@ -1046,14 +1048,14 @@ class AltTextKeyView(
         }
     }
 
-    private fun applyDirectionalTopBottomAltTextPosition() {
+    private fun applyDirectionalTopBottomAltTextPosition(topLabelAtRight: Boolean) {
         val hasUpLabel = !altText.text.isNullOrBlank()
         val hasDownLabel = !altText1.text.isNullOrBlank()
         // Two directional labels keep the main content centered regardless of the movement
         // preference. Anchoring each label to its own edge avoids an overflowing three-row chain.
         altText.visibility = if (hasUpLabel) View.VISIBLE else View.GONE
         altText1.visibility = if (hasDownLabel) View.VISIBLE else View.GONE
-        altText.gravity = Gravity.CENTER
+        altText.gravity = if (topLabelAtRight) Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.CENTER
         altText1.gravity = Gravity.CENTER
         altText.setPadding(hMargin, 0, hMargin, 0)
         altText1.setPadding(hMargin, 0, hMargin, 0)
@@ -1067,8 +1069,8 @@ class AltTextKeyView(
             leftToLeft = parentId
             rightToRight = parentId
             leftMargin = 0
-            rightMargin = 0
-            topMargin = vMargin
+            rightMargin = if (topLabelAtRight) cornerLabelHorizontalSafeInset else 0
+            topMargin = if (topLabelAtRight) vMargin + cornerLabelTopSafeInset else vMargin
             bottomMargin = 0
         }
         altText1.updateLayoutParams<ConstraintLayout.LayoutParams> {
@@ -1143,10 +1145,7 @@ class AltTextKeyView(
     private fun resolveGestureLayoutMode(keyHeight: Int): AltTextLayoutMode {
         val pref = punctuationPositionForKey()
         if (def.directionalSwipeLabels) {
-            // 方向性标签（上滑/下滑标签）的位置只由标签自己的方向决定：上滑标签在上面、
-            // 下滑标签在下面。**刻意不读主题的「标点位置」**——那个设置是给普通
-            // 副标签用的；一旦让方向性标签跟随它，用户换个主题就会把按键的划动方向与
-            // 标签位置整体翻转（下滑键被画成上滑、动作也跟着变），这是要修掉的 bug。
+            // 宏标签的上下由手势决定。主题只决定顶部标签居中还是靠右。
             val hasUpLabel = !altText.text.isNullOrBlank()
             val hasDownLabel = !altText1.text.isNullOrBlank()
             if (!hasUpLabel && !hasDownLabel) return AltTextLayoutMode.Hidden
@@ -1168,10 +1167,12 @@ class AltTextKeyView(
                 }
             }
 
+            val upperMode = if (pref == PunctuationPosition.TopRight) AltTextLayoutMode.DirectionalUpTopRight
+                else AltTextLayoutMode.DirectionalUpTopCenter
             if (keyHeight <= 0) {
                 return when {
                     hasUpLabel && hasDownLabel -> AltTextLayoutMode.DirectionalTopBottom
-                    hasUpLabel -> AltTextLayoutMode.DirectionalUpTopCenter
+                    hasUpLabel -> upperMode
                     else -> AltTextLayoutMode.DirectionalDownBottom
                 }
             }
@@ -1197,7 +1198,7 @@ class AltTextKeyView(
             val stackedMinHeight = mainHeight + labelHeight + dp(1)
             return if (hasUpLabel) {
                 when {
-                    contentHeight >= stackedMinHeight -> AltTextLayoutMode.DirectionalUpTopCenter
+                    contentHeight >= stackedMinHeight -> upperMode
                     contentHeight >= cornerMinHeight -> AltTextLayoutMode.DirectionalUpTopRight
                     else -> AltTextLayoutMode.Hidden
                 }
@@ -1269,11 +1270,13 @@ class AltTextKeyView(
         val mode = if (ThemeManager.prefs.showKeyAltLabels.getValue()) gestureMode
         else AltTextLayoutMode.Hidden
         val moveMainText = ThemeManager.prefs.moveMainTextForAltLabel.getValue()
+        val topLabelAtRight = punctuationPositionForKey() == PunctuationPosition.TopRight
         if (mode == lastLayoutMode && gestureMode == lastGestureLayoutMode &&
-            moveMainText == lastMoveMainTextForAltLabel
+            moveMainText == lastMoveMainTextForAltLabel && topLabelAtRight == lastTopLabelAtRight
         ) return iconLayerChanged
         lastLayoutMode = mode
         lastGestureLayoutMode = gestureMode
+        lastTopLabelAtRight = topLabelAtRight
         lastMoveMainTextForAltLabel = moveMainText
         val keepDirectionalLabel = when (mode) {
             AltTextLayoutMode.DirectionalUpTopRight,
@@ -1301,7 +1304,7 @@ class AltTextKeyView(
             AltTextLayoutMode.DirectionalDownBottom -> applyBottomAltTextPosition(altText1)
             AltTextLayoutMode.DirectionalDownBottomRight -> applyBottomRightAltTextPosition(altText1)
             AltTextLayoutMode.DirectionalDownBottomLeft -> applyBottomLeftAltTextPosition(altText1)
-            AltTextLayoutMode.DirectionalTopBottom -> applyDirectionalTopBottomAltTextPosition()
+            AltTextLayoutMode.DirectionalTopBottom -> applyDirectionalTopBottomAltTextPosition(topLabelAtRight)
             AltTextLayoutMode.DirectionalCorners -> applyDirectionalCornersAltTextPosition()
             AltTextLayoutMode.DirectionalCornersLeft ->
                 applyDirectionalCornersAltTextPosition(atLeft = true)
@@ -1604,6 +1607,7 @@ class ImageAltTextKeyView(
 
     private var currentMainTextScale = 1f
     private var lastLayoutMode: AltTextLayoutMode? = null
+    private var lastTopLabelAtRight: Boolean? = null
 
     /**
      * 手势方向用的布局：与副标签是否显示无关。
@@ -1891,13 +1895,13 @@ class ImageAltTextKeyView(
         label.gravity = Gravity.CENTER
     }
 
-    private fun applyDirectionalTopBottomAltTextPosition() {
+    private fun applyDirectionalTopBottomAltTextPosition(topLabelAtRight: Boolean) {
         val hasUpLabel = !altText.text.isNullOrBlank()
         val hasDownLabel = !altText1.text.isNullOrBlank()
         // Keep the same centered two-label layout as text keys, with either movement setting.
         altText.visibility = if (hasUpLabel) View.VISIBLE else View.GONE
         altText1.visibility = if (hasDownLabel) View.VISIBLE else View.GONE
-        altText.gravity = Gravity.CENTER
+        altText.gravity = if (topLabelAtRight) Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.CENTER
         altText1.gravity = Gravity.CENTER
         altText.setPadding(hMargin, 0, hMargin, 0)
         altText1.setPadding(hMargin, 0, hMargin, 0)
@@ -1911,8 +1915,8 @@ class ImageAltTextKeyView(
             leftToLeft = parentId
             rightToRight = parentId
             leftMargin = 0
-            rightMargin = 0
-            topMargin = vMargin
+            rightMargin = if (topLabelAtRight) cornerLabelHorizontalSafeInset else 0
+            topMargin = if (topLabelAtRight) vMargin + cornerLabelTopSafeInset else vMargin
             bottomMargin = 0
         }
         altText1.updateLayoutParams<ConstraintLayout.LayoutParams> {
@@ -1987,8 +1991,7 @@ class ImageAltTextKeyView(
     private fun resolveGestureLayoutMode(keyHeight: Int): AltTextLayoutMode {
         val pref = punctuationPositionForKey()
         if (def.directionalSwipeLabels) {
-            // 方向性标签的位置只由标签方向决定（上标签在上、下标签在下），刻意不读
-            // 主题的「标点位置」——见 AltTextKeyView.resolveGestureLayoutMode 的同一说明。
+            // 和文字键一样，上下由手势决定，顶部的横向位置由主题决定。
             val hasUpLabel = !altText.text.isNullOrBlank()
             val hasDownLabel = !altText1.text.isNullOrBlank()
             if (!hasUpLabel && !hasDownLabel) return AltTextLayoutMode.Hidden
@@ -2033,10 +2036,12 @@ class ImageAltTextKeyView(
                 return max(iconHeight, mainHeight)
             }
 
+            val upperMode = if (pref == PunctuationPosition.TopRight) AltTextLayoutMode.DirectionalUpTopRight
+                else AltTextLayoutMode.DirectionalUpTopCenter
             if (keyHeight <= 0) {
                 return when {
                     hasUpLabel && hasDownLabel -> AltTextLayoutMode.DirectionalTopBottom
-                    hasUpLabel -> AltTextLayoutMode.DirectionalUpTopCenter
+                    hasUpLabel -> upperMode
                     else -> AltTextLayoutMode.DirectionalDownBottom
                 }
             }
@@ -2062,7 +2067,7 @@ class ImageAltTextKeyView(
             val stackedMinHeight = mainHeight + labelHeight + dp(1)
             return if (hasUpLabel) {
                 when {
-                    contentHeight >= stackedMinHeight -> AltTextLayoutMode.DirectionalUpTopCenter
+                    contentHeight >= stackedMinHeight -> upperMode
                     contentHeight >= cornerMinHeight -> AltTextLayoutMode.DirectionalUpTopRight
                     else -> AltTextLayoutMode.Hidden
                 }
@@ -2154,9 +2159,13 @@ class ImageAltTextKeyView(
         val gestureMode = resolveGestureLayoutMode(keyHeight)
         val mode = if (ThemeManager.prefs.showKeyAltLabels.getValue()) gestureMode
         else AltTextLayoutMode.Hidden
-        if (mode == lastLayoutMode && gestureMode == lastGestureLayoutMode) return false
+        val topLabelAtRight = punctuationPositionForKey() == PunctuationPosition.TopRight
+        if (mode == lastLayoutMode && gestureMode == lastGestureLayoutMode &&
+            topLabelAtRight == lastTopLabelAtRight
+        ) return false
         lastLayoutMode = mode
         lastGestureLayoutMode = gestureMode
+        lastTopLabelAtRight = topLabelAtRight
         val keepDirectionalLabel = when (mode) {
             AltTextLayoutMode.DirectionalUpTopRight,
             AltTextLayoutMode.DirectionalUpTopLeft,
@@ -2183,7 +2192,7 @@ class ImageAltTextKeyView(
             AltTextLayoutMode.DirectionalDownBottom -> applyBottomAltTextPosition(altText1)
             AltTextLayoutMode.DirectionalDownBottomRight -> applyBottomRightAltTextPosition(altText1)
             AltTextLayoutMode.DirectionalDownBottomLeft -> applyBottomLeftAltTextPosition(altText1)
-            AltTextLayoutMode.DirectionalTopBottom -> applyDirectionalTopBottomAltTextPosition()
+            AltTextLayoutMode.DirectionalTopBottom -> applyDirectionalTopBottomAltTextPosition(topLabelAtRight)
             AltTextLayoutMode.DirectionalCorners -> applyDirectionalCornersAltTextPosition()
             AltTextLayoutMode.DirectionalCornersLeft ->
                 applyDirectionalCornersAltTextPosition(atLeft = true)

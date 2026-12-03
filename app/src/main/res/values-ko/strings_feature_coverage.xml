@@ -172,7 +172,7 @@
     <string name="text_keyboard_layout_key_type_numpad">숫자 패드 숫자</string>
     <string name="text_keyboard_layout_key_type_mini_space">작은 스페이스 키 (아이콘)</string>
     <string name="text_keyboard_layout_key_type_placeholder">빈 자리 키 (누를 수 없음)</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">이 키는 탭, 길게 누르기, 스와이프에 반응하지 않고 공간만 차지합니다. 완전히 보이지 않는 간격을 만들려면 두 문자를 비우고 사용자 색상을 끄세요. 문자나 색상을 설정하면 장식용으로 표시되지만 여전히 누를 수 없습니다.</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">자리표시자 키는 기본적으로 공간만 차지하며 매크로를 설정할 수도 있습니다. 주 문자와 보조 문자를 비우고 사용자 지정 색상을 끄면 보이지 않습니다.</string>
     <string name="text_keyboard_layout_placeholder_custom_color">사용자 색상</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">매크로 (사용자 동작)</string>

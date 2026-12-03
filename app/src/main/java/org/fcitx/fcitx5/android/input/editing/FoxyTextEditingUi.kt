@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
 import org.fcitx.fcitx5.android.input.keyboard.LayoutKeyColorResolver
@@ -168,7 +169,9 @@ class FoxyTextEditingUi(
         }
         button.contentDescription = appearanceLabel(appearance)
             ?: viewContext.getString(R.string.text_editing)
-        val hasAction = key.tapAction != null || key.repeatAction != null || key.longPressAction != null
+        val macros = key.keyDef.layoutMacros
+        val hasAction = key.tapAction != null || key.repeatAction != null ||
+            key.longPressAction != null || macros?.anySwipe != null
         button.isEnabled = hasAction
         key.tapAction?.let { action ->
             button.setOnClickListener { onLayoutAction?.invoke(action) }
@@ -179,6 +182,19 @@ class FoxyTextEditingUi(
         }
         key.longPressAction?.let { action ->
             button.setOnLongClickListener {
+                onLayoutAction?.invoke(action)
+                true
+            }
+        }
+        if (macros?.anySwipe != null) {
+            button.swipeEnabled = true
+            button.swipeThresholdX = Float.MAX_VALUE
+            button.swipeThresholdY = viewContext.dp(36f)
+            button.onGestureListener = CustomGestureView.OnGestureListener { _, event ->
+                if (event.type != CustomGestureView.GestureType.Up || event.cancelled ||
+                    event.longPressTriggered || event.consumed
+                ) return@OnGestureListener false
+                val action = macros.swipeFor(event.totalY) ?: return@OnGestureListener false
                 onLayoutAction?.invoke(action)
                 true
             }

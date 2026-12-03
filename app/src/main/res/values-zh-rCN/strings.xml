@@ -716,7 +716,7 @@
     <string name="text_keyboard_layout_key_type_numpad">小键盘数字键</string>
     <string name="text_keyboard_layout_key_type_mini_space">小空格键</string>
     <string name="text_keyboard_layout_key_type_placeholder">占位键</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">这个键不响应点击、长按和滑动，只占位置。主副字符都留空、并关闭自定义颜色，它就是键盘上一块完全看不见的空白；填了字符或打开自定义颜色则是纯装饰键（依然点不动）。</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">占位键默认只占位置，也可以配置宏动作。主副字符均留空并关闭自定义颜色时，键面完全不可见。</string>
     <string name="text_keyboard_layout_placeholder_custom_color">自定义颜色</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">宏键</string>

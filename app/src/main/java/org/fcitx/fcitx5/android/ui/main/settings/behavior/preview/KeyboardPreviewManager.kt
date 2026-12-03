@@ -208,16 +208,15 @@ class KeyboardPreviewManager(
             if (layoutName == TEXT_EDITOR_LAYOUT_NAME) {
                 createTextEditorPreview(rows, theme, dimensions.keyboardHeightPx)
             } else {
-                TextKeyboard.withPreviewLayout(tempJson) {
-                    createKeyboardPreview(
-                        layoutName,
-                        previewSubModeLabel,
-                        forcedVariant,
-                        dimensions.keyboardHeightPx,
-                        englishLayout,
-                        uppercaseLetters,
-                    )
-                }
+                createKeyboardPreview(
+                    layoutName,
+                    previewSubModeLabel,
+                    forcedVariant,
+                    dimensions.keyboardHeightPx,
+                    englishLayout,
+                    uppercaseLetters,
+                    tempJson,
+                )
             }
             if (composingPreview) previewKeyboard?.onCompositionStateChanged(true)
         } catch (e: Exception) {
@@ -369,6 +368,7 @@ class KeyboardPreviewManager(
         keyboardHeight: Int,
         englishLayout: Boolean?,
         uppercaseLetters: Boolean?,
+        layoutJson: JsonObject,
     ) {
         val theme = ThemeManager.activeTheme
 
@@ -384,7 +384,8 @@ class KeyboardPreviewManager(
         )
 
         previewKeyboard = TextKeyboard(context, theme, previewIme, isPreview = true,
-            previewEnglishLayout = englishLayout, previewUppercaseLetters = uppercaseLetters).apply {
+            previewEnglishLayout = englishLayout, previewUppercaseLetters = uppercaseLetters,
+            previewLayout = layoutJson).apply {
             // 形态覆盖要在 [onAttach]/[refreshStyle] **之前**设好：预览容器宽度永远够不到
             // 分体阈值，不覆盖的话第一趟布局就会退回竖屏停靠，多一次重建不说，那一帧的
             // 按键位置也是错的。

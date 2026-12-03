@@ -94,6 +94,60 @@ class AltLabelLayoutTimingTest {
         } finally { pref.setValue(old) }
     }
 
+    @Test fun topLabelKeepsItsUpSwipeWhenSwitchingBetweenCenterAndRight() {
+        val pref = ThemeManager.prefs.punctuationPosition
+        val old = pref.getValue()
+        val side = ThemeManager.prefs.altLabelOnSide
+        val oldSide = side.getValue()
+        try {
+            side.setValue(false)
+            val key = AltTextKeyView(context, ThemePreset.PixelLight,
+                KeyDef.Appearance.AltText("a", "1", "a", 23f))
+            for (position in listOf(PunctuationPosition.TopCenter, PunctuationPosition.TopRight, PunctuationPosition.TopCenter)) {
+                pref.setValue(position)
+                key.refreshAltTextLayout()
+                layout(key, 90)
+                val horizontal = key.altText.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+                assertEquals(if (position == PunctuationPosition.TopCenter) Gravity.CENTER_HORIZONTAL else Gravity.RIGHT, horizontal)
+                assertEquals(View.VISIBLE, key.altText.visibility)
+                assertTrue(key.shouldTriggerAltBySwipe(-10, SwipeSymbolDirection.Down))
+                assertFalse(key.shouldTriggerAltBySwipe(10, SwipeSymbolDirection.Down))
+            }
+        } finally {
+            side.setValue(oldSide)
+            pref.setValue(old)
+        }
+    }
+
+    @Test fun aPairOfDirectionalLabelsAlsoMovesOnlyTheTopLabelHorizontally() {
+        val pref = ThemeManager.prefs.punctuationPosition
+        val old = pref.getValue()
+        val text = AltTextKeyView(context, ThemePreset.PixelLight,
+            KeyDef.Appearance.AltText("a", "1", "a", 23f, altText1 = "2").apply {
+                directionalSwipeLabels = true
+            })
+        val image = ImageAltTextKeyView(context, ThemePreset.PixelLight,
+            KeyDef.Appearance.ImageAltText(R.drawable.ic_baseline_backspace_24, "1", altText1 = "2").apply {
+                directionalSwipeLabels = true
+            })
+        try {
+            for (position in listOf(PunctuationPosition.TopCenter, PunctuationPosition.TopRight)) {
+                pref.setValue(position)
+                layout(text, 90)
+                layout(image, 90)
+                val upper = if (position == PunctuationPosition.TopCenter) Gravity.CENTER_HORIZONTAL else Gravity.RIGHT
+                for (label in listOf(text.altText, image.altText)) {
+                    assertEquals(View.VISIBLE, label.visibility)
+                    assertEquals(upper, label.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+                }
+                for (label in listOf(text.altText1, image.altText1)) {
+                    assertEquals(View.VISIBLE, label.visibility)
+                    assertEquals(Gravity.CENTER_HORIZONTAL, label.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+                }
+            }
+        } finally { pref.setValue(old) }
+    }
+
     @Test fun directionalTextAndIconLabelsUseBothCornersImmediately() {
         val text = AltTextKeyView(context, ThemePreset.PixelLight,
             KeyDef.Appearance.AltText("1", "!", "1", 23f, altText1 = "@").apply {

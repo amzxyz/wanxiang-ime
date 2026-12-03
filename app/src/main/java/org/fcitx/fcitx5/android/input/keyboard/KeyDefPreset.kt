@@ -130,11 +130,14 @@ class AlphabetKey(
     backgroundColor: Int? = null,
     backgroundColorMonet: String? = null,
     shadowColor: Int? = null,
-    shadowColorMonet: String? = null
+    shadowColorMonet: String? = null,
+    val literalMain: Boolean = false,
+    val swipeUpLabel: String? = null,
+    val swipeDownLabel: String? = null
 ) : KeyDef(
     Appearance.AltText(
         displayText = displayText?.takeIf { it.isNotEmpty() } ?: character,
-        altText = punctuation,
+        altText = swipeUpLabel ?: if (swipeDownLabel == null) punctuation else "",
         character = character,
         textSize = 23f,
         variant = variant,
@@ -147,10 +150,11 @@ class AlphabetKey(
         backgroundColorMonet = backgroundColorMonet,
         shadowColor = shadowColor,
         shadowColorMonet = shadowColorMonet,
-        keepDisplayTextCase = !displayText.isNullOrEmpty()
-    ),
+        keepDisplayTextCase = !displayText.isNullOrEmpty(),
+        altText1 = swipeDownLabel
+    ).apply { directionalSwipeLabels = swipeUpLabel != null || swipeDownLabel != null },
     setOf(
-        Behavior.Press(KeyAction.FcitxKeyAction(character)),
+        Behavior.Press(KeyAction.FcitxKeyAction(character, literalMain = literalMain)),
         Behavior.Swipe(KeyAction.FcitxKeyAction(punctuation))
     ),
     popup ?: arrayOf(
@@ -459,9 +463,11 @@ class SpaceKey(
     shadowColorMonet: String? = null,
     val swipe: MacroAction? = null,
     val swipeLabel: String? = null,
-    val label: String? = null
+    val label: String? = null,
+    val swipeUpLabel: String? = null,
+    val swipeDownLabel: String? = null
 ) : KeyDef(
-    if (swipeLabel.isNullOrEmpty()) {
+    if (swipeLabel.isNullOrEmpty() && swipeUpLabel.isNullOrEmpty() && swipeDownLabel.isNullOrEmpty()) {
         Appearance.Text(
             displayText = " ",
             textSize = 13f,
@@ -479,19 +485,20 @@ class SpaceKey(
     } else {
         Appearance.AltText(
             displayText = " ",
-            altText = swipeLabel,
+            altText = swipeUpLabel ?: if (swipeDownLabel == null) swipeLabel.orEmpty() else "",
             character = " ",
             textSize = 13f,
             percentWidth = percentWidth,
             border = Border.Special,
             viewId = R.id.button_space,
+            altText1 = swipeDownLabel,
             textColor = textColor,
             textColorMonet = textColorMonet,
             backgroundColor = backgroundColor,
             backgroundColorMonet = backgroundColorMonet,
             shadowColor = shadowColor,
             shadowColorMonet = shadowColorMonet
-        )
+        ).apply { directionalSwipeLabels = swipeUpLabel != null || swipeDownLabel != null }
     },
     setOf(
         Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space))),
@@ -985,20 +992,5 @@ class MacroKey(
             return popupList.toTypedArray()
         }
 
-        private fun MacroAction.hasExecutableStep(): Boolean {
-            return steps.any { step ->
-                when (step) {
-                    is MacroStep.Down -> step.keys.isNotEmpty()
-                    is MacroStep.Up -> step.keys.isNotEmpty()
-                    is MacroStep.Tap -> step.keys.isNotEmpty()
-                    is MacroStep.Text -> step.text.isNotEmpty()
-                    is MacroStep.Edit -> step.action.isNotBlank()
-                    is MacroStep.AppAction -> step.id.isNotBlank()
-                    is MacroStep.Shortcut -> true
-                    is MacroStep.LayerSwitch ->
-                        step.mode == KeyAction.LayerSwitchMode.BACK || step.target.isNotBlank()
-                }
-            }
-        }
     }
 }

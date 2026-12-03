@@ -172,7 +172,7 @@
     <string name="text_keyboard_layout_key_type_numpad">テンキーの数字</string>
     <string name="text_keyboard_layout_key_type_mini_space">小型スペースキー（アイコン）</string>
     <string name="text_keyboard_layout_key_type_placeholder">空白の占位キー（操作不可）</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">このキーはタップ、長押し、スワイプに反応せず、空間を確保するだけです。両方の文字を空にして個別色を無効にすると、完全に透明な空白になります。文字や個別色を設定すると装飾用になりますが、操作はできません。</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">スペーサーは既定では場所を確保するだけですが、マクロも設定できます。主文字と副文字を空にし、カスタム色をオフにすると表示されません。</string>
     <string name="text_keyboard_layout_placeholder_custom_color">個別の色</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">マクロ（カスタム操作）</string>

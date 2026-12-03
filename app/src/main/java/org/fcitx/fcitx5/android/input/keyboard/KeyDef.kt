@@ -11,7 +11,7 @@ import org.fcitx.fcitx5.android.data.theme.IconTheme
 
 open class KeyDef(
     val appearance: Appearance,
-    val behaviors: Set<Behavior>,
+    behaviors: Set<Behavior>,
     val popup: Array<Popup>? = null,
     /**
      * Icon theme slot name for this key's icon override.
@@ -20,6 +20,65 @@ open class KeyDef(
      */
     val iconSlot: String? = null
 ) {
+    var behaviors: Set<Behavior> = behaviors
+        private set
+
+    internal data class LayoutMacros(
+        val tap: MacroAction?,
+        val swipeUp: MacroAction?,
+        val swipeDown: MacroAction?,
+        val longPress: MacroAction?
+    ) {
+        val anySwipe: MacroAction? get() = swipeUp ?: swipeDown
+
+        fun swipeFor(totalY: Int): MacroAction? = when {
+            totalY < 0 -> swipeUp
+            totalY > 0 -> swipeDown
+            else -> null
+        }
+    }
+
+    internal var layoutMacros: LayoutMacros? = null
+        private set
+
+    internal fun applyLayoutMacros(tap: MacroAction?, up: MacroAction?, down: MacroAction?, long: MacroAction?) {
+        val macros = LayoutMacros(
+            tap?.takeIf { it.hasExecutableStep() },
+            up?.takeIf { it.hasExecutableStep() },
+            down?.takeIf { it.hasExecutableStep() },
+            long?.takeIf { it.hasExecutableStep() }
+        )
+        if (macros.tap == null && macros.anySwipe == null && macros.longPress == null) return
+        layoutMacros = macros
+        // MacroKey already builds these behaviors and its specialized long-press picker.
+        if (this is MacroKey) return
+        val replaceSwipe = macros.anySwipe != null && this !is SpaceKey && this !is MiniSpaceKey && this !is BackspaceKey
+        val defaults = behaviors
+        behaviors = buildSet {
+            for (behavior in defaults) {
+                val replaced = when (behavior) {
+                    is Behavior.Press, is Behavior.DoubleTap -> macros.tap != null
+                    is Behavior.LongPress, is Behavior.Repeat -> macros.longPress != null
+                    is Behavior.Swipe -> replaceSwipe
+                }
+                if (!replaced) add(behavior)
+            }
+            macros.tap?.let { add(Behavior.Press(it)) }
+            macros.longPress?.let { add(Behavior.LongPress(it)) }
+            if (replaceSwipe) {
+                val previous = defaults.filterIsInstance<Behavior.Swipe>().firstOrNull()
+                add(Behavior.Swipe(
+                    action = previous?.action,
+                    downAction = previous?.downAction,
+                    upMacro = macros.swipeUp ?: previous?.upMacro,
+                    downMacro = macros.swipeDown ?: previous?.downMacro,
+                    legacyMacro = previous?.legacyMacro,
+                    overrideDefaults = true
+                ))
+            }
+        }
+    }
+
     /**
      * Optional per-row height percentage hint contributed by this key.
      * The effective row height is the max value among keys in the same row.

@@ -75,7 +75,8 @@ sealed class KeyAction {
         val act: String,
         val code: Int = ScancodeMapping.charToScancode(act[0]),
         val states: KeyStates = KeyStates.Virtual,
-        val up: Boolean = false
+        val up: Boolean = false,
+        val literalMain: Boolean = false
     ) : KeyAction()
 
     data class SymAction(val sym: KeySym, val states: KeyStates = KeyStates.Virtual) : KeyAction()
@@ -112,6 +113,22 @@ sealed class KeyAction {
     data object MacroConsumedAction : KeyAction()
 
     data class AuxBarTrigger(val target: CandidateTabActionTarget?) : KeyAction()
+}
+
+internal fun alphabetMainForEditing(main: String, literalMain: Boolean): String =
+    if (literalMain) main else main.lowercase().takeIf { it.length == main.length } ?: main
+
+internal fun MacroAction.hasExecutableStep(): Boolean = steps.any { step ->
+    when (step) {
+        is MacroStep.Down -> step.keys.isNotEmpty()
+        is MacroStep.Up -> step.keys.isNotEmpty()
+        is MacroStep.Tap -> step.keys.isNotEmpty()
+        is MacroStep.Text -> step.text.isNotEmpty()
+        is MacroStep.Edit -> step.action.isNotBlank()
+        is MacroStep.AppAction -> step.id.isNotBlank()
+        is MacroStep.Shortcut -> true
+        is MacroStep.LayerSwitch -> step.mode == KeyAction.LayerSwitchMode.BACK || step.target.isNotBlank()
+    }
 }
 
 internal fun KeyAction.isSingleVirtualLetterTap(): Boolean {

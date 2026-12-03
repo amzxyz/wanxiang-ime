@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import kotlinx.serialization.json.JsonObject
 import org.fcitx.fcitx5.android.core.InputMethodEntry
 
 /**
@@ -18,7 +19,11 @@ import org.fcitx.fcitx5.android.core.InputMethodEntry
 internal class TextKeyboardLayoutState(
     var ime: InputMethodEntry? = null,
     val previewUppercaseLetters: Boolean? = null,
+    val previewLayout: JsonObject? = null,
 ) {
+    // Editor instances can render different drafts under the same layout name.
+    val draftKeyDefs = previewLayout?.let { mutableMapOf<String, List<List<KeyDef>>>() }
+
     /**
      * 本次布局要用的排列（普通 / 分体），由 [BaseKeyboard] 每趟布局开始时写入，
      * 见 `BaseKeyboard.reloadLayout`。

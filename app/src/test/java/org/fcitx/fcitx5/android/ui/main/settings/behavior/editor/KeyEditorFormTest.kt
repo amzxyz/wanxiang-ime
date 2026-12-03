@@ -299,6 +299,42 @@ class KeyEditorFormTest {
         assertEquals("keys.letter.q", result!!["iconSlot"])
     }
 
+    @Test fun everyKeyTypeCanSaveAllFourMacroActionsFromOneForm() = page { activity ->
+        val steps = arrayListOf<Map<*, *>>(mapOf("type" to "text", "text" to "test"))
+        val slots = listOf("tap", "swipeUp", "swipeDown", "longPress")
+        for (type in KeyboardEditorUiBuilder.KEY_TYPES) {
+            val args = options(keyTypeFixture(type))
+            var form = KeyEditorForm(activity, args)
+            for (slot in slots) {
+                form.acceptMacroResult(ActivityResult(Activity.RESULT_OK, Intent()
+                    .putExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN, slot)
+                    .putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps)))
+            }
+            form = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+            val saved = requireNotNull(form.validatedDraft(false))
+            for (slot in slots) assertEquals("$type $slot", steps, (saved[slot] as Map<*, *>)["macro"])
+        }
+    }
+
+    @Test fun legacyUppercaseMainOpensAsItsSentLetterAndEditedUppercaseIsExplicit() = page { activity ->
+        val form = KeyEditorForm(activity, options(mapOf(
+            "type" to "AlphabetKey", "main" to "Q", "alt" to "1", "displayText" to "Q W")))
+        val main = field(form, activity.getString(R.string.text_keyboard_layout_key_main))
+        assertEquals("q", main.text.toString())
+        field(form, activity.getString(R.string.text_keyboard_layout_key_display_text)).setText("")
+        val automatic = requireNotNull(form.validatedDraft(false))
+        assertEquals("q", automatic["main"])
+        assertFalse(automatic.containsKey("displayText"))
+        assertFalse(automatic.containsKey("literalMain"))
+
+        main.setText("Q")
+        val literal = requireNotNull(form.validatedDraft(false))
+        assertEquals("Q", literal["main"])
+        assertEquals(true, literal["literalMain"])
+        assertEquals("Q", field(KeyEditorForm(activity, options(literal)),
+            activity.getString(R.string.text_keyboard_layout_key_main)).text.toString())
+    }
+
     @Test fun sharedKeyKeepsTheTapActionSeparateFromItsOrderedLetters() = page { activity ->
         val args = options(mapOf("type" to SHARED_KEY_TYPE, "displayText" to "快捷"))
         var launched: Intent? = null

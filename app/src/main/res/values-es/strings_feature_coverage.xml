@@ -172,7 +172,7 @@
     <string name="text_keyboard_layout_key_type_numpad">dígito del teclado numérico</string>
     <string name="text_keyboard_layout_key_type_mini_space">espacio compacto (icono)</string>
     <string name="text_keyboard_layout_key_type_placeholder">espacio vacío (no pulsable)</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">Esta tecla no responde a toques, pulsaciones largas ni deslizamientos; solo ocupa espacio. Deja ambos caracteres vacíos y desactiva los colores personalizados para crear un hueco invisible. Si añades caracteres o colores, será decorativa y seguirá sin responder a pulsaciones.</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">Esta tecla reserva espacio de forma predeterminada y también puede ejecutar macros. Para dejar un hueco invisible, deja ambos caracteres vacíos y desactiva los colores personalizados.</string>
     <string name="text_keyboard_layout_placeholder_custom_color">Colores personalizados</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">macro (acción personalizada)</string>

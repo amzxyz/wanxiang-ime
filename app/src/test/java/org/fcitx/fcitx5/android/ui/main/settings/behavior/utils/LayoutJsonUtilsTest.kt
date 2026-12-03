@@ -150,6 +150,47 @@ class LayoutJsonUtilsTest {
     }
 
     @Test
+    fun ordinaryKeysAndComposeOverridesKeepTheirOwnMacros() {
+        val key = LayoutJsonUtils.parseKeyJsonArray(row("""
+            [{"type":"AlphabetKey","main":"Q","alt":"1","literalMain":true,
+              "swipeUp":{"macro":[{"type":"text","text":"上"}]},
+              "longPress":{"macro":[{"type":"text","text":"长按"}]},
+              "composeOverride":{"type":"AlphabetKey","main":"q","alt":"1",
+                "tap":{"macro":[{"type":"text","text":"合成"}]},
+                "swipeDown":{"macro":[{"type":"text","text":"下"}]}}}]
+        """.trimIndent())).single()
+        val ordinary = LayoutJsonUtils.createKeyDef(key) as AlphabetKey
+        val composing = requireNotNull(ordinary.composeOverride)
+        assertTrue(ordinary.literalMain)
+        assertEquals(key.swipeUp, ordinary.behaviors.filterIsInstance<KeyDef.Behavior.Swipe>().single().upMacro)
+        assertEquals(key.longPress, ordinary.behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().single().action)
+        assertEquals(key.composeOverride?.tap, composing.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action)
+        assertEquals(key.composeOverride?.swipeDown,
+            composing.behaviors.filterIsInstance<KeyDef.Behavior.Swipe>().single().downMacro)
+        val exported = LayoutJsonUtils.keyDefToJson(ordinary)
+        val reparsed = requireNotNull(LayoutJsonUtils.parseKeyJson(
+            LayoutJsonUtils.convertToJsonProperty(exported) as JsonObject))
+        assertTrue(reparsed.literalMain)
+        assertEquals(key.swipeUp, reparsed.swipeUp)
+        assertEquals(key.composeOverride?.swipeDown, reparsed.composeOverride?.swipeDown)
+    }
+
+    @Test
+    fun nativeSpaceAndBackspaceKeepDirectionalMacrosSeparateFromHorizontalGestures() {
+        for (type in listOf("SpaceKey", "MiniSpaceKey", "BackspaceKey")) {
+            val key = LayoutJsonUtils.parseKeyJsonArray(row("""
+                [{"type":"$type","swipeUp":{"macro":[{"type":"text","text":"上"}]},
+                  "longPress":{"macro":[{"type":"text","text":"长按"}]}}]
+            """.trimIndent())).single()
+            val def = requireNotNull(LayoutJsonUtils.createKeyDef(key))
+            assertEquals(key.swipeUp, def.layoutMacros?.swipeFor(-1))
+            assertNull(def.layoutMacros?.swipeFor(1))
+            assertTrue(def.behaviors.none { it is KeyDef.Behavior.Swipe || it is KeyDef.Behavior.Repeat })
+            assertEquals(key.longPress, def.behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().single().action)
+        }
+    }
+
+    @Test
     fun sharedLetterSlotsRoundTripWithoutChangingLabelsAndSendActions() {
         val key = LayoutJsonUtils.parseKeyJsonArray(row("""
             [{
@@ -632,11 +673,10 @@ class LayoutJsonUtilsTest {
         LayoutJsonUtils.createKeyDef(LayoutJsonUtils.parseKeyJsonArray(row(json))[0])!!
 
     /**
-     * 空白占位键的核心契约：**不可点击**。
+     * 没有配置宏的空白占位键不可点击。
      *
      * 这不是靠界面禁用做出来的效果，而是根本没有行为可绑——`BaseKeyboard` 据此把视图
-     * 置为不可交互，触摸事件连进都不会进。一旦有人往这里加了一条 Behavior，占位键就会
-     * 开始震动、出现按压高亮，并挡住同一位置父容器的滚动，而外观上完全看不出来。
+     * 置为不可交互，保留默认空白键的触摸和视觉表现。
      */
     @Test
     fun placeholderKeyHasNoBehaviorsAndNoPopup() {

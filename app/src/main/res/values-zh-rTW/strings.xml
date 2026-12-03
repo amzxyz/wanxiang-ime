@@ -578,7 +578,7 @@
     <string name="text_keyboard_layout_key_type_numpad">小鍵盤數字鍵</string>
     <string name="text_keyboard_layout_key_type_mini_space">小空格鍵</string>
     <string name="text_keyboard_layout_key_type_placeholder">佔位鍵</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">這個鍵不回應點擊、長按與滑動，只佔位置。主副字元都留空、並關閉自訂顏色，它就是鍵盤上一塊完全看不見的空白；填了字元或開啟自訂顏色則是純裝飾鍵（依然點不動）。</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">佔位鍵預設只佔位置，也可以設定巨集動作。主副字元均留空並關閉自訂顏色時，鍵面完全不可見。</string>
     <string name="text_keyboard_layout_placeholder_custom_color">自訂顏色</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">巨集鍵</string>

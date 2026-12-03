@@ -77,8 +77,9 @@ class TextKeyboard private constructor(
         isPreview: Boolean = false,
         previewEnglishLayout: Boolean? = null,
         previewUppercaseLetters: Boolean? = null,
-    ) : this(context, theme, beginConstruction(TextKeyboardLayoutState(initialIme, previewUppercaseLetters)), isPreview,
-        previewEnglishLayout)
+        previewLayout: JsonObject? = null,
+    ) : this(context, theme, beginConstruction(TextKeyboardLayoutState(initialIme, previewUppercaseLetters, previewLayout)),
+        isPreview, previewEnglishLayout)
 
     /**
      * Assigned only after the superclass constructor has returned: [BaseKeyboard]'s init block
@@ -90,6 +91,11 @@ class TextKeyboard private constructor(
     /** This keyboard's layout state, also readable while its constructor is still running. */
     private val layoutState: TextKeyboardLayoutState
         get() = ownLayoutState ?: constructingLayoutState
+
+    private val draftLayout get() = layoutState.previewLayout
+    private val layoutJson get() = draftLayout ?: textLayoutJson
+    private val layoutForcedKey get() = forcedLayoutKey.takeIf { draftLayout == null }
+    private val layoutFileRevision get() = if (draftLayout == null) lastRawModified else 0L
 
     enum class CapsState { None, Once, Lock }
 
@@ -183,7 +189,7 @@ class TextKeyboard private constructor(
             handleLayoutSourceChanged()
             val living = attachedKeyboards.mapNotNull { it.get() }
             attachedKeyboards.removeAll { it.get() == null }
-            living.forEach { keyboard ->
+            living.filter { it.draftLayout == null }.forEach { keyboard ->
                 keyboard.refreshStyle()
                 keyboard.refreshSpaceLabelFromState()
             }
@@ -1329,11 +1335,14 @@ class TextKeyboard private constructor(
             val showLangSwitch = AppPrefs.getInstance().keyboard.showLangSwitchKey.getValue()
             val legacyTargetIsUp = legacySwipeTargetIsUp()
             val variant = state.variant
-            val json = textLayoutJson
+            val draft = state.previewLayout
+            val json = draft ?: textLayoutJson
+            val cache = state.draftKeyDefs ?: cachedKeyDefLayouts
+            val cachePrefix = if (draft == null) cacheKeyPrefix() else PREVIEW_CACHE_PREFIX
             state.uppercaseLetters = null
 
             fun recordHeightOverride(value: Int?) {
-                if (!prepareDefault) resolvedLayoutHeightPercentOverride = value
+                if (!prepareDefault && draft == null) resolvedLayoutHeightPercentOverride = value
             }
 
             fun auxBarElement(layoutElement: JsonElement?): JsonElement? =
@@ -1368,7 +1377,7 @@ class TextKeyboard private constructor(
                 return resolved.joinToString(separator = "") { "${it.length}:$it" }
             }
 
-            forcedLayoutKey.takeUnless { prepareDefault }?.let { forced ->
+            forcedLayoutKey.takeUnless { prepareDefault || draft != null }?.let { forced ->
                 if (json != null) {
                     val forcedLayout = findLayoutElementByKey(json, forced)
                     if (forcedLayout != null) {
@@ -1397,7 +1406,7 @@ class TextKeyboard private constructor(
                             else -> catalog?.layouts?.get(baseName)
                         }
                         if (layout != null) state.uppercaseLetters = layout.uppercaseLetters
-                        val cacheKey = "${cacheKeyPrefix()}forced:$forced:${state.variant.name}:$showLangSwitch:${layoutDisplayContextKey(parseLayoutArray(forcedRows))}:legacyUp=$legacyTargetIsUp"
+                        val cacheKey = "${cachePrefix}forced:$forced:${state.variant.name}:$showLangSwitch:${layoutDisplayContextKey(parseLayoutArray(forcedRows))}:legacyUp=$legacyTargetIsUp"
                         recordHeightOverride(if (forcedSub.isNotEmpty()) {
                             parseLayoutHeightPercentOverride(rowsElement)
                                 ?: parseLayoutHeightPercentOverride((json[baseName] as? JsonObject)?.get(forcedSub))
@@ -1418,7 +1427,7 @@ class TextKeyboard private constructor(
                             .ifEmpty { parseAuxBarKeys(forcedElement) }
                             .ifEmpty { parseAuxBarKeys(json[baseName]) }
                         state.rowCacheKey = cacheKey
-                        return cachedKeyDefLayouts.getOrPut(cacheKey) {
+                        return cache.getOrPut(cacheKey) {
                             forcedRows.map { rowElement ->
                                 LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
                                     .mapNotNull {
@@ -1443,7 +1452,7 @@ class TextKeyboard private constructor(
             // ascii 直录那套，不按方案子模式挑变体）：
             //   1) 当前输入法键名（通常是 rime）→ 即 rime/default；
             //   2) 显式写死的 "rime"；3) 全局 "default"；4) "keyboard-us"；5) 内置 QWERTY。
-            if (!prepareDefault && passwordDefaultLayout) {
+            if (!prepareDefault && draft == null && passwordDefaultLayout) {
                 if (json != null) {
                     val candidateKeys = buildList {
                         imeName?.let { add(it) }
@@ -1460,9 +1469,9 @@ class TextKeyboard private constructor(
                             recordHeightOverride(parseLayoutHeightPercentOverride(element))
                             state.auxBarConfig = parseAuxBarConfig(element)
                             state.auxBarKeys = parseAuxBarKeys(element)
-                            val cacheKey = "${cacheKeyPrefix()}pwd:$key:${variant.name}:$showLangSwitch:$lastRawModified:legacyUp=$legacyTargetIsUp"
+                            val cacheKey = "${cachePrefix}pwd:$key:${variant.name}:$showLangSwitch:$lastRawModified:legacyUp=$legacyTargetIsUp"
                             state.rowCacheKey = cacheKey
-                            val keys = cachedKeyDefLayouts.getOrPut(cacheKey) {
+                            val keys = cache.getOrPut(cacheKey) {
                                 rows.map { rowElement ->
                                     LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
                                         .mapNotNull {
@@ -1490,11 +1499,11 @@ class TextKeyboard private constructor(
                 recordHeightOverride(null)
                 state.auxBarConfig = null
                 state.auxBarKeys = emptyList()
-                state.rowCacheKey = "${cacheKeyPrefix()}builtin:$showLangSwitch:legacyUp=$legacyTargetIsUp"
+                state.rowCacheKey = "${cachePrefix}builtin:$showLangSwitch:legacyUp=$legacyTargetIsUp"
                 return getDefaultLayout(showLangSwitch)
             }
 
-            presetLayout(json, ime)?.let { layout ->
+            (if (draft == null) presetLayout(json, ime) else null)?.let { layout ->
                 val rowsElement = presetRows(layout, variant)
                 val rows = parseLayoutArray(rowsElement)
                 if (rows != null) {
@@ -1506,9 +1515,9 @@ class TextKeyboard private constructor(
                     state.auxBarKeys = parseAuxBarKeys(layout.content)
                         .ifEmpty { parseAuxBarKeys(rowsElement) }
                     val compactLabels = layout.id in BuiltinLayoutCatalog.COMPACT_CHINESE_LAYOUT_IDS
-                    val key = "${cacheKeyPrefix()}layout:${layout.id}:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(rows)}:legacyUp=$legacyTargetIsUp"
+                    val key = "${cachePrefix}layout:${layout.id}:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(rows)}:legacyUp=$legacyTargetIsUp"
                     state.rowCacheKey = key
-                    return cachedKeyDefLayouts.getOrPut(key) {
+                    return cache.getOrPut(key) {
                         rows.map { row ->
                             LayoutJsonUtils.parseKeyJsonArray(row.jsonArray, showLangSwitch).mapNotNull {
                                 LayoutJsonUtils.createKeyDef(it, subModeLabel, schemaId, subModeName, legacyTargetIsUp)
@@ -1562,9 +1571,9 @@ class TextKeyboard private constructor(
                             // Use a cache key that includes submode and showLangSwitch for proper caching
                             // Include showLangSwitch in cache key so layout is re-created when setting changes
                             val cacheSubMode = matchedSubModeKey ?: "default"
-                            val cacheKey = "${cacheKeyPrefix()}$layoutKey:$cacheSubMode:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
+                            val cacheKey = "$cachePrefix$layoutKey:$cacheSubMode:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
                             state.rowCacheKey = cacheKey
-                            return cachedKeyDefLayouts.getOrPut(cacheKey) {
+                            return cache.getOrPut(cacheKey) {
                                 layoutArray.map { rowElement ->
                                     LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
                                         .mapNotNull {
@@ -1601,9 +1610,9 @@ class TextKeyboard private constructor(
                             .ifEmpty { parseAuxBarKeys(layoutElement) }
                         val layoutArray = parseLayoutArray(rowsElement)
                         if (layoutArray != null) {
-                            val cacheKey = "${cacheKeyPrefix()}default:${variant.name}:$showLangSwitch:$lastRawModified:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
+                            val cacheKey = "${cachePrefix}default:${variant.name}:$showLangSwitch:${if (draft == null) lastRawModified else 0L}:${layoutDisplayContextKey(layoutArray)}:legacyUp=$legacyTargetIsUp"
                             state.rowCacheKey = cacheKey
-                            return cachedKeyDefLayouts.getOrPut(cacheKey) {
+                            return cache.getOrPut(cacheKey) {
                                 layoutArray.map { rowElement ->
                                     LayoutJsonUtils.parseKeyJsonArray(rowElement.jsonArray, showLangSwitch)
                                         .mapNotNull {
@@ -1624,7 +1633,7 @@ class TextKeyboard private constructor(
             recordHeightOverride(null)
             state.auxBarConfig = null
             state.auxBarKeys = emptyList()
-            state.rowCacheKey = "${cacheKeyPrefix()}builtin:$showLangSwitch:legacyUp=$legacyTargetIsUp"
+            state.rowCacheKey = "${cachePrefix}builtin:$showLangSwitch:legacyUp=$legacyTargetIsUp"
             return getDefaultLayout(showLangSwitch)
         }
 
@@ -1751,9 +1760,11 @@ class TextKeyboard private constructor(
     private val moveMainTextForAltLabel = ThemeManager.prefs.moveMainTextForAltLabel
 
     private fun refreshLegacySwipeDirections() {
-        clearCachedKeyDefLayouts()
+        val draft = layoutState.draftKeyDefs
+        if (draft == null) clearCachedKeyDefLayouts() else draft.clear()
         reloadLayout()
         onStyleRefreshFinished()
+        refreshAltLabelVisibility()
         if (!isPreview) scheduleDefaultLayoutPrewarm()
     }
 
@@ -1792,6 +1803,14 @@ class TextKeyboard private constructor(
         refreshAltLabelVisibility()
     }
 
+    @Keep
+    private val altLabelOnSideListener =
+        ManagedPreference.OnChangeListener<Boolean> { _, _ -> refreshAltLabelVisibility() }
+
+    @Keep
+    private val altLabelSideListener =
+        ManagedPreference.OnChangeListener<ThemePrefs.AltLabelSide> { _, _ -> refreshAltLabelVisibility() }
+
     /**
      * Cached list of text keys, invalidated whenever the key views may have been recreated.
      *
@@ -1823,13 +1842,13 @@ class TextKeyboard private constructor(
     private fun usesDirectKeyPresentation(): Boolean {
         if (isPreview && previewEnglishLayout != null) return previewEnglishLayout
         if (isDirectKeyboardInput(layoutState.ime, !isPreview && passwordDefaultLayout, isPreview)) return true
-        val forced = forcedLayoutKey
+        val forced = layoutForcedKey
         if (forced != null) {
             val source = libraryProjection() ?: return false
             return forced == "default" ||
                 source.catalog.layouts[forced]?.role == KeyboardRole.ENGLISH
         }
-        return presetLayout(textLayoutJson, layoutState.ime)?.role == KeyboardRole.ENGLISH
+        return layoutPreset(layoutJson, layoutState.ime)?.role == KeyboardRole.ENGLISH
     }
 
     private fun transformAlphabet(c: String): String {
@@ -1842,9 +1861,12 @@ class TextKeyboard private constructor(
     private var lastLayoutSignature: String? = null
     private val layoutTransitionState = KeyboardLayoutTransitionState()
 
+    private fun layoutPreset(json: JsonObject?, ime: InputMethodEntry?) =
+        if (draftLayout == null) presetLayout(json, ime) else null
+
     private fun selectedLayoutArray(ime: InputMethodEntry): JsonArray? {
-        val json = textLayoutJson ?: return null
-        forcedLayoutKey?.let { forced ->
+        val json = layoutJson ?: return null
+        layoutForcedKey?.let { forced ->
             val base = forced.substringBefore(':')
             val sub = forced.substringAfter(':', "")
             val element = if (sub.isNotEmpty()) {
@@ -1865,8 +1887,8 @@ class TextKeyboard private constructor(
                 parseLayoutArray(resolved)
             } ?: findLayoutElementByKey(json, forced)
         }
-        if (!passwordDefaultLayout) {
-            presetLayout(json, ime)?.let {
+        if (draftLayout != null || !passwordDefaultLayout) {
+            layoutPreset(json, ime)?.let {
                 parseLayoutArray(presetRows(it, layoutVariant))?.let { rows -> return rows }
             }
         }
@@ -1926,15 +1948,15 @@ class TextKeyboard private constructor(
      */
     private fun layoutUsesSubMode(ime: InputMethodEntry): Boolean {
         val cacheKey = buildString {
-            append(forcedLayoutKey ?: "")
+            append(layoutForcedKey ?: "")
             append('|').append(ime.uniqueName)
             append('|').append(ime.displayName)
             append('|').append(ime.subMode.label)
             append('|').append(ime.subMode.name)
             append('|').append(ime.subMode.icon)
             append('|').append(layoutVariant.name)
-            append('|').append(lastRawModified)
-            append('|').append(presetLayout(textLayoutJson, ime)?.id.orEmpty())
+            append('|').append(layoutFileRevision)
+            append('|').append(layoutPreset(layoutJson, ime)?.id.orEmpty())
         }
         if (cachedUsesSubModeKey == cacheKey) return cachedUsesSubModeValue
         val result = layoutUsesSubModeInternal(ime)
@@ -1944,12 +1966,12 @@ class TextKeyboard private constructor(
     }
 
     private fun layoutUsesSubModeInternal(ime: InputMethodEntry): Boolean {
-        val json = textLayoutJson ?: return true
-        forcedLayoutKey?.let { forced ->
+        val json = layoutJson ?: return true
+        layoutForcedKey?.let { forced ->
             val rows = findLayoutElementByKey(json, forced) ?: return true
             return layoutArrayUsesSubMode(rows)
         }
-        presetLayout(json, ime)?.let { layout ->
+        layoutPreset(json, ime)?.let { layout ->
             return parseLayoutArray(presetRows(layout, layoutVariant))?.let(::layoutArrayUsesSubMode) ?: true
         }
         val baseElement = json[ime.uniqueName] ?: json[ime.displayName] ?: json["default"]
@@ -1971,8 +1993,8 @@ class TextKeyboard private constructor(
     }
 
     private fun layoutSignature(ime: InputMethodEntry): String {
-        val json = textLayoutJson
-        val preset = presetLayout(json, ime)
+        val json = layoutJson
+        val preset = layoutPreset(json, ime)
         val layoutSource = when {
             ime.subMode == DEPLOYMENT_INPUT_SUB_MODE -> "deployment-input"
             preset != null -> "layout:${preset.id}"
@@ -1981,13 +2003,13 @@ class TextKeyboard private constructor(
             else -> "default"
         }
         val subModeLabel = ime.subMode.run { label.ifEmpty { name.ifEmpty { "" } } }
-        val forced = forcedLayoutKey ?: ""
+        val forced = layoutForcedKey ?: ""
         return buildString {
             // 密码框固定走 default 回退链：基础段用 "pwd-default" 占位。forced 永远追加在
-            // 后面，所以密码框里按 ?123/层切换设置了 forcedLayoutKey 时签名也会变化，
+            // 后面，所以密码框里按 ?123/层切换设置了 layoutForcedKey 时签名也会变化，
             // onInputMethodUpdate 的「签名变了才 reloadLayout」据此在进/出密码框、以及
             // 密码框内切到数字盘/层时都能触发重排。
-            if (passwordDefaultLayout) {
+            if (draftLayout == null && passwordDefaultLayout) {
                 append("pwd-default")
             } else {
                 append(layoutSource)
@@ -2000,7 +2022,7 @@ class TextKeyboard private constructor(
             append('|')
             append(forced)
             append('|')
-            append(lastRawModified)
+            append(layoutFileRevision)
             append('|')
             append(legacySwipeTargetIsUp())
         }
@@ -2041,9 +2063,9 @@ class TextKeyboard private constructor(
                                     act = action.act.uppercase(),
                                     states = KeyStates(KeyState.Virtual, KeyState.CapsLock)
                                 )
-                            } else {
+                            } else if (!action.literalMain) {
                                 action.copy(act = action.act.lowercase())
-                            }
+                            } else action
                         }
                         CapsState.Once -> {
                             transformed = action.copy(
@@ -2219,7 +2241,7 @@ class TextKeyboard private constructor(
         super.defaultRowHeightPercent(rowCount)
 
     override fun preferredKeyboardHeightPercentOverride(): Int? =
-        TextKeyboard.currentLayoutHeightPercentOverride()
+        if (draftLayout == null) TextKeyboard.currentLayoutHeightPercentOverride() else null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -2227,6 +2249,8 @@ class TextKeyboard private constructor(
         showLangSwitchKey.registerOnChangeListener(showLangSwitchKeyListener)
         swipeSymbolDirection.registerOnChangeListener(swipeSymbolDirectionListener)
         punctuationPosition.registerOnChangeListener(punctuationPositionListener)
+        ThemeManager.prefs.altLabelOnSide.registerOnChangeListener(altLabelOnSideListener)
+        ThemeManager.prefs.altLabelSide.registerOnChangeListener(altLabelSideListener)
         showKeyAltLabels.registerOnChangeListener(showKeyAltLabelsListener)
         moveMainTextForAltLabel.registerOnChangeListener(moveMainTextForAltLabelListener)
         if (!isPreview) scheduleDefaultLayoutPrewarm()
@@ -2241,6 +2265,8 @@ class TextKeyboard private constructor(
         showLangSwitchKey.unregisterOnChangeListener(showLangSwitchKeyListener)
         swipeSymbolDirection.unregisterOnChangeListener(swipeSymbolDirectionListener)
         punctuationPosition.unregisterOnChangeListener(punctuationPositionListener)
+        ThemeManager.prefs.altLabelOnSide.unregisterOnChangeListener(altLabelOnSideListener)
+        ThemeManager.prefs.altLabelSide.unregisterOnChangeListener(altLabelSideListener)
         showKeyAltLabels.unregisterOnChangeListener(showKeyAltLabelsListener)
         moveMainTextForAltLabel.unregisterOnChangeListener(moveMainTextForAltLabelListener)
         super.onDetachedFromWindow()
@@ -2536,6 +2562,7 @@ class TextKeyboard private constructor(
                 literal?.length == 1 -> literal
                 letter == null -> label
                 uppercase -> letter.uppercase()
+                press is KeyAction.FcitxKeyAction && press.literalMain -> letter
                 else -> letter.lowercase()
             }
         }

@@ -172,7 +172,7 @@
     <string name="text_keyboard_layout_key_type_numpad">Ziffer des Nummernblocks</string>
     <string name="text_keyboard_layout_key_type_mini_space">Kompakte Leertaste (Symbol)</string>
     <string name="text_keyboard_layout_key_type_placeholder">Leerer Platzhalter (nicht anklickbar)</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">Diese Taste reagiert nicht auf Antippen, langes Drücken oder Wischen; sie belegt nur Platz. Für eine unsichtbare Lücke beide Zeichen leer lassen und eigene Farben ausschalten. Mit Zeichen oder eigenen Farben dient sie nur als Dekoration und bleibt nicht anklickbar.</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">Ein Platzhalter lässt standardmäßig Platz frei und kann auch Makros ausführen. Für eine unsichtbare Lücke beide Zeichen leer lassen und eigene Farben deaktivieren.</string>
     <string name="text_keyboard_layout_placeholder_custom_color">Eigene Farben</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">Makro (eigene Aktion)</string>

@@ -172,7 +172,7 @@
     <string name="text_keyboard_layout_key_type_numpad">цифра цифровой панели</string>
     <string name="text_keyboard_layout_key_type_mini_space">компактный пробел (значок)</string>
     <string name="text_keyboard_layout_key_type_placeholder">пустой заполнитель (без нажатия)</string>
-    <string name="text_keyboard_layout_key_type_placeholder_helper">Эта клавиша не реагирует на нажатия, удержание или жесты и только занимает место. Для невидимого зазора оставьте оба символа пустыми и отключите свои цвета. С символами или своими цветами она служит украшением, но по-прежнему не нажимается.</string>
+    <string name="text_keyboard_layout_key_type_placeholder_helper">По умолчанию клавиша-заполнитель занимает место и может выполнять макросы. Чтобы оставить невидимый промежуток, очистите оба символа и отключите пользовательские цвета.</string>
     <string name="text_keyboard_layout_placeholder_custom_color">Свои цвета</string>
     <string name="text_keyboard_layout_key_label_placeholder">·</string>
     <string name="text_keyboard_layout_key_type_macro">макрос (своё действие)</string>

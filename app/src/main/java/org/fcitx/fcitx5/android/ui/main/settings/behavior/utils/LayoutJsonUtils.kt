@@ -149,6 +149,7 @@ object LayoutJsonUtils {
     private val KEY_FIELD_ORDER = listOf(
         "type",
         "main",
+        "literalMain",
         "alt",
         "displayText",
         "sharedLetters",
@@ -428,6 +429,7 @@ object LayoutJsonUtils {
             // contentOrNull, not content: JsonNull.content is the literal string "null",
             // which would otherwise be rendered and committed as text on the key.
             main = obj["main"]?.jsonPrimitive?.contentOrNull,
+            literalMain = (obj["literalMain"] as? JsonPrimitive)?.booleanOrNull == true,
             alt = obj["alt"]?.jsonPrimitive?.contentOrNull,
             displayText = obj["displayText"],  // AlphabetKey 和 MacroKey 共用
             sharedLetters = (obj["sharedLetters"] as? JsonArray)?.map { letter ->
@@ -961,7 +963,8 @@ object LayoutJsonUtils {
          */
         val iconSlot: String? = null,
         val composeOverride: KeyJson? = null,
-        val sharedLetters: List<String>? = null
+        val sharedLetters: List<String>? = null,
+        val literalMain: Boolean = false
     )
 
     private fun putDirectionalSwipeFieldsForKey(
@@ -1056,7 +1059,10 @@ object LayoutJsonUtils {
         when (keyDef) {
             is AlphabetKey -> {
                 json["main"] = keyDef.character
+                if (keyDef.literalMain) json["literalMain"] = true
                 json["alt"] = keyDef.punctuation
+                keyDef.swipeUpLabel?.let { json["swipeUpLabel"] = it }
+                keyDef.swipeDownLabel?.let { json["swipeDownLabel"] = it }
                 // 未设置（null / 空串）时不写该字段；显式填写的一律写回，**哪怕取值与 main
                 // 相同**——那正是「键面恒定显示这个大小写」的诉求，不能因为同值就丢掉。
                 keyDef.displayText?.takeIf { it.isNotEmpty() }?.let { json["displayText"] = it }
@@ -1082,6 +1088,8 @@ object LayoutJsonUtils {
                 json["weight"] = appearance.percentWidth
                 keyDef.label?.takeIf { it.isNotBlank() }?.let { json["label"] = it }
                 keyDef.swipeLabel?.let { json["swipeLabel"] = it }
+                keyDef.swipeUpLabel?.let { json["swipeUpLabel"] = it }
+                keyDef.swipeDownLabel?.let { json["swipeDownLabel"] = it }
                 keyDef.swipe?.let { json["swipe"] = macroActionToJson(it) }
             }
             is SymbolKey -> {
@@ -1154,6 +1162,12 @@ object LayoutJsonUtils {
         }
         keyDef.iconSlotOverride?.let { json["iconSlot"] = it }
         keyDef.sharedLetters?.let { json["sharedLetters"] = it }
+        if (keyDef !is MacroKey) keyDef.layoutMacros?.let { macros ->
+            macros.tap?.let { json["tap"] = macroActionToJson(it) }
+            macros.swipeUp?.let { json["swipeUp"] = macroActionToJson(it) }
+            macros.swipeDown?.let { json["swipeDown"] = macroActionToJson(it) }
+            macros.longPress?.let { json["longPress"] = macroActionToJson(it) }
+        }
 
         return json
     }
@@ -1280,6 +1294,9 @@ object LayoutJsonUtils {
             "AlphabetKey" -> AlphabetKey(
                 character = key.main ?: "",
                 punctuation = key.alt ?: "",
+                literalMain = key.literalMain,
+                swipeUpLabel = key.swipeUpLabel,
+                swipeDownLabel = key.swipeDownLabel,
                 // 空串代表「未设置」：字段缺失，或按方案分组但当前方案没有取值。
                 // 是否为 null 决定「回落到主字符 + 保留 Shift」还是「原样显示」，所以这里
                 // 必须用空串兜底——早先用 main 兜底，导致两者再也分不出来。
@@ -1355,6 +1372,8 @@ object LayoutJsonUtils {
                 percentWidth = key.weight ?: 0f,
                 swipe = key.swipe,
                 swipeLabel = key.swipeLabel,
+                swipeUpLabel = key.swipeUpLabel,
+                swipeDownLabel = key.swipeDownLabel,
                 label = key.label?.takeIf { it.isNotBlank() },
                 textColor = key.textColor,
                 textColorMonet = key.textColorMonet,
@@ -1500,6 +1519,7 @@ object LayoutJsonUtils {
         if (key.sharedLetters != null && (keyDef is AlphabetKey || keyDef is MacroKey)) {
             keyDef.sharedLetters = key.sharedLetters
         }
+        keyDef.applyLayoutMacros(key.tap, key.swipeUp, key.swipeDown, key.longPress)
         key.composeOverride?.let { override ->
             val overrideDef = createKeyDef(
                 override.copy(composeOverride = null, weight = null, rowHeightPercent = null),
