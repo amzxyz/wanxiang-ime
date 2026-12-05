@@ -183,7 +183,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     } ?: CandidateTabActionContext(inputSession, 0)
     private val forwardedKeys = mutableSetOf<Pair<Int, Int>>()
     private var startupError = ""
-    private val inputMethodEntryCache = DirectRimeInputMethodEntryCache(::readEnglishInputType)
+    private val inputMethodEntryCache = DirectRimeInputMethodEntryCache()
     private val publicationState = DirectRimePublicationState(
         entry(null), ::buildStatusActions, SystemClock::elapsedRealtimeNanos,
     )
@@ -581,8 +581,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     private fun entry(value: Snapshot?): InputMethodEntry {
         val ascii = value?.ascii == true || forwardsKeysDirectly()
         return inputMethodEntryCache.get(ascii, value?.schema.orEmpty(), value?.schemaName.orEmpty(),
-            context.getString(R.string.direct_rime_ime_name),
-            value?.takeIf { it.ready && !directBootMode }?.optionsRevision)
+            context.getString(R.string.direct_rime_ime_name))
     }
     private fun showUnavailable(message: String) {
         events.offer(publicationState.showUnavailable(message))
@@ -909,19 +908,9 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override suspend fun setAddonState(name: Array<String>, state: BooleanArray) { require(state.all { it }) { "Rime 引擎不可关闭" } }
     override suspend fun readRimeRuntimeSettings(schemaId: String): List<RimeRuntimeSetting> = onOwner {
         check(started && !directBootMode && !maintenance) { "输入引擎正在准备或不可用" }
-        loadRimeRuntimeSettings(schemaId)
-    }
-
-    private fun readEnglishInputType(): String? = runCatching {
-        loadRimeRuntimeSettings(DirectRimeInputMethodEntryCache.ENGLISH_SCHEMA_ID)
-            .firstOrNull { it.target.group == "input_types" && it.mode == RimeRuntimeSettingMode.Single }
-            ?.values?.singleOrNull { it.selected }?.value
-    }.onFailure { Timber.w(it, "Cannot read the English keyboard input type") }.getOrNull()
-
-    private fun loadRimeRuntimeSettings(schemaId: String): List<RimeRuntimeSetting> {
         val path = config.user.canonicalPath
         val revision = resourceRevision.get()
-        return Native.runtimeSettings(schemaId).map { row ->
+        Native.runtimeSettings(schemaId).map { row ->
             val group = row.firstOrNull()?.takeIf { it.isNotEmpty() }
                 ?: error("Invalid runtime setting group for $schemaId")
             decodeRuntimeSetting(RimeRuntimeSettingTarget(schemaId, group, path, revision),

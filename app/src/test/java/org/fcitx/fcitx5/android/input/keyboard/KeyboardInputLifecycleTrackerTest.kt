@@ -82,17 +82,6 @@ class KeyboardInputLifecycleTrackerTest {
     }
 
     @Test
-    fun englishPrismChangesAreLayoutChangesWithinTheSameScheme() {
-        val before = ime().copy(schemaId = "wanxiang_english", rimeInputType = "key17")
-        val after = before.copy(rimeInputType = "key18")
-        val tracker = KeyboardInputLifecycleTracker().apply { resetInputMethod(before) }
-
-        assertTrue(tracker.onInputMethodUpdate(after))
-        assertFalse(tracker.onInputMethodUpdate(after))
-        assertTrue(tracker.onInputMethodUpdate(ime()))
-    }
-
-    @Test
     fun firstEditorCountsAsInputClassChange() {
         val tracker = KeyboardInputLifecycleTracker()
 

@@ -33,13 +33,6 @@ internal object BuiltinLayoutCatalog {
             currentSchemaId?.let(::add)
         }.filter { it.isNotBlank() }.distinct()
 
-    fun layoutIdForEnglishInputType(inputType: String?): String = when (inputType?.removePrefix("$")) {
-        "key14" -> "builtin-zh-14"
-        "key17" -> "builtin-zh-17"
-        "key18" -> "builtin-zh-18"
-        else -> ENGLISH_ID
-    }
-
     fun create(root: JsonObject): KeyboardLayoutCatalog? {
         val source = root["default"] as? JsonObject ?: return null
         val full = source["default"] ?: return null

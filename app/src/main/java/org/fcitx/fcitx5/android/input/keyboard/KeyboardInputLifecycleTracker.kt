@@ -49,8 +49,7 @@ internal class KeyboardInputLifecycleTracker {
     private data class Identity(
         val uniqueName: String,
         val schemaId: String,
-        val subMode: InputMethodSubMode,
-        val rimeInputType: String?,
+        val subMode: InputMethodSubMode
     )
 
     private var lastIdentity: Identity? = null
@@ -83,5 +82,5 @@ internal class KeyboardInputLifecycleTracker {
         return changed
     }
 
-    private fun InputMethodEntry.identity() = Identity(uniqueName, schemaId, subMode, rimeInputType)
+    private fun InputMethodEntry.identity() = Identity(uniqueName, schemaId, subMode)
 }

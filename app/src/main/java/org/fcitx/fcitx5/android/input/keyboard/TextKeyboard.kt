@@ -359,7 +359,6 @@ class TextKeyboard private constructor(
                 append('|').append(lastRawModified)
                 append('|').append(System.identityHashCode(keyboard))
                 append('|').append(ime.displayName)
-                append('|').append(ime.rimeInputType.orEmpty())
                 append('|').append(styleSignature)
                 append('|').append(bindings.toSortedMap().entries.joinToString(";") { "${it.key}=${it.value}" })
                 append('|').append(showLangSwitch)
@@ -908,17 +907,9 @@ class TextKeyboard private constructor(
             if (entry?.subMode == DEPLOYMENT_INPUT_SUB_MODE && previewLayoutOverride == null) {
                 return BuiltinKeyboardLayout.catalog?.layouts?.get(BuiltinLayoutCatalog.ENGLISH_ID)
             }
-            val source = libraryProjection()?.takeIf { it.json === json }
-            if (entry?.schemaId == DirectRimeInputMethodEntryCache.ENGLISH_SCHEMA_ID) {
-                val builtins = BuiltinKeyboardLayout.catalog ?: return null
-                if (source == null && !isBuiltinCatalogSource(json)) return null
-                return (source?.catalog ?: builtins).resolveStandaloneEnglish(
-                    entry.rimeInputType, source?.bindings.orEmpty(), builtins
-                )
-            }
             val role = if (entry?.subMode?.name == DirectRimeInputMethodEntryCache.LATIN_MODE_NAME)
                 KeyboardRole.ENGLISH else KeyboardRole.CHINESE
-            if (source != null) {
+            libraryProjection()?.takeIf { it.json === json }?.let { source ->
                 return source.catalog.resolve(role, entry?.schemaId, source.bindings)
                     ?: BuiltinKeyboardLayout.catalog?.layouts?.get(
                         if (role == KeyboardRole.ENGLISH) BuiltinLayoutCatalog.ENGLISH_ID else BuiltinLayoutCatalog.CHINESE_ID)
@@ -1541,7 +1532,7 @@ class TextKeyboard private constructor(
                         ?: parseAuxBarConfig(rowsElement)
                     state.auxBarKeys = parseAuxBarKeys(layout.content)
                         .ifEmpty { parseAuxBarKeys(rowsElement) }
-                    val key = "${cachePrefix}layout:${layout.id}:${layout.role}:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(rows)}:legacyUp=$legacyTargetIsUp"
+                    val key = "${cachePrefix}layout:${layout.id}:${variant.name}:$showLangSwitch:${layoutDisplayContextKey(rows)}:legacyUp=$legacyTargetIsUp"
                     state.rowCacheKey = key
                     return cache.getOrPut(key) { parseMainKeyRows(rows, layout.id) }
                 }
@@ -1987,7 +1978,7 @@ class TextKeyboard private constructor(
         val preset = layoutPreset(json, ime)
         val layoutSource = when {
             ime.subMode == DEPLOYMENT_INPUT_SUB_MODE -> "deployment-input"
-            preset != null -> "layout:${preset.id}:${preset.role}"
+            preset != null -> "layout:${preset.id}"
             json?.containsKey(ime.uniqueName) == true -> "u:${ime.uniqueName}"
             json?.containsKey(ime.displayName) == true -> "d:${ime.displayName}"
             else -> "default"
@@ -2354,7 +2345,7 @@ class TextKeyboard private constructor(
             previousSchemaId.isNotEmpty() && nextSchemaId.isNotEmpty() &&
             previousSchemaId != nextSchemaId
         val prewarmContextChanged = previous?.uniqueName != ime.uniqueName ||
-            previous?.displayName != ime.displayName || previous?.rimeInputType != ime.rimeInputType
+            previous?.displayName != ime.displayName
         layoutState.ime = ime
         val signature = layoutSignature(ime)
         if (signature != lastLayoutSignature) {
