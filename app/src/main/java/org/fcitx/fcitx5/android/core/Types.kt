@@ -23,6 +23,7 @@ data class InputMethodEntry(
     val isConfigurable: Boolean,
     val subMode: InputMethodSubMode,
     val schemaId: String = "",
+    val rimeInputType: String? = null,
 ) {
     constructor(
         uniqueName: String,

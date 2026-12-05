@@ -17,6 +17,28 @@ class DirectRimeInputMethodEntryCacheTest {
         assertEquals("wanxiang", second.schemaId)
     }
 
+    @Test fun englishInputTypeFollowsTheOptionsRevisionWithoutReadingOnEverySnapshot() {
+        var choice = "key17"
+        var reads = 0
+        val cache = DirectRimeInputMethodEntryCache {
+            reads++
+            choice
+        }
+        fun english(revision: Long) = cache.get(false, "wanxiang_english", "万象英文", "万象拼音", revision)
+
+        val first = english(1)
+        assertEquals("key17", first.rimeInputType)
+        assertSame(first, english(1))
+        assertEquals(1, reads)
+
+        choice = "key18"
+        val switched = english(2)
+        assertNotSame(first, switched)
+        assertEquals("key18", switched.rimeInputType)
+        assertEquals(null, cache.get(false, "wanxiang_17key", "万象拼音·17键", "万象拼音", 3).rimeInputType)
+        assertEquals(2, reads)
+    }
+
     @Test fun everyVisibleChineseOrResourceFieldInvalidatesTheEntry() {
         val cache = DirectRimeInputMethodEntryCache()
         val original = cache.get(false, "one", "方案一", "万象拼音")

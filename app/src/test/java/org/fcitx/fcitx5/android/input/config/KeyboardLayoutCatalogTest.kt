@@ -75,6 +75,42 @@ class KeyboardLayoutCatalogTest {
         assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH)?.id)
     }
 
+    @Test fun standaloneEnglishReusesCompactRowsWithoutChangingTheChineseGroups() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+
+        for (size in listOf(14, 17, 18)) {
+            val chinese = builtins.layouts.getValue("builtin-zh-$size")
+            val english = requireNotNull(builtins.resolveStandaloneEnglish("key$size", emptyMap(), builtins))
+            assertEquals(chinese.id, english.id)
+            assertSame(chinese.content, english.content)
+            assertEquals(KeyboardRole.ENGLISH, english.role)
+            assertFalse(english.uppercaseLetters)
+            assertFalse(english.isGroup)
+            assertSame(chinese, builtins.resolve(KeyboardRole.CHINESE, "wanxiang_${size}key"))
+        }
+        assertEquals(BuiltinLayoutCatalog.ENGLISH_ID,
+            builtins.resolveStandaloneEnglish("key26", emptyMap(), builtins)?.id)
+        assertEquals(BuiltinLayoutCatalog.ENGLISH_ID,
+            builtins.resolveStandaloneEnglish("key9", emptyMap(), builtins)?.id)
+    }
+
+    @Test fun standaloneEnglishOnlyUsesAGroupKeyboardWithMatchingSharedTaps() {
+        val asset = File("src/main/assets/bundled/default_keyboard_layout.json").readText()
+        val builtins = requireNotNull(BuiltinLayoutCatalog.create(Json.parseToJsonElement(asset).jsonObject))
+        val english17 = builtins.layouts.getValue("builtin-zh-17").copy(
+            id = "custom-english", role = KeyboardRole.ENGLISH, companions = null,
+        )
+        val group = keyboard("english-group").copy(companions = KeyboardCompanions(englishId = english17.id))
+        val custom = KeyboardLayoutCatalog(KeyboardLayoutLibrary(builtins.layouts.values + listOf(group, english17)))
+        val bindings = mapOf("wanxiang_english" to group.id)
+
+        assertSame(english17, custom.resolveStandaloneEnglish("key17", bindings, builtins))
+        assertEquals("builtin-zh-14", custom.resolveStandaloneEnglish("key14", bindings, builtins)?.id)
+        assertEquals(BuiltinLayoutCatalog.ENGLISH_ID, custom.resolveStandaloneEnglish("key26", bindings, builtins)?.id)
+        assertEquals(english17.id, custom.groupFor("wanxiang_english", bindings)?.companions?.englishId)
+    }
+
     @Test fun replacingTheMainKeyboardKeepsTheSelectedGroupAndItsOtherMembers() {
         val replacement = keyboard("replacement").copy(companions = KeyboardCompanions(numberId = "other-pad"))
         val group = keyboard("group").copy(companions = KeyboardCompanions(
