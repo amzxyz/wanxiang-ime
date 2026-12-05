@@ -3396,7 +3396,7 @@ abstract class BaseKeyboard(
                                 when (keyRef) {
                                     is KeyRef.Fcitx -> {
                                         Timber.v("executeMacro: Tap Fcitx key=%s", keyRef.code)
-                                        sendFcitxKeyTap(keyRef.code, macro)
+                                        sendFcitxKeyTap(keyRef.code, macro, allowVirtualNumpadDigit = true)
                                     }
                                     is KeyRef.Android -> sendAndroidKeyTap(keyRef.code, macro)
                                 }
@@ -3881,8 +3881,12 @@ abstract class BaseKeyboard(
             if (shift) KeyStates(KeyState.Virtual, KeyState.Shift) else KeyStates.Empty)
     }
 
-    private suspend fun sendFcitxKeyTap(code: String, macro: MacroContext) {
-        val press = sendFcitxKeyDown(code, macro)
+    private suspend fun sendFcitxKeyTap(
+        code: String,
+        macro: MacroContext,
+        allowVirtualNumpadDigit: Boolean = false,
+    ) {
+        val press = sendFcitxKeyDown(code, macro, allowVirtualNumpadDigit)
         try {
             // Keep the existing physical down/up interval, including standalone modifiers.
             delay(50L)
@@ -3891,20 +3895,33 @@ abstract class BaseKeyboard(
         }
     }
 
-    private fun sendFcitxKeyDown(code: String, macro: MacroContext): MacroInputController.Press {
+    private fun sendFcitxKeyDown(
+        code: String,
+        macro: MacroContext,
+        allowVirtualNumpadDigit: Boolean = false,
+    ): MacroInputController.Press {
         val press = macro.execution.press(KeyRef.Fcitx(code))
         val key = resolveMacroKey(code)
         val service = macro.service
         val editor = macro.editor
         if (service != null && editor != null && key.keyCode >= 0) {
-            fun send(keyCode: Int, scanCode: Int) {
+            val virtualDigit = allowVirtualNumpadDigit && !key.shift &&
+                service.shouldUseVirtualNumpadMacroTap(key.keyCode)
+            fun send(keyCode: Int, scanCode: Int, virtualNumpadDigit: Boolean = false) {
                 press.send(
-                    down = { service.sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_DOWN, fromMacro = true) },
-                    up = { cancelled -> service.releaseMacroKey(keyCode, scanCode, editor, cancelled) }
+                    down = {
+                        service.sendSimulatedKeyEvent(
+                            keyCode, scanCode, KeyEvent.ACTION_DOWN, fromMacro = true,
+                            virtualNumpadDigit = virtualNumpadDigit,
+                        )
+                    },
+                    up = { cancelled ->
+                        service.releaseMacroKey(keyCode, scanCode, editor, cancelled, virtualNumpadDigit)
+                    }
                 )
             }
             if (key.shift) send(shiftKeyCode, shiftScanCode)
-            send(key.keyCode, key.scanCode)
+            send(key.keyCode, key.scanCode, virtualDigit)
         } else {
             press.send(
                 down = { onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = false)) },

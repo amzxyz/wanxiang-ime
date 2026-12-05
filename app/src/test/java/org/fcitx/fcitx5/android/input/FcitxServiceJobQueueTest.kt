@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input
 
+import android.text.InputType
+import android.util.LruCache
+import android.view.KeyEvent
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,7 +21,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.FcitxAPI
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.InputKeyGate
+import org.fcitx.fcitx5.android.core.KeyState
+import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestDelegate
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestShadow
@@ -50,12 +56,12 @@ class FcitxServiceJobQueueTest {
         FcitxAPI::class.java.classLoader,
         arrayOf(FcitxAPI::class.java)
     ) { _, method, _ -> error("Unexpected engine API call: ${method.name}") } as FcitxAPI
-    private fun connection(dispatcher: CoroutineDispatcher?) = object : FcitxConnection {
+    private fun connection(dispatcher: CoroutineDispatcher?, engineApi: FcitxAPI) = object : FcitxConnection {
         override val interactiveDispatcher = dispatcher
         override val lifecycleScope = engineScope
         override fun <T> runImmediately(block: suspend FcitxAPI.() -> T): T =
-            runBlocking { block(api) }
-        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T = block(api)
+            runBlocking { block(engineApi) }
+        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T = block(engineApi)
         override fun runIfReady(block: suspend FcitxAPI.() -> Unit) = Unit
     }
     private val gate = InputKeyGate().apply {
@@ -80,16 +86,51 @@ class FcitxServiceJobQueueTest {
         FcitxDaemonTestShadow.reset()
     }
 
-    private fun service(dispatcher: CoroutineDispatcher? = null): FcitxInputMethodService {
+    private fun service(
+        dispatcher: CoroutineDispatcher? = null,
+        engineApi: FcitxAPI = api,
+    ): FcitxInputMethodService {
         FcitxDaemonTestShadow.install(daemon)
         return Robolectric.buildService(FcitxInputMethodService::class.java).get().also {
-            ReflectionHelpers.setField(it, "fcitx", connection(dispatcher))
+            ReflectionHelpers.setField(it, "fcitx", connection(dispatcher, engineApi))
         }
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun jobs(service: FcitxInputMethodService): Channel<Job> =
         ReflectionHelpers.getField(service, "jobs")
+
+    @Test fun numericMacroTapQueuesVirtualPressAndReleaseWithoutCachingHardwareEvents() = runBlocking {
+        val forwarded = mutableListOf<List<Any?>>()
+        val keypadApi = Proxy.newProxyInstance(
+            FcitxAPI::class.java.classLoader,
+            arrayOf(FcitxAPI::class.java),
+        ) { _, method, args ->
+            check(method.name.startsWith("sendKey"))
+            forwarded.add(checkNotNull(args).take(5))
+            Unit
+        } as FcitxAPI
+        val service = service(engineApi = keypadApi)
+        service.editorSession.start(EditorSessionTracker.Editor("number", 1, InputType.TYPE_CLASS_NUMBER, 0), false)
+        val editor = checkNotNull(service.editorSession.capture())
+        val keyCode = KeyEvent.KEYCODE_NUMPAD_5
+        val scanCode = 76
+        service.sendSimulatedKeyEvent(
+            keyCode, scanCode, KeyEvent.ACTION_DOWN, fromMacro = true, virtualNumpadDigit = true,
+        )
+        service.releaseMacroKey(keyCode, scanCode, editor, cancelled = false, virtualNumpadDigit = true)
+        val pending = jobs(service)
+        withTimeout(5_000) {
+            repeat(2) { pending.receive().join() }
+        }
+
+        val sym = FcitxKeyMapping.FcitxKey_KP_5
+        val states = KeyStates(KeyState.Virtual, KeyState.NumLock).toInt()
+        assertEquals(listOf(false, true).map { listOf(sym, states, scanCode, it, -1) }, forwarded)
+        assertEquals(2, releasedTickets.get())
+        val cached = ReflectionHelpers.getField<LruCache<Int, KeyEvent>>(service, "cachedKeyEvents")
+        assertEquals(0, cached.size())
+    }
 
     @Test fun cancellingQueueCancelsBufferedJobButPreservesDequeuedWork() = runBlocking {
         val service = service()

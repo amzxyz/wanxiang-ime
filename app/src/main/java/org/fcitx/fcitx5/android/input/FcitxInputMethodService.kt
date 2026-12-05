@@ -658,9 +658,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (!dispatched) postFcitxKeyJob { sendKey(key, states.states, code, up) }
     }
 
-    internal fun sendKeyboardKey(sym: KeySym, states: KeyStates) {
-        if (dispatchDuringDeployment { handleVirtualEditorKey(sym, sym.editorUnicode, up = false) }) return
-        postFcitxKeyJob { sendKey(sym, states) }
+    internal fun sendKeyboardKey(sym: KeySym, states: KeyStates, code: Int = 0, up: Boolean = false) {
+        val dispatched = dispatchDuringDeployment {
+            if (!up) handleVirtualEditorKey(sym, sym.editorUnicode, up = false)
+        }
+        if (!dispatched) postFcitxKeyJob { sendKey(sym, states, code, up) }
     }
 
     internal fun commitKeyboardTextDuringDeployment(text: String): Boolean =
@@ -1109,11 +1111,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 backspaceBoundaryGuard.onUserKeyAction()
                 handleArrowKey(KeyEvent.KEYCODE_DPAD_DOWN)
             }
-            else -> if (unicode > 0 && !up) {
-                backspaceBoundaryGuard.onCommit()
-                commitText(Character.toString(unicode))
-            } else {
-                Timber.w("Unhandled virtual key: $sym")
+            else -> when {
+                up -> Unit
+                unicode > 0 -> {
+                    backspaceBoundaryGuard.onCommit()
+                    commitText(Character.toString(unicode))
+                }
+                else -> Timber.w("Unhandled virtual key: $sym")
             }
         }
     }
@@ -1821,6 +1825,15 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         return metaState
     }
 
+    internal fun shouldUseVirtualNumpadMacroTap(keyCode: Int): Boolean {
+        if (jsAppInputConnection != null ||
+            keyCode !in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9
+        ) return false
+        val inputClass = currentInputEditorInfo?.inputType?.and(InputType.TYPE_MASK_CLASS)
+        return (inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE) &&
+            KeyEvent.metaStateHasNoModifiers(simulatedMetaState(keyCode))
+    }
+
     /**
      * Send a simulated key event directly to the current input connection (custom buttons on the
      * Kawaii bar / status area). Like [sendSimulatedKeyEvent], it tracks modifier hold state so
@@ -1846,7 +1859,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         )
     }
 
-    public fun sendSimulatedKeyEvent(keyCode: Int, scanCode: Int, action: Int, fromMacro: Boolean = false) {
+    public fun sendSimulatedKeyEvent(
+        keyCode: Int,
+        scanCode: Int,
+        action: Int,
+        fromMacro: Boolean = false,
+        virtualNumpadDigit: Boolean = false,
+    ) {
         val eventTime = SystemClock.uptimeMillis()
         if (action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
@@ -1877,7 +1896,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         )
         Timber.v("sendSimulatedKeyEvent: keyCode=%d scanCode=%d action=%d unicodeChar=%d",
             keyCode, scanCode, action, event.unicodeChar)
-        forwardKeyEvent(event, preserveModifierState = true)
+        val virtualSym = if (virtualNumpadDigit) KeySym.fromKeyEvent(event) else null
+        if (virtualSym != null) {
+            // The virtual route commits the digit as text if the engine forwards it.
+            val states = KeyStates(keyStatesFromEventRaw(event).states or KeyState.Virtual.state)
+            sendKeyboardKey(virtualSym, states, scanCode, up = action == KeyEvent.ACTION_UP)
+        } else {
+            forwardKeyEvent(event, preserveModifierState = true)
+        }
         if (fromMacro) {
             inputView?.clearKawaiiBarFocusState()
             inputView?.post { inputView?.clearKawaiiBarFocusState() }
@@ -1913,7 +1939,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         keyCode: Int,
         scanCode: Int,
         editor: EditorSessionTracker.Token,
-        cancelled: Boolean
+        cancelled: Boolean,
+        virtualNumpadDigit: Boolean = false,
     ) {
         val current = editor.isCurrent()
         if (cancelled || !current) {
@@ -1924,7 +1951,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             } else if (keyCode == KeyEvent.KEYCODE_NUM_LOCK) simulatedNumLockPressed = false
         }
         if (current) {
-            sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true)
+            sendSimulatedKeyEvent(
+                keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true,
+                virtualNumpadDigit = virtualNumpadDigit,
+            )
         } else {
             updateSimulatedModifierCount(keyCode, KeyEvent.ACTION_UP)
         }
