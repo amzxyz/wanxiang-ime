@@ -21,6 +21,7 @@ import org.fcitx.fcitx5.android.core.toAuxBarAction
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+import org.fcitx.fcitx5.android.input.EditorSessionTracker
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
@@ -80,6 +81,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
 
     override fun onNumericLayoutOverrideInvalidated() {
         if (currentKeyboardName == TextKeyboard.Name) {
+            if (takeCompanionSymbolLayer() != null) applyEffectiveTextLayer()
             switchLayout(NumberKeyboard.Name, remember = false, inheritTextHeight = false)
         }
     }
@@ -154,6 +156,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     }
     private var latchedLayerKey: String? = null
     private var oneShotLayerKey: String? = null
+    private var companionSymbolLayer: CompanionSymbolLayer? = null
     private val layerHistory = ArrayDeque<String>()
     private var noConfigAuxBarFallbackActive = false
     private var fontRefreshPending = false
@@ -161,6 +164,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     private var companionHeightPercentOverride: Int? = null
     private var companionHeightPxOverride: Int? = null
     private val inputLifecycleTracker = KeyboardInputLifecycleTracker()
+
+    private data class CompanionSymbolLayer(
+        val layoutKey: String,
+        val originKeyboardName: String,
+        val originForcedLayoutKey: String?,
+        val originOneShotLayerKey: String?,
+        val editor: EditorSessionTracker.Token,
+    )
 
     /**
      * Keyboard layout state captured when a voice input session starts, restored when it
@@ -173,7 +184,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     private var voiceLayoutSnapshot: VoiceLayoutSnapshot? = null
 
     private data class VoiceLayoutSnapshot(
-        val editor: org.fcitx.fcitx5.android.input.EditorSessionTracker.Token,
+        val editor: EditorSessionTracker.Token,
         val currentKeyboardName: String,
         val latchedLayerKey: String?,
         val oneShotLayerKey: String?,
@@ -190,7 +201,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
      * [currentKeyboardName] cannot tell the two apart.
      */
     private fun numericLayoutShowing(): Boolean =
-        currentKeyboardName == NumberKeyboard.Name || TextKeyboard.isNumericLayoutShowing()
+        currentKeyboardName == NumberKeyboard.Name ||
+            (companionSymbolLayer == null && TextKeyboard.isNumericLayoutShowing())
 
     private fun clearCompanionKeyboardHeightOverride() {
         companionHeightPercentOverride = null
@@ -230,6 +242,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             latchedLayerKey = latched
             oneShotLayerKey = oneShot
             applyEffectiveTextLayer()
+        }
+        val symbolLayer = companionSymbolLayer
+        if (symbolLayer != null && TextKeyboard.resolveSymbolLayoutKey() != symbolLayer.layoutKey) {
+            returnFromCompanionSymbolLayout()
         }
         keyboards.values.forEach { it.refreshStyle() }
         reapplyReturnKeyDrawable()
@@ -372,6 +388,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             if (remember) lastSymbolType = PickerWindow.Key.Symbol.name
             return
         }
+        if (!restartKeepingLayout && fromUserKey && requestedTarget == TextKeyboard.Name &&
+            returnFromCompanionSymbolLayout()
+        ) return
         var target = requestedTarget
         // A restart re-affirming the layout the user is already looking at must not run either
         // branch below: activateManualNumericLayout would newly latch a manual override the user
@@ -384,6 +403,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             // switch from a text session is remembered so switching back to Text restores the
             // normal text keyboard.
             if (target == NumberKeyboard.Name) {
+                if (takeCompanionSymbolLayer() != null) applyEffectiveTextLayer()
                 val override = TextKeyboard.resolveNumericLayoutKey()
                 // Read before activateManualNumericLayout() flips the state below.
                 val wasManualShowing = TextKeyboard.isManualNumericLayoutShowing()
@@ -410,10 +430,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                 // LayoutSwitchKey) resets latched/one-shot layers so the normal text keyboard
                 // shows again even when a MacroKey layer switch is currently latched, and
                 // releases any numeric override for the rest of the session.
-                latchedLayerKey = null
-                oneShotLayerKey = null
-                layerHistory.clear()
-                noConfigAuxBarFallbackActive = false
+                clearLayerSelection()
                 applyEffectiveTextLayer()
                 if (TextKeyboard.isNumericLayoutActive()) {
                     TextKeyboard.dismissNumericLayoutOverride()
@@ -484,16 +501,21 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         }
     }
 
-    private fun applyEffectiveTextLayer() {
-        val effective = oneShotLayerKey ?: latchedLayerKey
-        TextKeyboard.setForcedLayoutKey(effective)
-    }
+    private fun effectiveTextLayerKey(): String? =
+        oneShotLayerKey ?: companionSymbolLayer?.layoutKey ?: latchedLayerKey
 
-    private fun clearAllLayerOverrides(deferRefresh: Boolean = false) {
+    private fun applyEffectiveTextLayer() = TextKeyboard.setForcedLayoutKey(effectiveTextLayerKey())
+
+    private fun clearLayerSelection() {
+        companionSymbolLayer = null
         latchedLayerKey = null
         oneShotLayerKey = null
         layerHistory.clear()
         noConfigAuxBarFallbackActive = false
+    }
+
+    private fun clearAllLayerOverrides(deferRefresh: Boolean = false) {
+        clearLayerSelection()
         TextKeyboard.clearForcedLayoutKey(deferRefresh)
     }
 
@@ -544,12 +566,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         switchLayout(TextKeyboard.Name, remember = false)
     }
 
-    private fun handleLayerSwitchAction(action: KeyAction.LayerSwitchAction, resolvedLayoutKey: String? = null) {
+    private fun handleLayerSwitchAction(action: KeyAction.LayerSwitchAction) {
         // 目标是符号面板（Symbol / Emoji / Kaomoji）时走窗口切换，而不是文本层层切换：
         // 面板不是文本键盘的一层，塞进 TextKeyboard.resolveLayerTargetKey 只会解析失败
         // 并被当成「无此层」丢弃。仅 TO 模式有意义 —— OSL 是「用完即回」的一次性层，
         // 面板本身已经是独立窗口，没有可回退的层语义。
-        if (resolvedLayoutKey == null && action.mode == KeyAction.LayerSwitchMode.TO) {
+        if (action.mode == KeyAction.LayerSwitchMode.TO) {
             val pickerKey = PickerWindow.Key.ofName(action.target)
             if (pickerKey != null) {
                 if (pickerKey == PickerWindow.Key.Symbol && openCompanionSymbolLayout()) return
@@ -558,6 +580,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                 return
             }
         }
+        if (action.mode == KeyAction.LayerSwitchMode.BACK && returnFromCompanionSymbolLayout()) return
         val hadAuxBarConfig = textKeyboardHasAuxBarConfig()
         val heightBefore = TextKeyboard.currentLayoutHeightPercentOverride()
         if (action.mode == KeyAction.LayerSwitchMode.BACK) {
@@ -580,7 +603,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             applyLayerOverridesAndRelayout(hadAuxBarConfig, heightBefore)
             return
         }
-        val resolved = resolvedLayoutKey ?: TextKeyboard.resolveLayerTargetKey(action.target)
+        val resolved = TextKeyboard.resolveLayerTargetKey(action.target)
         if (resolved == null) {
             if (action.mode == KeyAction.LayerSwitchMode.TO) {
                 clearAllLayerOverrides()
@@ -593,6 +616,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         }
         when (action.mode) {
             KeyAction.LayerSwitchMode.TO -> {
+                takeCompanionSymbolLayer()
                 val oldEffective = oneShotLayerKey ?: latchedLayerKey
                 if (oldEffective != resolved) {
                     // remember the previous layer so BACK can undo this switch
@@ -618,18 +642,67 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
 
     private fun openCompanionSymbolLayout(): Boolean {
         val layoutId = TextKeyboard.resolveSymbolLayoutKey() ?: return false
-        handleLayerSwitchAction(KeyAction.LayerSwitchAction(KeyAction.LayerSwitchMode.TO, layoutId), layoutId)
+        val editor = service.editorSession.capture() ?: return false
+        val existing = companionSymbolLayer?.takeIf { it.editor.isCurrent() }
+        if (existing?.layoutKey == layoutId && oneShotLayerKey == null) return true
+        val heightBefore = TextKeyboard.currentLayoutHeightPercentOverride()
+        val hadAuxBarConfig = textKeyboardHasAuxBarConfig()
+        companionSymbolLayer = existing?.copy(layoutKey = layoutId) ?: CompanionSymbolLayer(
+            layoutId,
+            currentKeyboardName.ifEmpty { TextKeyboard.Name },
+            TextKeyboard.snapshotNumericLayoutOverride().forcedKey,
+            oneShotLayerKey,
+            editor,
+        )
+        oneShotLayerKey = null
+        applyLayerOverridesAndRelayout(hadAuxBarConfig, heightBefore, preserveCompanionHeight = true)
         return true
     }
 
-    private fun applyLayerOverridesAndRelayout(hadAuxBarConfig: Boolean, heightBefore: Int?) {
-        applyEffectiveTextLayer()
+    /** Restore a paused one-shot layer without changing the underlying latched or numeric layout. */
+    private fun takeCompanionSymbolLayer(): CompanionSymbolLayer? {
+        val symbolLayer = companionSymbolLayer ?: return null
+        companionSymbolLayer = null
+        oneShotLayerKey = symbolLayer.originOneShotLayerKey?.takeIf { TextKeyboard.resolveLayerTargetKey(it) != null }
+        return symbolLayer
+    }
+
+    internal fun isCompanionSymbolLayoutShowing(): Boolean = companionSymbolLayer?.editor?.isCurrent() == true
+
+    internal fun returnFromCompanionSymbolLayout(): Boolean {
+        val symbolLayer = companionSymbolLayer ?: return false
+        if (!symbolLayer.editor.isCurrent()) {
+            clearAllLayerOverrides()
+            return false
+        }
+        val heightBefore = TextKeyboard.currentLayoutHeightPercentOverride()
+        val hadAuxBarConfig = textKeyboardHasAuxBarConfig()
+        takeCompanionSymbolLayer()
+        applyLayerOverridesAndRelayout(
+            hadAuxBarConfig,
+            heightBefore,
+            target = symbolLayer.originKeyboardName,
+            preserveCompanionHeight = true,
+            forcedLayoutKey = symbolLayer.originForcedLayoutKey?.let { TextKeyboard.resolveLayerTargetKey(it) },
+        )
+        return true
+    }
+
+    private fun applyLayerOverridesAndRelayout(
+        hadAuxBarConfig: Boolean,
+        heightBefore: Int?,
+        target: String = TextKeyboard.Name,
+        preserveCompanionHeight: Boolean = false,
+        forcedLayoutKey: String? = effectiveTextLayerKey(),
+    ) {
+        TextKeyboard.setForcedLayoutKey(forcedLayoutKey)
         refreshNoConfigAuxBarFallback(hadAuxBarConfig)
         val heightAfter = TextKeyboard.currentLayoutHeightPercentOverride()
         switchLayout(
-            TextKeyboard.Name,
+            target,
             remember = false,
-            notifyHeightChange = heightBefore != heightAfter
+            notifyHeightChange = heightBefore != heightAfter || (preserveCompanionHeight && target != currentKeyboardName),
+            restartKeepingLayout = preserveCompanionHeight,
         )
     }
 
@@ -697,13 +770,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     }
 
     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean) {
-        // Clear latched/one-shot layer state and the BACK layer history. The forced layout slot
-        // is updated in one pass further down, by setNumericLayoutKey when EditorInfo is applied
-        // or by clearForcedLayoutKey when a hand-picked layout is kept across a restart.
-        latchedLayerKey = null
-        oneShotLayerKey = null
-        layerHistory.clear()
-        noConfigAuxBarFallbackActive = false
         currentKeyboard?.updatePinyinSelector(null, FcitxDaemon.currentInputSession)
         preeditEmpty = true
         candidateEmpty = true
@@ -733,13 +799,19 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         // field) while keeping TYPE_CLASS_TEXT. Re-applying EditorInfo there would undo a
         // hand-picked keyboard on every key press, so a selection that deviates from the
         // input class is kept until the editor or its input class actually changes.
-        val keepLayoutRequested = currentKeyboardName.isNotEmpty() &&
-            shouldKeepCurrentLayoutOnStartInput(
-                restarting = restarting,
-                inputClassChanged = inputClassChanged,
-                numericLayoutShowing = numericLayoutShowing(),
-                numericLayoutExpected = isNumericClass
-            )
+        val symbolLayer = companionSymbolLayer
+        val keepSymbolOrigin = restarting && !inputClassChanged && !passwordLockdown && when {
+            symbolLayer != null -> symbolLayer.editor.isCurrent() &&
+                symbolLayer.layoutKey == TextKeyboard.resolveSymbolLayoutKey()
+            else -> (windowManager.currentWindowOrNull() as? PickerWindow)?.isSymbolPickerForCurrentEditor() == true
+        }
+        val keepManualLayout = shouldKeepCurrentLayoutOnStartInput(
+            restarting = restarting,
+            inputClassChanged = inputClassChanged,
+            numericLayoutShowing = numericLayoutShowing(),
+            numericLayoutExpected = isNumericClass
+        )
+        val keepLayoutRequested = currentKeyboardName.isNotEmpty() && (keepSymbolOrigin || keepManualLayout)
         // A restart keeping the same editor may still arrive after the keyboard group
         // changed. Re-resolve the override before honouring
         // the request: once it no longer resolves, EditorInfo must be re-applied so the editor
@@ -747,14 +819,15 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         val overrideInvalidated = keepLayoutRequested && TextKeyboard.isNumericLayoutShowing() &&
             TextKeyboard.revalidateNumericLayoutOverride()
         val keepCurrentLayout = !passwordLockdown && keepLayoutRequested && !overrideInvalidated
+        val preserveTemporaryLayers = keepSymbolOrigin && keepCurrentLayout
+        if (!preserveTemporaryLayers) clearLayerSelection()
         // Read before clearForcedLayoutKey below, which can change the resolved height.
         val heightBefore =
             if (keepCurrentLayout) TextKeyboard.currentLayoutHeightPercentOverride() else null
         val targetLayout = if (keepCurrentLayout) {
-            // Only the temporary layer is dropped: clearForcedLayoutKey falls back to the
-            // remembered manual/session numeric layout, whereas setNumericLayoutKey below
-            // would wipe a manual custom number pad and re-arm a dismissed override.
-            TextKeyboard.clearForcedLayoutKey()
+            // Preserve the exact visible layout under a picker. Other restarts can fall back to
+            // the numeric slot as before, without wiping a manually selected pad.
+            if (!preserveTemporaryLayers) TextKeyboard.clearForcedLayoutKey()
             currentKeyboardName
         } else {
             // Numeric editors prefer the number layout selected by this keyboard group. PIN-style

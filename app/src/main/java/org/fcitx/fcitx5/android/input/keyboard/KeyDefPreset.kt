@@ -238,7 +238,7 @@ class CapsKey(
 )
 
 class LayoutSwitchKey(
-    displayText: String,
+    val displayText: String,
     val to: String = "",
     percentWidth: Float = 0.15f,
     variant: Variant = Variant.Alternative,
@@ -264,7 +264,23 @@ class LayoutSwitchKey(
      */
     iconSlot: String? = null
 ) : KeyDef(
-    Appearance.AltText(
+    if (to == TextKeyboard.Name && displayText == "←" &&
+        swipeLabel.isNullOrEmpty() && swipeUpLabel.isNullOrEmpty() && swipeDownLabel.isNullOrEmpty()
+    ) {
+        Appearance.Image(
+            src = R.drawable.ic_baseline_arrow_back_24,
+            viewId = R.id.button_layout_switch,
+            percentWidth = percentWidth,
+            variant = variant,
+            border = Border.Special,
+            textColor = textColor,
+            textColorMonet = textColorMonet,
+            backgroundColor = backgroundColor,
+            backgroundColorMonet = backgroundColorMonet,
+            shadowColor = shadowColor,
+            shadowColorMonet = shadowColorMonet,
+        )
+    } else Appearance.AltText(
         displayText = displayText,
         altText = swipeUpLabel ?: if (swipeDownLabel == null) swipeLabel.orEmpty() else "",
         altText1 = swipeDownLabel,
@@ -799,7 +815,9 @@ class MacroKey(
             directionalSwipeLabels = swipeUpLabel != null || swipeDownLabel != null
         },
     buildBehaviors(tap, swipeUp, swipeDown, swipe, longPress),
-    buildPopup(popup, tap, resolveLabel(displayText, label, sharedLetters), longPress, longPressLabel),
+    buildPopup(
+        popup, tap, resolveLabel(displayText, label, sharedLetters), longPress, longPressLabel, sharedLetters
+    ),
     // 自定义布局里的 26 键常常写成 MacroKey 而不是 AlphabetKey，键面文字一样是 q/w/e；
     // 只给 AlphabetKey 挂图标的话，同一套主题在这些布局上就只有功能键有图标。
     iconSlot = letterIconSlotOf(displayText?.takeIf { it.isNotEmpty() } ?: label, tap),
@@ -930,7 +948,8 @@ class MacroKey(
             tap: MacroAction,
             label: String,
             longPress: MacroAction? = null,
-            longPressLabel: String? = null
+            longPressLabel: String? = null,
+            sharedLetters: List<String>? = null,
         ): Array<Popup>? {
             // If explicit popup is provided, use it
             if (explicitPopup != null) {
@@ -939,7 +958,8 @@ class MacroKey(
 
             val tapExecutable = tap.hasExecutableStep()
             val longPressExecutable = longPress?.hasExecutableStep() == true
-            if (!tapExecutable && !longPressExecutable) {
+            val hasSharedLetters = sharedLetters?.let(::normalizeSharedKeyLetters).orEmpty().isNotEmpty()
+            if (!tapExecutable && !longPressExecutable && !hasSharedLetters) {
                 return null
             }
 
@@ -973,7 +993,8 @@ class MacroKey(
                     }
                     is KeyRef.Android -> {
                         // Android key codes show as numbers
-                        arrayOf(Popup.Preview(singleTapKey.code.toString()))
+                        val preview = Popup.Preview(singleTapKey.code.toString())
+                        if (hasSharedLetters) arrayOf(preview, Popup.Keyboard.Preset(label)) else arrayOf(preview)
                     }
                 }
             } else {

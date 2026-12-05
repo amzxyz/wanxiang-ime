@@ -75,13 +75,32 @@ class KeyboardLayoutCatalogTest {
         assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH)?.id)
     }
 
+    @Test fun replacingTheMainKeyboardKeepsTheSelectedGroupAndItsOtherMembers() {
+        val replacement = keyboard("replacement").copy(companions = KeyboardCompanions(numberId = "other-pad"))
+        val group = keyboard("group").copy(companions = KeyboardCompanions(
+            numberId = "group-pad", mainId = replacement.id,
+        ))
+        val layouts = catalog.layouts.values + listOf(group, replacement,
+            keyboard("group-pad", KeyboardRole.NUMBER), keyboard("other-pad", KeyboardRole.NUMBER))
+        val file = KeyboardLibraryFile(library = KeyboardLayoutLibrary(layouts))
+        val reopened = KeyboardLayoutCatalog(Json.decodeFromString<KeyboardLibraryFile>(Json.encodeToString(file)).library)
+        val bindings = mapOf("wanxiang" to group.id)
+        assertEquals(group.id, reopened.groupFor("wanxiang", bindings)?.id)
+        assertEquals(replacement.id, reopened.resolve(KeyboardRole.CHINESE, "wanxiang", bindings)?.id)
+        assertEquals("group-pad", reopened.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
+        val afterDeletion = KeyboardLayoutCatalog(KeyboardLayoutLibrary(layouts.filterNot { it.id == replacement.id }))
+        assertEquals(group.id, afterDeletion.resolve(KeyboardRole.CHINESE, "wanxiang", bindings)?.id)
+        assertEquals("group-pad", afterDeletion.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
+    }
+
     @Test fun missingAndWrongRoleMembersUseDefaultAndCannotBindAsMain() {
-        val invalid = KeyboardCompanions("builtin-number", "missing", "builtin-en-26")
+        val invalid = KeyboardCompanions("builtin-number", "missing", "builtin-en-26", mainId = "builtin-number")
         val main = keyboard("main").copy(companions = invalid)
         val grouped = KeyboardLayoutCatalog(KeyboardLayoutLibrary(catalog.layouts.values.toList() + main))
         assertEquals(KeyboardCompanions(), grouped.companionsFor(main))
         val bindings = mapOf("wanxiang" to "main", "other" to "builtin-en-26")
         assertEquals("builtin-zh-26", grouped.resolve(KeyboardRole.CHINESE, "other", bindings)?.id)
+        assertEquals(main.id, grouped.resolve(KeyboardRole.CHINESE, "wanxiang", bindings)?.id)
         assertEquals("builtin-en-26", grouped.resolve(KeyboardRole.ENGLISH, "wanxiang", bindings)?.id)
         assertEquals("builtin-number", grouped.resolve(KeyboardRole.NUMBER, "wanxiang", bindings)?.id)
         assertNull(grouped.resolve(KeyboardRole.SYMBOL, "wanxiang", bindings))

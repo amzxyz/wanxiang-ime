@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.testing.FcitxDaemonTestShadow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -93,6 +94,52 @@ class DeploymentInputTest {
         service.editorSession.end()
         service.sendKeyboardKey("z", KeyStates.Virtual, 0, up = false)
         assertEquals(5, operations.size)
+    }
+
+    private fun setInputType(inputType: Int) {
+        checkNotNull(StatisticsInputConnectionShadow.editorInfo).inputType = inputType
+        service.editorSession.start(EditorSessionTracker.Editor("editor", 1, inputType, 0), false)
+    }
+
+    private fun tapNumpadMacro(keyCode: Int) {
+        val editor = checkNotNull(service.editorSession.capture())
+        val virtualDigit = service.shouldUseVirtualNumpadMacroTap(keyCode)
+        service.sendSimulatedKeyEvent(
+            keyCode, 0, KeyEvent.ACTION_DOWN, fromMacro = true, virtualNumpadDigit = virtualDigit,
+        )
+        service.releaseMacroKey(keyCode, 0, editor, cancelled = false, virtualNumpadDigit = virtualDigit)
+    }
+
+    @Test fun numberAndPhoneEditorsReceiveNumpadMacroDigitsOnceAsText() {
+        val digits = 0..9
+        for (inputType in listOf(
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
+            InputType.TYPE_CLASS_PHONE,
+        )) {
+            setInputType(inputType)
+            for (digit in digits) {
+                val keyCode = KeyEvent.KEYCODE_NUMPAD_0 + digit
+                assertTrue(service.shouldUseVirtualNumpadMacroTap(keyCode))
+                tapNumpadMacro(keyCode)
+            }
+        }
+        val expected = digits.map { "text:$it" }
+        assertEquals(expected + expected, operations)
+    }
+
+    @Test fun textEditorsAndModifiedNumpadMacrosKeepKeyEvents() {
+        val keyCode = KeyEvent.KEYCODE_NUMPAD_1
+        assertFalse(service.shouldUseVirtualNumpadMacroTap(keyCode))
+        tapNumpadMacro(keyCode)
+
+        setInputType(InputType.TYPE_CLASS_NUMBER)
+        assertFalse(service.shouldUseVirtualNumpadMacroTap(KeyEvent.KEYCODE_NUMPAD_DOT))
+        ReflectionHelpers.setField(service, "simulatedCtrlPressedCount", 1)
+        assertFalse(service.shouldUseVirtualNumpadMacroTap(keyCode))
+        tapNumpadMacro(keyCode)
+
+        val expected = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).map { "key:$keyCode:$it" }
+        assertEquals(expected + expected, operations)
     }
 
     @Test fun hardwareReleaseKeepsItsDirectRouteAcrossHandoff() {

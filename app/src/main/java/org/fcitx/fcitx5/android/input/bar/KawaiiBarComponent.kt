@@ -482,9 +482,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
         ui.menuButton.setOnClickListener {
             restoreVirtualKeyboardMode()
-            // 符号面板显示时，最左侧按钮已换成返回箭头，点击即回到文字键盘。
-            if (windowManager.currentWindowOrNull() is PickerWindow) {
+            // 符号面板显示时，最左侧的返回箭头回到打开面板的键盘。
+            val currentWindow = windowManager.currentWindowOrNull()
+            if (currentWindow is PickerWindow) {
                 windowManager.attachWindow(KeyboardWindow)
+                return@setOnClickListener
+            }
+            if (currentWindow is KeyboardWindow && currentWindow.returnFromCompanionSymbolLayout()) {
                 return@setOnClickListener
             }
             // 内嵌自动填充建议显示时，最左侧按钮同样换成了返回箭头：点击退出建议，
@@ -1009,7 +1013,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         //
         // 这里在 when 之前统一设置：窗口切换的次序是「先 detach 旧、再 attach 新」，
         // 因此本行执行后该状态一定是最新的，面板之间互切也不会闪回。
-        idleUi.setBackToKeyboardMode(window is PickerWindow)
+        idleUi.setBackToKeyboardMode(
+            window is PickerWindow || (window as? KeyboardWindow)?.isCompanionSymbolLayoutShowing() == true
+        )
         when (window) {
             is InputWindow.ExtendedInputWindow<*> -> {
                 titleUi.setTitle(window.title)
@@ -1126,6 +1132,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         firstRow: List<org.fcitx.fcitx5.android.input.keyboard.KeyDef> = emptyList()
     ) {
         isKeyboardLayoutNumber = isNumber
+        (windowManager.currentWindowOrNull() as? KeyboardWindow)?.let {
+            idleUi.setBackToKeyboardMode(it.isCompanionSymbolLayoutShowing())
+        }
         if (!isNumber) idleUi.numberRow.setSourceRow(firstRow)
         evalIdleUiState()
     }

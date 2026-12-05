@@ -8,12 +8,13 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 internal enum class KeyboardRole { CHINESE, ENGLISH, NUMBER, SYMBOL, FUNCTION }
 
-/** Companion layouts belong to the main layout. Its split arrangement shares that layout ID. */
+/** A group keeps its stable layout ID and may select a different Chinese keyboard. */
 @Serializable
 internal data class KeyboardCompanions(
     val englishId: String = BuiltinLayoutCatalog.ENGLISH_ID,
     val numberId: String = BuiltinLayoutCatalog.NUMBER_ID,
     val symbolId: String = BuiltinLayoutCatalog.SYMBOL_PICKER_ID,
+    val mainId: String? = null,
 ) {
     fun layoutId(role: KeyboardRole) = when (role) {
         KeyboardRole.ENGLISH -> englishId
@@ -23,6 +24,7 @@ internal data class KeyboardCompanions(
     }
 
     fun withLayout(role: KeyboardRole, id: String) = when (role) {
+        KeyboardRole.CHINESE -> copy(mainId = id)
         KeyboardRole.ENGLISH -> copy(englishId = id)
         KeyboardRole.NUMBER -> copy(numberId = id)
         KeyboardRole.SYMBOL -> copy(symbolId = id)
@@ -60,18 +62,22 @@ internal data class KeyboardLayoutLibrary(val layouts: List<KeyboardLayoutDefini
 internal class KeyboardLayoutCatalog(library: KeyboardLayoutLibrary) {
     val layouts = library.layouts.associateBy { it.id }
 
-    fun companionsFor(main: KeyboardLayoutDefinition?): KeyboardCompanions {
-        val set = main?.takeIf { it.role == KeyboardRole.CHINESE }?.companions ?: return KeyboardCompanions()
+    fun mainFor(group: KeyboardLayoutDefinition): KeyboardLayoutDefinition =
+        group.companions?.mainId?.let(layouts::get)?.takeIf { it.role == KeyboardRole.CHINESE } ?: group
+
+    fun companionsFor(group: KeyboardLayoutDefinition): KeyboardCompanions {
+        val set = group.companions ?: return KeyboardCompanions()
         val english = set.englishId.takeIf { layouts[it]?.role == KeyboardRole.ENGLISH }
             ?: BuiltinLayoutCatalog.ENGLISH_ID
         val number = set.numberId.takeIf { layouts[it]?.role == KeyboardRole.NUMBER }
             ?: BuiltinLayoutCatalog.NUMBER_ID
         val symbols = set.symbolId.takeIf { layouts[it]?.role == KeyboardRole.SYMBOL }
             ?: BuiltinLayoutCatalog.SYMBOL_PICKER_ID
-        return KeyboardCompanions(english, number, symbols)
+        val main = mainFor(group).id.takeIf { it != group.id }
+        return KeyboardCompanions(english, number, symbols, main)
     }
 
-    private fun primary(schemaId: String?, bindings: Map<String, String>): KeyboardLayoutDefinition? {
+    fun groupFor(schemaId: String?, bindings: Map<String, String> = emptyMap()): KeyboardLayoutDefinition? {
         val bound = schemaId?.let(bindings::get)?.let(layouts::get)
         return bound?.takeIf { it.isGroup }
             ?: layouts[BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, schemaId)]
@@ -81,9 +87,9 @@ internal class KeyboardLayoutCatalog(library: KeyboardLayoutLibrary) {
 
     fun resolve(role: KeyboardRole, schemaId: String? = null,
                 bindings: Map<String, String> = emptyMap()): KeyboardLayoutDefinition? {
-        if (role == KeyboardRole.CHINESE) return primary(schemaId, bindings)
+        if (role == KeyboardRole.CHINESE) return groupFor(schemaId, bindings)?.let(::mainFor)
         if (role != KeyboardRole.FUNCTION && !schemaId.isNullOrBlank()) {
-            val id = primary(schemaId, bindings)?.companions?.layoutId(role)
+            val id = groupFor(schemaId, bindings)?.companions?.layoutId(role)
             id?.let(layouts::get)?.takeIf { it.role == role }?.let { return it }
         }
         return layouts[BuiltinLayoutCatalog.defaultId(role)]?.takeIf { it.role == role }

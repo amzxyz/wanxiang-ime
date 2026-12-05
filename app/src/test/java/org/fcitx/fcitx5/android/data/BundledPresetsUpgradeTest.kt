@@ -191,11 +191,12 @@ class BundledPresetsUpgradeTest {
     @Test fun bundledFunctionKeyShadowsHaveVisibleContrast() {
         val root = requireNotNull(BuiltinKeyboardLayout.json)
         val base = root.getValue("default").jsonObject
-        val keys = listOf("default", "__layer__:数字").flatMap { layout ->
-            base.getValue(layout).jsonArray.flatMap { row -> row.jsonArray.map { it.jsonObject } }
-        } + root.getValue("text_editor").jsonArray.flatMap { row -> row.jsonArray.map { it.jsonObject } }
+        val numeric = base.getValue("__layer__:数字").jsonObject.getValue("default")
+        val keys = listOf(base.getValue("default"), numeric, root.getValue("text_editor")).flatMap { layout ->
+            layout.jsonArray.flatMap { row -> row.jsonArray.map { it.jsonObject } }
+        }
         val colored = keys.filter { it["shadowColorMonet"]?.jsonPrimitive?.content?.startsWith("theme:role.") == true }
-        assertEquals(23, colored.size)
+        assertEquals(17, colored.size)
         for (key in colored) {
             val theme = org.fcitx.fcitx5.android.data.theme.ThemePreset.Watercolor
             fun resolve(field: String): Int = requireNotNull(

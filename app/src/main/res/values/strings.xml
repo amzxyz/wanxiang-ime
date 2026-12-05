@@ -488,7 +488,7 @@
     <string name="popup_editor_hint">Tap an item to edit. Long press to delete.</string>
     <string name="popup_editor_add_mapping">Add mapping</string>
     <string name="popup_editor_key">Key</string>
-    <string name="popup_editor_key_input_hint">Enter a key label, for example: q</string>
+    <string name="popup_editor_key_input_hint">Enter a key label, for example q or q w</string>
     <string name="popup_editor_values">Popup candidates</string>
     <string name="popup_editor_hint_click_edit_long_press_delete">tap to edit, long press to delete, drag to reorder</string>
     <string name="popup_editor_key_empty">Key cannot be empty</string>
@@ -694,6 +694,8 @@
     <string name="text_keyboard_layout_aux_bar_size_percent">Width / Height</string>
     <string name="text_keyboard_layout_pinyin_selector_left">Left-side pinyin selector</string>
     <string name="text_keyboard_layout_pinyin_selector_symbols">Idle symbols, separated by spaces</string>
+    <string name="text_keyboard_layout_symbol_column_left">Left operator column</string>
+    <string name="text_keyboard_layout_symbol_column_symbols">Operators, separated by spaces</string>
     <string name="text_keyboard_layout_pinyin_selector_full_width_bottom_row">Keep the bottom row full width</string>
     <string name="text_keyboard_layout_aux_bar_left">Left</string>
     <string name="text_keyboard_layout_aux_bar_right">Right</string>

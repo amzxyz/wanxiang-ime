@@ -2,8 +2,14 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.graphics.Rect
+import android.os.SystemClock
 import android.util.TypedValue
+import android.view.MotionEvent
 import androidx.core.view.allViews
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
@@ -61,14 +68,25 @@ class TextKeyboardLabelsTest {
         }}
     """).jsonObject
 
-    private fun keyboard(block: (TextKeyboard) -> Unit) = TextKeyboard.withPreviewLayout(layout) {
-        val context = RuntimeEnvironment.getApplication()
-        SplitKeyboardStateManager.init(context)
-        val ime = InputMethodEntry("preview")
-        val keyboard = TextKeyboard(context, ThemePreset.PixelLight, initialIme = ime, isPreview = true)
-        keyboard.onInputMethodUpdate(ime)
-        try { block(keyboard) } finally { keyboard.onDetach() }
-    }
+    private val sharedLayout = Json.parseToJsonElement("""
+        {"default":[[
+          {"type":"AlphabetKey","main":"q","alt":"!","swipeUpLabel":"!","sharedLetters":["q","w"],
+            "composeOverride":{"type":"AlphabetKey","main":"x","sharedLetters":["x","c"]}},
+          {"type":"MacroKey","sharedLetters":["a","b","c"],
+            "tap":{"macro":[{"type":"tap","keys":[{"fcitx":"2"}]}]},
+            "longPress":{"macro":[{"type":"text","text":"快捷"}]},"longPressLabel":"快捷"}
+        ]]}
+    """).jsonObject
+
+    private fun keyboard(preview: JsonObject = layout, block: (TextKeyboard) -> Unit) =
+        TextKeyboard.withPreviewLayout(preview) {
+            val context = RuntimeEnvironment.getApplication()
+            SplitKeyboardStateManager.init(context)
+            val ime = InputMethodEntry("preview")
+            val keyboard = TextKeyboard(context, ThemePreset.PixelLight, initialIme = ime, isPreview = true)
+            keyboard.onInputMethodUpdate(ime)
+            try { block(keyboard) } finally { keyboard.onDetach() }
+        }
 
     private fun TextKeyboard.caps() {
         ReflectionHelpers.callInstanceMethod<Unit>(this, "onAction",
@@ -366,6 +384,92 @@ class TextKeyboardLabelsTest {
                 keyboard.onDetach()
             }
         }
+    }
+
+    @Test fun sharedLetterFlicksSendOneKeyAndKeepTapAndVerticalSwipe() = keyboard(sharedLayout) { keyboard ->
+        val key = keyboard.allViews.filterIsInstance<AltTextKeyView>().first()
+        val density = key.resources.displayMetrics.density
+        key.layout(0, 0, (150 * density).toInt(), (150 * density).toInt())
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        keyboard.setViewTreeLifecycleOwner(owner)
+        val swipe = AppPrefs.getInstance().keyboard.swipeSymbolDirection
+        val previous = swipe.getValue()
+        swipe.setValue(SwipeSymbolDirection.Up)
+        val sent = mutableListOf<String>()
+        keyboard.keyActionListener = KeyActionListener { action, _ ->
+            (action as? KeyAction.FcitxKeyAction)?.act?.let(sent::add)
+        }
+
+        fun stroke(
+            dx: Float,
+            dy: Float,
+            sendMove: Boolean = true,
+            cancelled: Boolean = false,
+            beforeRelease: () -> Unit = {},
+        ) {
+            val downTime = SystemClock.uptimeMillis()
+            fun touch(action: Int, x: Float, y: Float) {
+                val event = MotionEvent.obtain(
+                    downTime, SystemClock.uptimeMillis(), action, x * density, y * density, 0
+                )
+                try {
+                    key.onTouchEvent(event)
+                } finally {
+                    event.recycle()
+                }
+            }
+            val startX = 75f
+            val startY = 55f
+            touch(MotionEvent.ACTION_DOWN, startX, startY)
+            if (sendMove) touch(MotionEvent.ACTION_MOVE, startX + dx, startY + dy)
+            beforeRelease()
+            touch(if (cancelled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, startX + dx, startY + dy)
+        }
+
+        try {
+            stroke(3f, 1f, sendMove = false)
+            stroke(24f, 4f, sendMove = false)
+            stroke(-60f, 4f)
+            stroke(20f, -42f)
+            stroke(24f, 4f, cancelled = true)
+            stroke(0f, 0f, sendMove = false) { keyboard.onCompositionStateChanged(true) }
+            assertEquals(listOf("q", "w", "q", "!", "x"), sent)
+        } finally {
+            swipe.setValue(previous)
+            owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+
+    @Test fun sharedLetterPopupsFollowCapsAndComposeAndKeepTheLongPressMacro() = keyboard(sharedLayout) { keyboard ->
+        val popups = mutableListOf<PopupAction.ShowKeyboardAction>()
+        val macroPopups = mutableListOf<PopupAction.ShowLongPressKeyboardAction>()
+        keyboard.popupActionListener = PopupActionListener { action ->
+            when (action) {
+                is PopupAction.ShowKeyboardAction -> popups.add(action)
+                is PopupAction.ShowLongPressKeyboardAction -> macroPopups.add(action)
+                else -> Unit
+            }
+        }
+        fun firstKey() = keyboard.allViews.filterIsInstance<AltTextKeyView>().first()
+        firstKey().performLongClick()
+        val macroKey = keyboard.allViews.filterIsInstance<AltTextKeyView>().elementAt(1)
+        macroKey.performLongClick()
+        assertEquals(listOf("a", "b", "c"), macroPopups.single().sharedLetters)
+        assertEquals("快捷", macroPopups.single().keyboard.displayLabel)
+        assertEquals(MacroAction(listOf(MacroStep.Text("快捷"))), macroPopups.single().keyboard.action)
+
+        keyboard.caps()
+        firstKey().performLongClick()
+        keyboard.caps()
+        keyboard.onCompositionStateChanged(true)
+        firstKey().performLongClick()
+        assertEquals(
+            listOf(listOf("q", "w"), listOf("Q", "W"), listOf("x", "c")),
+            popups.map { it.sharedLetters }
+        )
     }
 
     @Test fun independentEnglishLayoutPreviewUsesHalfWidthPunctuationWithoutAnAsciiIme() {

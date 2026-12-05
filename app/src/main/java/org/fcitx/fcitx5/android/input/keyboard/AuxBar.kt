@@ -18,6 +18,7 @@ data class AuxBarConfig(
     val sizePercent: Float,
     val codeChoiceSymbols: List<String>? = null,
     val fullWidthBottomRow: Boolean = false,
+    val symbolsOnly: Boolean = false,
 ) {
     companion object {
         val defaultCodeChoiceSymbols = listOf("，", "。", "？", "！", "、", "；", "：", "…", "（", "）", "「", "」")
@@ -44,7 +45,8 @@ data class AuxBarConfig(
                     .ifEmpty { defaultCodeChoiceSymbols }
             }
             val fullWidthBottomRow = (selector?.get("full_width_bottom_row") as? JsonPrimitive)?.booleanOrNull == true
-            return AuxBarConfig(position, size, symbols, fullWidthBottomRow)
+            val symbolsOnly = (selector?.get("symbols_only") as? JsonPrimitive)?.booleanOrNull == true
+            return AuxBarConfig(position, size, symbols, fullWidthBottomRow, symbolsOnly)
         }
     }
 
@@ -63,6 +65,7 @@ data class AuxBarConfig(
             codeChoiceSymbols?.let { symbols ->
                 val selector = mutableMapOf<String, JsonElement>("symbols" to JsonArray(symbols.map(::JsonPrimitive)))
                 if (fullWidthBottomRow) selector["full_width_bottom_row"] = JsonPrimitive(true)
+                if (symbolsOnly) selector["symbols_only"] = JsonPrimitive(true)
                 this["code_choices"] = JsonObject(selector)
             }
         }
@@ -77,7 +80,9 @@ data class AuxBarConfig(
      */
     fun resolveSizeFraction(variant: LayoutVariant, splitGapFraction: Float): Float {
         val fraction = sizePercent / 100f
-        if (!variant.isSplit || (position != AuxBarPosition.Left && position != AuxBarPosition.Right)) {
+        if (symbolsOnly || !variant.isSplit ||
+            (position != AuxBarPosition.Left && position != AuxBarPosition.Right)
+        ) {
             return fraction
         }
         return fraction * (1f - splitGapFraction)

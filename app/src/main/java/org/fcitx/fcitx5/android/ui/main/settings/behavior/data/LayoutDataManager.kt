@@ -470,6 +470,19 @@ class LayoutDataManager(private val context: Context) {
     /** [parseJsonText] 最近一次失败的异常，供 [loadFromFile] 判定文件是否损坏。 */
     private var lastParseFailure: Throwable? = null
 
+    internal fun parseDocument(json: String, source: String, uppercaseLetters: Boolean? = null): LayoutDocument? {
+        val parsed = parseJsonText(json, source, fallbackToDefault = false)
+        if (parsed.isEmpty()) return null
+        return LayoutDocument(
+            parsed.toSortedMap(),
+            lastParsedLayoutHeightPercentOverrides,
+            lastParsedLayoutHeightPercentOverridesLandscape,
+            lastParsedLayoutAuxBarConfigs,
+            lastParsedLayoutAuxBarKeys,
+            uppercaseLetters,
+        )
+    }
+
     fun exportCurrentJsonString(): String {
         val prettyJson = Json { prettyPrint = true }
         return prettyJson.encodeToString(currentSaveJson()) + "\n"

@@ -81,6 +81,11 @@ internal object BuiltinLayoutCatalog {
     }
 
     // Upgrade saved built-in rows only when the user has left them as shipped.
+    private val oldNumberLayouts = setOf(
+        "8e9fe1737d3d443bd300c23e0a87dd3485aeb3b2019ab6088161bf8147b22bf9",
+        "bc6bd72fa3f01a6bc3b9b0ac04765d0ad4b01ffe15ac3b497c5854667e6719d6",
+        "025aa7bc0225d959bf598229beb999dbdcf42ac833897a3eb36a66bc7d01a20e",
+    )
     private val oldTwentySixRows = setOf(
         "4acb8e9d5bc4c9b97ca2cc424ee00565f0146b541fd7240ec39add14dd6c4213",
         "d3ef6cb072f6dd3ff9b42a43a1721687dc8c67b7c1b174755563bf0ab730686a",
@@ -150,6 +155,11 @@ internal object BuiltinLayoutCatalog {
         saved: KeyboardLayoutDefinition,
         preset: KeyboardLayoutDefinition,
     ): KeyboardLayoutDefinition {
+        if (saved.id == NUMBER_ID) {
+            return if (saved.content != preset.content && fingerprint(saved.content) in oldNumberLayouts) {
+                saved.copy(content = preset.content)
+            } else saved
+        }
         val refreshed = refreshLegacyPresetRows(saved, preset)
         val presetRows = defaultRows(preset.content) ?: return refreshed
         val presetKeys = presetRows.flatMap { (it as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }

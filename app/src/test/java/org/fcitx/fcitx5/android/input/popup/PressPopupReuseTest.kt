@@ -5,14 +5,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.allViews
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.font.FontProviderApi
 import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +33,23 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PressPopupReuseTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    @Test fun popupRowsKeepEveryCandidateAfterAddingSharedLetters() {
+        val keys = Array(13) { "候选" + (it + 1) }
+        val bounds = Rect(0, 0, 400, 400)
+        val trigger = Rect(60, 200, 140, 260)
+        val standard = PopupKeyboardUi(context, ThemePreset.PixelLight, bounds, trigger, {},
+            4f, 38, 48, 116, keys, keys)
+        val macro = LongPressPopupKeyboardUi(context, ThemePreset.PixelLight, bounds, trigger, {},
+            4f, 38, 48, 116, keys, keys, KeyAction.FcitxKeyAction("a"))
+        for (root in listOf(standard.root, macro.root)) {
+            val labels = root.allViews.filterIsInstance<TextView>()
+                .map { it.text.toString() }
+                .sorted()
+                .toList()
+            assertEquals(keys.sorted(), labels)
+        }
+    }
 
     @Test fun aDifferentLabelRedrawsTheAttachedEntryWithoutRelayout() {
         val layer = PopupLayer(context)

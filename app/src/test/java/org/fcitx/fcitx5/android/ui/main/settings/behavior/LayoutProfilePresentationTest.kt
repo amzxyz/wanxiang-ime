@@ -91,6 +91,9 @@ class LayoutProfilePresentationTest {
                     (fields.getChildAt(0) as TextView).text.toString()
                 })
             assertTrue(members.descendants.filterIsInstance<TextView>().any { it.text == "内置符号面板" })
+            val change = activity.getString(R.string.keyboard_library_change_member)
+            val replaceButtons = members.descendants.filterIsInstance<MaterialButton>().filter { it.text == change }.toList()
+            assertEquals(4, replaceButtons.size)
             assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
             toggle.performClick()
             assertEquals(View.GONE, members.visibility)
@@ -246,7 +249,8 @@ class LayoutProfilePresentationTest {
             assertThrows(IllegalArgumentException::class.java) {
                 KeyboardLibraryStore.bind(schema, mainId)
             }
-            val groupSaved = KeyboardLibraryStore.updateCompanions(mainId) { KeyboardCompanions(symbolId = symbolId) }
+            KeyboardLibraryStore.updateCompanions(mainId) { KeyboardCompanions() }
+            val groupSaved = KeyboardLibraryStore.bindGroupMember(mainId, KeyboardRole.SYMBOL, symbolId)
             assertTrue(groupSaved.layouts.getValue(mainId).isGroup)
             assertEquals(main.content, groupSaved.layouts.getValue(mainId).content)
             val staleEdit = KeyboardLibraryStore.saveLayout(main.copy(name = "测试主键盘"), preserveCompanions = true)
@@ -260,6 +264,76 @@ class LayoutProfilePresentationTest {
         } finally {
             KeyboardLibraryStore.deleteLayout(mainId)
             KeyboardLibraryStore.deleteLayout(symbolId)
+        }
+    }
+
+    @Test fun groupPickerRebindsItsMainAndCanReturnToTheOriginalKeyboard() {
+        val builtin = KeyboardLibraryStore.read().layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
+        val group = builtin.copy(id = KeyboardLibraryStore.newId(), name = "可更换主键盘的组", alias = "")
+        val other = builtin.copy(id = KeyboardLibraryStore.newId(), name = "主键盘备选", alias = "", companions = null)
+        val schema = "test-change-main"
+        KeyboardLibraryStore.saveLayout(group)
+        KeyboardLibraryStore.saveLayout(other)
+        KeyboardLibraryStore.bind(schema, group.id)
+        val controller = Robolectric.buildActivity(TextKeyboardLayoutProfileManagerActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val list = awaitList(activity)
+            fun members(root: LinearLayout): LinearLayout {
+                val title = (root.getChildAt(0) as LinearLayout).descendants.filterIsInstance<MaterialButton>()
+                    .single { it.text == group.name }
+                return (title.parent as LinearLayout).getChildAt(1) as LinearLayout
+            }
+            val title = (list.getChildAt(0) as LinearLayout).descendants.filterIsInstance<MaterialButton>()
+                .single { it.text == group.name }
+            title.performClick()
+            fun choose(indexOf: (List<String>) -> Int) {
+                val change = activity.getString(R.string.keyboard_library_change_member)
+                (members(list).getChildAt(0) as LinearLayout).descendants.filterIsInstance<MaterialButton>()
+                    .single { it.text == change }.performClick()
+                val dialog = requireNotNull(ShadowDialog.getLatestDialog() as? AlertDialog)
+                val options = requireNotNull(dialog.listView)
+                val labels = (0 until options.adapter.count).map { options.adapter.getItem(it).toString() }
+                val index = indexOf(labels)
+                assertTrue(index in labels.indices)
+                options.performItemClick(null, index, options.adapter.getItemId(index))
+            }
+            choose { it.indexOf(other.name) }
+            awaitList(activity) { root -> members(root).descendants.filterIsInstance<TextView>().any { it.text == other.name } }
+            val bindings = KeyboardLibraryStore.bindings()
+            assertEquals(group.id, bindings[schema])
+            assertEquals(other.id, KeyboardLibraryStore.read().resolve(KeyboardRole.CHINESE, schema, bindings)?.id)
+            choose { 0 }
+            awaitList(activity) { root -> members(root).descendants.filterIsInstance<TextView>().any { it.text == group.name } }
+            assertNull(KeyboardLibraryStore.read().layouts.getValue(group.id).companions?.mainId)
+        } finally {
+            controller.pause().stop().destroy()
+            KeyboardLibraryStore.deleteLayout(group.id)
+            KeyboardLibraryStore.deleteLayout(other.id)
+        }
+    }
+
+    @Test fun newlySavedKeyboardAndItsGroupBindingAreWrittenTogether() {
+        val library = KeyboardLibraryStore.read()
+        val group = library.layouts.getValue(BuiltinLayoutCatalog.CHINESE_ID)
+            .copy(id = KeyboardLibraryStore.newId())
+        val pad = library.layouts.getValue(BuiltinLayoutCatalog.NUMBER_ID)
+            .copy(id = KeyboardLibraryStore.newId())
+        KeyboardLibraryStore.saveLayout(group)
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                KeyboardLibraryStore.saveLayout(pad, bindToGroup = "unknown-group")
+            }
+            assertFalse(pad.id in KeyboardLibraryStore.read().layouts)
+            val bound = KeyboardLibraryStore.saveLayout(pad, bindToGroup = group.id)
+            assertEquals(pad.id, bound.layouts.getValue(group.id).companions?.numberId)
+            assertThrows(IllegalArgumentException::class.java) {
+                KeyboardLibraryStore.bindGroupMember(group.id, KeyboardRole.ENGLISH, pad.id)
+            }
+            assertEquals(pad.id, KeyboardLibraryStore.read().layouts.getValue(group.id).companions?.numberId)
+        } finally {
+            KeyboardLibraryStore.deleteLayout(group.id)
+            KeyboardLibraryStore.deleteLayout(pad.id)
         }
     }
 }

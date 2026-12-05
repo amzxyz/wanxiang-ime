@@ -324,6 +324,7 @@ abstract class BaseKeyboard(
 
     private val selectionSwipeThreshold = dp(10f)
     private val inputSwipeThreshold = dp(36f)
+    private val sharedLetterSwipeThreshold = dp(16f)
     private val spaceMacroSwipeThreshold = dp(12f)
 
     /**
@@ -379,6 +380,7 @@ abstract class BaseKeyboard(
     private data class AuxBarShellSignature(
         val position: AuxBarPosition,
         val codeChoiceSymbols: List<String>?,
+        val symbolsOnly: Boolean,
         val orientation: Int,
         val verticalMargin: Int,
         val horizontalMargin: Int,
@@ -830,8 +832,10 @@ abstract class BaseKeyboard(
             val vMargin = dp(
                 (if (isLandscape) keyPrefs.keyVerticalMarginLandscape else keyPrefs.keyVerticalMargin).getValue()
             )
-            val hMargin = dp(
+            val hMarginPref =
                 (if (isLandscape) keyPrefs.keyHorizontalMarginLandscape else keyPrefs.keyHorizontalMargin).getValue()
+            val hMargin = dp(
+                if (auxBarConfig.symbolsOnly) (hMarginPref * horizontalGapScale).roundToInt() else hMarginPref
             )
             // Use the dominant text size in the current layout instead of the first
             // textual key, which may be a small special key.
@@ -845,6 +849,7 @@ abstract class BaseKeyboard(
             val shellSignature = AuxBarShellSignature(
                 position = auxBarConfig.position,
                 codeChoiceSymbols = auxBarConfig.codeChoiceSymbols,
+                symbolsOnly = auxBarConfig.symbolsOnly,
                 orientation = resources.configuration.orientation,
                 verticalMargin = vMargin,
                 horizontalMargin = hMargin,
@@ -867,10 +872,16 @@ abstract class BaseKeyboard(
                 if (symbols == null) {
                     attachAuxBarContent(auxBarInnerLayout, auxBarConfig.position, isVertical, vMargin, hMargin, keyTextSize)
                 } else {
-                    val selector = PinyinSelectorView(context, theme, hMargin, vMargin, symbols) { item ->
+                    val selector = PinyinSelectorView(
+                        context, theme, hMargin, vMargin, symbols, symbolsOnly = auxBarConfig.symbolsOnly,
+                    ) { item ->
                         if (item.inputSession == pinyinSelectorSession) {
-                            val action = item.target?.let { KeyAction.AuxBarTrigger(it) }
-                                ?: MacroAction(listOf(MacroStep.Text(item.label)))
+                            val action = if (auxBarConfig.symbolsOnly) {
+                                KeyAction.CommitAction(item.label)
+                            } else {
+                                item.target?.let { KeyAction.AuxBarTrigger(it) }
+                                    ?: MacroAction(listOf(MacroStep.Text(item.label)))
+                            }
                             onAction(action, KeyActionListener.Source.Keyboard)
                         }
                     }
@@ -2056,6 +2067,13 @@ abstract class BaseKeyboard(
                 context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot
             )
         }.apply {
+            if (this is ImageKeyView) {
+                when (activeDef) {
+                    is LayoutSwitchKey -> contentDescription = context.getString(R.string.back_to_keyboard)
+                    is MiniSpaceKey -> contentDescription = context.getString(R.string.text_keyboard_layout_key_type_space)
+                    else -> Unit
+                }
+            }
             statisticsKeyLabel = KeyboardStatisticsLayout.label(def)
             if (registerStatistics && statisticsKeyLabel != null) {
                 statisticsKeys[this] = Unit
@@ -2839,6 +2857,7 @@ abstract class BaseKeyboard(
     ) {
         val behaviors = activeDef.behaviors
         val popup = activeDef.popup
+        val sharedLetters = activeDef.sharedLetters.orEmpty()
         view.boundKeyDef = activeDef
         view.boundBehaviors = behaviors
         view.setOnClickListener(null)
@@ -2935,6 +2954,7 @@ abstract class BaseKeyboard(
                 }
             }
         }
+        if (sharedLetters.size == 2) bindSharedLetterSwipe(view, sharedLetters)
         if (isBackspace && view.repeatEnabled) {
             view.onRepeatStartListener = { showBackspaceClearPopup(it) }
             view.onRepeatMoveListener = { currentView, x, y ->
@@ -2967,7 +2987,7 @@ abstract class BaseKeyboard(
                                     onPopupChangeFocus(currentView.id, event.x, event.y)
                                 }
                                 GestureType.Up -> {
-                                    onPopupTrigger(currentView.id)
+                                    onPopupTrigger(currentView.id, event.cancelled)
                                 }
                                 else -> false
                             } || oldOnGestureListener.onGesture(currentView, event)
@@ -2978,7 +2998,11 @@ abstract class BaseKeyboard(
                     view.setOnLongClickListener { currentView ->
                         currentView as KeyView
                         dismissAllPopups()
-                        onPopupAction(PopupAction.ShowLongPressKeyboardAction(currentView.id, it, currentView.bounds))
+                        onPopupAction(
+                            PopupAction.ShowLongPressKeyboardAction(
+                                currentView.id, it, currentView.bounds, sharedLetters
+                            )
+                        )
                         false
                     }
                     val oldOnGestureListener = view.onGestureListener ?: OnGestureListener.Empty
@@ -2990,7 +3014,7 @@ abstract class BaseKeyboard(
                                 onPopupChangeFocus(currentView.id, event.x, event.y)
                             }
                             GestureType.Up -> {
-                                onPopupTrigger(currentView.id)
+                                onPopupTrigger(currentView.id, event.cancelled)
                             }
                             else -> false
                         } || oldOnGestureListener.onGesture(currentView, event)
@@ -3001,7 +3025,10 @@ abstract class BaseKeyboard(
                         view.setOnLongClickListener { currentView ->
                             currentView as KeyView
                             dismissAllPopups()
-                            onPopupAction(PopupAction.ShowKeyboardAction(currentView.id, it, currentView.bounds))
+                            val members = if (it is KeyDef.Popup.Keyboard.Preset) sharedLetters else emptyList()
+                            onPopupAction(
+                                PopupAction.ShowKeyboardAction(currentView.id, it, currentView.bounds, members)
+                            )
                             false
                         }
                         val oldOnGestureListener = view.onGestureListener ?: OnGestureListener.Empty
@@ -3013,7 +3040,7 @@ abstract class BaseKeyboard(
                                     onPopupChangeFocus(currentView.id, event.x, event.y)
                                 }
                                 GestureType.Up -> {
-                                    onPopupTrigger(currentView.id)
+                                    onPopupTrigger(currentView.id, event.cancelled)
                                 }
                                 else -> false
                             } || oldOnGestureListener.onGesture(currentView, event)
@@ -3065,6 +3092,25 @@ abstract class BaseKeyboard(
                     }
                 }
             }
+        }
+    }
+
+    private fun bindSharedLetterSwipe(view: KeyView, letters: List<String>) {
+        view.swipeEnabled = true
+        view.swipeThresholdX = sharedLetterSwipeThreshold
+        val previous = view.onGestureListener ?: OnGestureListener.Empty
+        view.onGestureListener = OnGestureListener { currentView, event ->
+            if (event.type == GestureType.Up && !event.cancelled && !event.consumed && !event.longPressTriggered) {
+                // The view keeps the touch origin even when composing replaces this listener.
+                val dx = event.x - view.pressDownX
+                val dy = event.y - view.pressDownY
+                if (dx.absoluteValue >= sharedLetterSwipeThreshold && dx.absoluteValue > dy.absoluteValue) {
+                    val letter = if (dx < 0) letters[0] else letters[1]
+                    onAction(KeyAction.FcitxKeyAction(letter))
+                    return@OnGestureListener true
+                }
+            }
+            previous.onGesture(currentView, event)
         }
     }
 
@@ -3396,7 +3442,7 @@ abstract class BaseKeyboard(
                                 when (keyRef) {
                                     is KeyRef.Fcitx -> {
                                         Timber.v("executeMacro: Tap Fcitx key=%s", keyRef.code)
-                                        sendFcitxKeyTap(keyRef.code, macro)
+                                        sendFcitxKeyTap(keyRef.code, macro, allowVirtualNumpadDigit = true)
                                     }
                                     is KeyRef.Android -> sendAndroidKeyTap(keyRef.code, macro)
                                 }
@@ -3881,8 +3927,12 @@ abstract class BaseKeyboard(
             if (shift) KeyStates(KeyState.Virtual, KeyState.Shift) else KeyStates.Empty)
     }
 
-    private suspend fun sendFcitxKeyTap(code: String, macro: MacroContext) {
-        val press = sendFcitxKeyDown(code, macro)
+    private suspend fun sendFcitxKeyTap(
+        code: String,
+        macro: MacroContext,
+        allowVirtualNumpadDigit: Boolean = false,
+    ) {
+        val press = sendFcitxKeyDown(code, macro, allowVirtualNumpadDigit)
         try {
             // Keep the existing physical down/up interval, including standalone modifiers.
             delay(50L)
@@ -3891,20 +3941,33 @@ abstract class BaseKeyboard(
         }
     }
 
-    private fun sendFcitxKeyDown(code: String, macro: MacroContext): MacroInputController.Press {
+    private fun sendFcitxKeyDown(
+        code: String,
+        macro: MacroContext,
+        allowVirtualNumpadDigit: Boolean = false,
+    ): MacroInputController.Press {
         val press = macro.execution.press(KeyRef.Fcitx(code))
         val key = resolveMacroKey(code)
         val service = macro.service
         val editor = macro.editor
         if (service != null && editor != null && key.keyCode >= 0) {
-            fun send(keyCode: Int, scanCode: Int) {
+            val virtualDigit = allowVirtualNumpadDigit && !key.shift &&
+                service.shouldUseVirtualNumpadMacroTap(key.keyCode)
+            fun send(keyCode: Int, scanCode: Int, virtualNumpadDigit: Boolean = false) {
                 press.send(
-                    down = { service.sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_DOWN, fromMacro = true) },
-                    up = { cancelled -> service.releaseMacroKey(keyCode, scanCode, editor, cancelled) }
+                    down = {
+                        service.sendSimulatedKeyEvent(
+                            keyCode, scanCode, KeyEvent.ACTION_DOWN, fromMacro = true,
+                            virtualNumpadDigit = virtualNumpadDigit,
+                        )
+                    },
+                    up = { cancelled ->
+                        service.releaseMacroKey(keyCode, scanCode, editor, cancelled, virtualNumpadDigit)
+                    }
                 )
             }
             if (key.shift) send(shiftKeyCode, shiftScanCode)
-            send(key.keyCode, key.scanCode)
+            send(key.keyCode, key.scanCode, virtualDigit)
         } else {
             press.send(
                 down = { onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = false)) },
@@ -4048,7 +4111,11 @@ abstract class BaseKeyboard(
         return changeFocusAction.outResult
     }
 
-    private fun onPopupTrigger(viewId: Int): Boolean {
+    private fun onPopupTrigger(viewId: Int, cancelled: Boolean): Boolean {
+        if (cancelled) {
+            onPopupAction(PopupAction.DismissAction(viewId))
+            return false
+        }
         val triggerAction = PopupAction.TriggerAction(viewId)
         // ask popup keyboard whether there's a pending KeyAction
         onPopupAction(triggerAction)
