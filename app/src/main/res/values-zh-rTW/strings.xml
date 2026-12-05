@@ -421,7 +421,7 @@
     <string name="popup_editor_hint">點擊項目可編輯，長按可刪除。</string>
     <string name="popup_editor_add_mapping">新增對應</string>
     <string name="popup_editor_key">按鍵</string>
-    <string name="popup_editor_key_input_hint">請輸入按鍵標籤，例如：q</string>
+    <string name="popup_editor_key_input_hint">請輸入按鍵標籤，例如 q 或 q w</string>
     <string name="popup_editor_values">彈出候選</string>
     <string name="popup_editor_hint_click_edit_long_press_delete">點擊編輯，長按刪除，拖拽排序</string>
     <string name="popup_editor_key_empty">按鍵不可為空</string>

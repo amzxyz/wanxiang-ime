@@ -324,6 +324,7 @@ abstract class BaseKeyboard(
 
     private val selectionSwipeThreshold = dp(10f)
     private val inputSwipeThreshold = dp(36f)
+    private val sharedLetterSwipeThreshold = dp(16f)
     private val spaceMacroSwipeThreshold = dp(12f)
 
     /**
@@ -2856,6 +2857,7 @@ abstract class BaseKeyboard(
     ) {
         val behaviors = activeDef.behaviors
         val popup = activeDef.popup
+        val sharedLetters = activeDef.sharedLetters.orEmpty()
         view.boundKeyDef = activeDef
         view.boundBehaviors = behaviors
         view.setOnClickListener(null)
@@ -2952,6 +2954,7 @@ abstract class BaseKeyboard(
                 }
             }
         }
+        if (sharedLetters.size == 2) bindSharedLetterSwipe(view, sharedLetters)
         if (isBackspace && view.repeatEnabled) {
             view.onRepeatStartListener = { showBackspaceClearPopup(it) }
             view.onRepeatMoveListener = { currentView, x, y ->
@@ -2984,7 +2987,7 @@ abstract class BaseKeyboard(
                                     onPopupChangeFocus(currentView.id, event.x, event.y)
                                 }
                                 GestureType.Up -> {
-                                    onPopupTrigger(currentView.id)
+                                    onPopupTrigger(currentView.id, event.cancelled)
                                 }
                                 else -> false
                             } || oldOnGestureListener.onGesture(currentView, event)
@@ -2995,7 +2998,11 @@ abstract class BaseKeyboard(
                     view.setOnLongClickListener { currentView ->
                         currentView as KeyView
                         dismissAllPopups()
-                        onPopupAction(PopupAction.ShowLongPressKeyboardAction(currentView.id, it, currentView.bounds))
+                        onPopupAction(
+                            PopupAction.ShowLongPressKeyboardAction(
+                                currentView.id, it, currentView.bounds, sharedLetters
+                            )
+                        )
                         false
                     }
                     val oldOnGestureListener = view.onGestureListener ?: OnGestureListener.Empty
@@ -3007,7 +3014,7 @@ abstract class BaseKeyboard(
                                 onPopupChangeFocus(currentView.id, event.x, event.y)
                             }
                             GestureType.Up -> {
-                                onPopupTrigger(currentView.id)
+                                onPopupTrigger(currentView.id, event.cancelled)
                             }
                             else -> false
                         } || oldOnGestureListener.onGesture(currentView, event)
@@ -3018,7 +3025,10 @@ abstract class BaseKeyboard(
                         view.setOnLongClickListener { currentView ->
                             currentView as KeyView
                             dismissAllPopups()
-                            onPopupAction(PopupAction.ShowKeyboardAction(currentView.id, it, currentView.bounds))
+                            val members = if (it is KeyDef.Popup.Keyboard.Preset) sharedLetters else emptyList()
+                            onPopupAction(
+                                PopupAction.ShowKeyboardAction(currentView.id, it, currentView.bounds, members)
+                            )
                             false
                         }
                         val oldOnGestureListener = view.onGestureListener ?: OnGestureListener.Empty
@@ -3030,7 +3040,7 @@ abstract class BaseKeyboard(
                                     onPopupChangeFocus(currentView.id, event.x, event.y)
                                 }
                                 GestureType.Up -> {
-                                    onPopupTrigger(currentView.id)
+                                    onPopupTrigger(currentView.id, event.cancelled)
                                 }
                                 else -> false
                             } || oldOnGestureListener.onGesture(currentView, event)
@@ -3082,6 +3092,25 @@ abstract class BaseKeyboard(
                     }
                 }
             }
+        }
+    }
+
+    private fun bindSharedLetterSwipe(view: KeyView, letters: List<String>) {
+        view.swipeEnabled = true
+        view.swipeThresholdX = sharedLetterSwipeThreshold
+        val previous = view.onGestureListener ?: OnGestureListener.Empty
+        view.onGestureListener = OnGestureListener { currentView, event ->
+            if (event.type == GestureType.Up && !event.cancelled && !event.consumed && !event.longPressTriggered) {
+                // The view keeps the touch origin even when composing replaces this listener.
+                val dx = event.x - view.pressDownX
+                val dy = event.y - view.pressDownY
+                if (dx.absoluteValue >= sharedLetterSwipeThreshold && dx.absoluteValue > dy.absoluteValue) {
+                    val letter = if (dx < 0) letters[0] else letters[1]
+                    onAction(KeyAction.FcitxKeyAction(letter))
+                    return@OnGestureListener true
+                }
+            }
+            previous.onGesture(currentView, event)
         }
     }
 
@@ -4082,7 +4111,11 @@ abstract class BaseKeyboard(
         return changeFocusAction.outResult
     }
 
-    private fun onPopupTrigger(viewId: Int): Boolean {
+    private fun onPopupTrigger(viewId: Int, cancelled: Boolean): Boolean {
+        if (cancelled) {
+            onPopupAction(PopupAction.DismissAction(viewId))
+            return false
+        }
         val triggerAction = PopupAction.TriggerAction(viewId)
         // ask popup keyboard whether there's a pending KeyAction
         onPopupAction(triggerAction)

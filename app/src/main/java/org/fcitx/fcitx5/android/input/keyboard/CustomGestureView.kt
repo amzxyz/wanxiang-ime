@@ -102,8 +102,10 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     // 按下点与按下时刻：判定「这是按住还是拖动」。滑动分支拿它算离按下点的净位移，
     // 抬手时用它决定要不要把「没凑够一格的小幅拖动」补成一格。
-    private var pressDownX = -1f
-    private var pressDownY = -1f
+    internal var pressDownX = -1f
+        private set
+    internal var pressDownY = -1f
+        private set
     private var pressDownTime = 0L
 
     // 本次按压是否已经因为手指离开按下点（超过触摸 slop）而取消了长按计时。

@@ -479,7 +479,7 @@
     <string name="popup_editor_hint">点击条目可编辑，长按可删除。</string>
     <string name="popup_editor_add_mapping">添加映射</string>
     <string name="popup_editor_key">按键</string>
-    <string name="popup_editor_key_input_hint">请输入按键标签，例如：q</string>
+    <string name="popup_editor_key_input_hint">请输入按键标签，例如 q 或 q w</string>
     <string name="popup_editor_values">弹出候选</string>
     <string name="popup_editor_hint_click_edit_long_press_delete">点击编辑，长按删除，拖拽排序</string>
     <string name="popup_editor_key_empty">按键不能为空</string>

@@ -2433,17 +2433,26 @@ class TextKeyboard private constructor(
                         val resolved = if (label.length == 1 && label[0].isLetter()) {
                             transformAlphabet(label)
                         } else label
-                        if (resolved != label) action.copy(
-                            keyboard = action.keyboard.copy(label = resolved)
+                        val members = sharedPopupLetters(action.sharedLetters)
+                        if (resolved != label || members != action.sharedLetters) action.copy(
+                            keyboard = action.keyboard.copy(label = resolved),
+                            sharedLetters = members,
                         ) else action
                     }
                     is KeyDef.Popup.Keyboard.Explicit -> action
                 }
             }
+            is PopupAction.ShowLongPressKeyboardAction -> {
+                val members = sharedPopupLetters(action.sharedLetters)
+                if (members != action.sharedLetters) action.copy(sharedLetters = members) else action
+            }
             else -> action
         }
         super.onPopupAction(newAction)
     }
+
+    private fun sharedPopupLetters(letters: List<String>): List<String> =
+        if (letters.isNotEmpty() && isDisplayCapsOn()) letters.map { it.uppercase() } else letters
 
     private fun switchCapsState(lock: Boolean = false) {
         val oldCapsState = capsState

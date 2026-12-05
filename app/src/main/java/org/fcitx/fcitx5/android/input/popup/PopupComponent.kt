@@ -165,24 +165,17 @@ class PopupComponent :
         showingEntryUi[viewId]?.setText(content)
     }
 
-    private fun showKeyboard(viewId: Int, keyboard: KeyDef.Popup.Keyboard, bounds: Rect) {
-        val keys: Array<String>
-        val labels: Array<String>
-        when (keyboard) {
-            is KeyDef.Popup.Keyboard.Preset -> {
-                // Allow overriding via popupPresetJson, with EmojiModifier skin-tone fallback.
-                val preset = popupPresetJson?.get(keyboard.label)
-                    ?: PopupPreset[keyboard.label]
-                    ?: keyboard.fallbackLabel?.let { popupPresetJson?.get(it) ?: PopupPreset[it] }
-                    ?: EmojiModifier.produceSkinTones(keyboard.label, EmojiModifier.SkinTone.Default)
-                    ?: return
-                keys = preset
-                labels = keys
-            }
-            is KeyDef.Popup.Keyboard.Explicit -> {
-                keys = keyboard.items
-                labels = keyboard.items
-            }
+    private fun showKeyboard(
+        viewId: Int,
+        keyboard: KeyDef.Popup.Keyboard,
+        bounds: Rect,
+        sharedLetters: List<String>,
+    ) {
+        val keys = when (keyboard) {
+            is KeyDef.Popup.Keyboard.Preset -> resolvePopupPresetKeys(
+                keyboard.label, popupPresetJson, keyboard.fallbackLabel, sharedLetters
+            ) ?: return
+            is KeyDef.Popup.Keyboard.Explicit -> keyboard.items
         }
         if (keys.isEmpty()) {
             dismissPopup(viewId)
@@ -202,33 +195,24 @@ class PopupComponent :
             // position popup keyboard higher, because of [^1]
             popupHeight + keyBottomMargin,
             keys,
-            labels
+            keys
         )
         showPopupContainer(viewId, keyboardUi)
     }
 
-    private fun showLongPressKeyboard(viewId: Int, keyboard: KeyDef.Popup.LongPressKeyboard, bounds: Rect) {
-        // Get base candidates from PopupPreset using baseLabel
-        val baseKeys = popupPresetJson?.get(keyboard.baseLabel)
-            ?: PopupPreset[keyboard.baseLabel]
-            ?: EmojiModifier.produceSkinTones(keyboard.baseLabel, EmojiModifier.SkinTone.Default)
-            ?: emptyArray()
-
-        // Prepend the longPress macro as the first candidate
+    private fun showLongPressKeyboard(
+        viewId: Int,
+        keyboard: KeyDef.Popup.LongPressKeyboard,
+        bounds: Rect,
+        sharedLetters: List<String>,
+    ) {
+        val baseKeys = resolvePopupPresetKeys(
+            keyboard.baseLabel, popupPresetJson, sharedLetters = sharedLetters
+        ).orEmpty()
         val keys = arrayOf(keyboard.displayLabel) + baseKeys
-        
-        if (keys.isEmpty()) {
-            dismissPopup(viewId)
-            return
-        }
 
         // clear popup preview text OR create empty popup preview
         showingEntryUi[viewId]?.setText("") ?: showPopup(viewId, "", bounds)
-        reallyShowLongPressKeyboard(viewId, keyboard, keys, bounds)
-    }
-
-    private fun reallyShowLongPressKeyboard(viewId: Int, keyboard: KeyDef.Popup.LongPressKeyboard, keys: Array<String>, bounds: Rect) {
-        // Create a special keyboard UI that can execute the longPress macro when first item is selected
         val keyboardUi = LongPressPopupKeyboardUi(
             context,
             theme,
@@ -346,8 +330,8 @@ class PopupComponent :
                 is PopupAction.DismissAllAction -> dismissAll(exceptViewId)
                 is PopupAction.PreviewAction -> showPopup(viewId, content, bounds)
                 is PopupAction.PreviewUpdateAction -> updatePopup(viewId, content)
-                is PopupAction.ShowKeyboardAction -> showKeyboard(viewId, keyboard, bounds)
-                is PopupAction.ShowLongPressKeyboardAction -> showLongPressKeyboard(viewId, keyboard, bounds)
+                is PopupAction.ShowKeyboardAction -> showKeyboard(viewId, keyboard, bounds, sharedLetters)
+                is PopupAction.ShowLongPressKeyboardAction -> showLongPressKeyboard(viewId, keyboard, bounds, sharedLetters)
                 is PopupAction.ShowMenuAction -> showMenu(viewId, menu, bounds)
                 is PopupAction.TriggerAction -> outAction = triggerFocused(viewId)
             }

@@ -14,6 +14,20 @@ import org.junit.Test
 class PopupKeyActionTest {
 
     @Test
+    fun sharedMembersLeadTheDefaultAndConfiguredPopupCandidates() {
+        val members = listOf("q", "w")
+        val defaults = resolvePopupPresetKeys("q", null, sharedLetters = members).orEmpty()
+        assertEquals(listOf("q", "w", "1", "Q"), defaults.toList())
+        assertEquals(KeyAction.FcitxKeyAction("w"), popupKeyAction(defaults[1]))
+
+        val presets = mapOf("q" to arrayOf("q", "#"), "Q W" to arrayOf("w", "@", "@"))
+        val grouped = resolvePopupPresetKeys("q", presets, sharedLetters = members).orEmpty()
+        assertEquals(listOf("q", "w", "@"), grouped.toList())
+        val legacy = resolvePopupPresetKeys("q", presets - "Q W", sharedLetters = members).orEmpty()
+        assertEquals(listOf("q", "w", "#"), legacy.toList())
+    }
+
+    @Test
     fun validSingleCodePointUsesFcitxAction() {
         assertTrue(
             popupKeyAction("é") { true } is KeyAction.FcitxKeyAction

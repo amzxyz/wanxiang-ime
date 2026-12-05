@@ -4,6 +4,23 @@
  */
 package org.fcitx.fcitx5.android.input.popup
 
+internal fun resolvePopupPresetKeys(
+    label: String,
+    overrides: Map<String, Array<String>>?,
+    fallbackLabel: String? = null,
+    sharedLetters: List<String> = emptyList(),
+): Array<String>? {
+    val groupPreset = if (sharedLetters.isNotEmpty() && overrides != null) {
+        val group = sharedLetters.joinToString(" ")
+        overrides[group] ?: overrides[group.lowercase()] ?: overrides[group.uppercase()]
+    } else null
+    val configured = groupPreset ?: overrides?.get(label) ?: PopupPreset[label]
+        ?: fallbackLabel?.let { overrides?.get(it) ?: PopupPreset[it] }
+        ?: EmojiModifier.produceSkinTones(label, EmojiModifier.SkinTone.Default)
+    if (sharedLetters.isEmpty()) return configured
+    return (sharedLetters + configured.orEmpty()).distinct().toTypedArray()
+}
+
 /**
  * based on
  * [fcitx5/src/im/keyboard/longpress.cpp](https://github.com/fcitx/fcitx5/blob/5.0.18/src/im/keyboard/longpress.cpp#L15)
