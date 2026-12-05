@@ -43,7 +43,11 @@ class PressPopupReuseTest {
         val macro = LongPressPopupKeyboardUi(context, ThemePreset.PixelLight, bounds, trigger, {},
             4f, 38, 48, 116, keys, keys, KeyAction.FcitxKeyAction("a"))
         for (root in listOf(standard.root, macro.root)) {
-            assertEquals(keys.sorted(), root.allViews.filterIsInstance<TextView>().map { it.text.toString() }.sorted())
+            val labels = root.allViews.filterIsInstance<TextView>()
+                .map { it.text.toString() }
+                .sorted()
+                .toList()
+            assertEquals(keys.sorted(), labels)
         }
     }
 
