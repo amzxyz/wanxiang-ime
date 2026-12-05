@@ -28,7 +28,6 @@ import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.core.RimeRuntimeSetting
 import org.fcitx.fcitx5.android.input.config.KeyboardLibraryStore
 import org.fcitx.fcitx5.android.input.config.KeyboardLayoutCatalog
-import org.fcitx.fcitx5.android.input.config.KeyboardRole
 import org.fcitx.fcitx5.android.ui.common.showSettingsChoices
 import org.fcitx.fcitx5.android.ui.common.BaseDynamicListUi
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
@@ -220,7 +219,7 @@ class GenericMultiSelectFragment : Fragment() {
     }
 
     private fun keyboardSummary(item: MultiItem): String {
-        val layout = keyboardCatalog?.resolve(KeyboardRole.CHINESE, item.id, KeyboardLibraryStore.bindings())
+        val layout = keyboardCatalog?.groupFor(item.id, KeyboardLibraryStore.bindings())
         return layout?.let { it.name + if (it.alias.isBlank()) "" else " · " + it.alias }
             ?: getString(R.string.default_)
     }
@@ -234,7 +233,7 @@ class GenericMultiSelectFragment : Fragment() {
                 val layouts = catalog.layouts.values.filter { it.isGroup }
                     .sortedWith(compareBy({ it.name }, { it.alias }))
                 val current = KeyboardLibraryStore.bindings()[item.id]
-                val default = catalog.resolve(KeyboardRole.CHINESE, item.id)?.name.orEmpty()
+                val default = catalog.groupFor(item.id)?.name.orEmpty()
                 val labels = listOf(getString(R.string.rime_schema_keyboard_default, default)) +
                     layouts.map { it.name + if (it.alias.isEmpty()) "" else " · " + it.alias }
                 showSettingsChoices(requireContext(), labels,

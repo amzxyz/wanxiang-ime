@@ -108,6 +108,13 @@
     <string name="layout_editor_uppercase_letters">默认字母键帽显示大写</string>
     <string name="layout_editor_uppercase_overridden">已填写显示文本，此键使用自定义字样</string>
     <string name="layout_editor_save_success">键盘布局已保存</string>
+    <string name="layout_editor_restore_defaults">恢复默认布局</string>
+    <string name="layout_editor_restore_saved_layout">恢复上次保存的布局</string>
+    <string name="keyboard_library_change_member">更换</string>
+    <string name="keyboard_library_change_named_member">更换%1$s（当前为%2$s）</string>
+    <string name="keyboard_library_change_member_title">选择%1$s</string>
+    <string name="keyboard_library_copy_and_bind">复制当前键盘并绑定</string>
+    <string name="keyboard_library_new_and_bind">新建键盘并绑定</string>
     <string name="layout_editor_edit_details">名称和用途</string>
     <string name="layout_editor_settings_expanded">已展开</string>
     <string name="layout_editor_settings_collapsed">已折叠</string>

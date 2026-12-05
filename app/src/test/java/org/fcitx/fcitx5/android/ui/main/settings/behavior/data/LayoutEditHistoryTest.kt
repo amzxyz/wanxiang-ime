@@ -64,6 +64,34 @@ class LayoutEditHistoryTest {
         assertEquals("a", manager.layoutAuxBarKeys["rime"]!![0]["label"])
     }
 
+    @Test fun restoringDefaultsChangesTheDraftAndCanBeUndoneWithThePreviousSettings() {
+        val manager = manager()
+        val target = LayoutEditTarget("default", null, false)
+        val saved = requireNotNull(manager.parseDocument(
+            """{"default":{"__meta__":{"keyboard_height_percent":32},"default":[[{"type":"SpaceKey"}]]}}""",
+            "saved", uppercaseLetters = true,
+        ))
+        saved.restore(manager)
+        manager.acceptLibrarySave(manager.captureSaveSnapshot())
+        val before = LayoutDocument.capture(manager, uppercaseLetters = true)
+        val history = LayoutEditHistory().apply { reset(before, target) }
+        val preset = requireNotNull(manager.parseDocument(
+            """{"default":{"__meta__":{"aux_bar":{"position":"left","size_percent":17,"code_choices":{"symbols":["="],"symbols_only":true}}},"default":[[{"type":"NumPadKey","label":"0"}]]}}""",
+            "preset", uppercaseLetters = false,
+        ))
+        preset.restore(manager)
+        history.record(LayoutDocument.capture(manager, preset.uppercaseLetters), target)
+        assertTrue(manager.hasChanges())
+        assertTrue(manager.layoutHeightPercentOverrides.isEmpty())
+        assertEquals(listOf("="), manager.getLayoutAuxBarConfig("default")?.codeChoiceSymbols)
+        assertEquals(false, history.current?.document?.uppercaseLetters)
+        val undo = requireNotNull(history.undo()).document
+        undo.restore(manager)
+        assertEquals(true, undo.uppercaseLetters)
+        assertEquals(32, manager.layoutHeightPercentOverrides["default"])
+        assertFalse(manager.hasChanges())
+    }
+
     @Test fun selectionChangesDoNotConsumeHistoryOrDestroyRedo() {
         val history = LayoutEditHistory()
         history.reset(document("a"), base)

@@ -7,14 +7,11 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
-import androidx.core.view.descendants
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
@@ -27,7 +24,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.config.*
-import org.fcitx.fcitx5.android.ui.common.MaterialSpinner
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.common.WrappingActionRow
 import org.fcitx.fcitx5.android.ui.common.showSettingsChoices
@@ -86,7 +82,6 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         if (busy) return
         busy = true
         list.isEnabled = false
-        list.descendants.filterIsInstance<MaterialSpinner>().forEach { it.isEnabled = false }
         lifecycleScope.launch {
             try {
                 val (updatedCatalog, profiles) = withContext(Dispatchers.IO) {
@@ -211,7 +206,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
     private fun groupCard(
         data: KeyboardLayoutCatalog,
         layouts: List<KeyboardLayoutDefinition>,
-        main: KeyboardLayoutDefinition
+        group: KeyboardLayoutDefinition,
     ): View {
         val tree = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val members = LinearLayout(this).apply {
@@ -219,33 +214,19 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
             setPaddingRelative(dp(28), 0, dp(12), dp(12))
         }
         val toggle = EditorUi.settingRow(this, R.string.keyboard_library_groups) {}.apply {
-            text = displayName(main)
+            text = displayName(group)
         }
         fun updateExpanded() {
-            val expanded = main.id in expandedGroups
+            val expanded = group.id in expandedGroups
             if (expanded && members.childCount == 0) {
-                addGroupMember(members, KeyboardRole.CHINESE, memberName(displayName(main)), main)
-                val group = data.companionsFor(main)
-                for (role in listOf(KeyboardRole.ENGLISH, KeyboardRole.NUMBER, KeyboardRole.SYMBOL)) {
-                    val currentId = group.layoutId(role)
-                    val defaultId = BuiltinLayoutCatalog.defaultId(role)
-                    val ids = listOf(defaultId) + layouts.filter { it.role == role && it.id != defaultId }.map { it.id }
-                    val names = ids.map { id ->
-                        data.layouts[id]?.let(::displayName) ?: getString(
-                            if (id == BuiltinLayoutCatalog.SYMBOL_PICKER_ID) R.string.keyboard_library_default_symbol_picker
-                            else R.string.default_
-                        )
+                val main = data.mainFor(group)
+                val companions = data.companionsFor(group)
+                for (role in listOf(KeyboardRole.CHINESE, KeyboardRole.ENGLISH, KeyboardRole.NUMBER, KeyboardRole.SYMBOL)) {
+                    val currentId = if (role == KeyboardRole.CHINESE) main.id else companions.layoutId(role)
+                    val current = data.layouts[currentId]
+                    addGroupMember(members, role, memberName(data, currentId), current) {
+                        chooseGroupMember(data, layouts, group.id, role, currentId)
                     }
-                    val selected = ids.indexOf(currentId).coerceAtLeast(0)
-                    val control = if (ids.size == 1) memberName(names.first())
-                    else memberSelector(ids, names, selected) { id ->
-                        work(R.string.keyboard_library_group_saved) {
-                            KeyboardLibraryStore.updateCompanions(main.id) { latest ->
-                                requireNotNull(latest).withLayout(role, id)
-                            }
-                        }
-                    }
-                    addGroupMember(members, role, control, data.layouts[currentId])
                 }
             }
             members.isVisible = expanded
@@ -256,7 +237,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         }
         toggle.setOnClickListener {
             if (!busy) {
-                if (!expandedGroups.add(main.id)) expandedGroups.remove(main.id)
+                if (!expandedGroups.add(group.id)) expandedGroups.remove(group.id)
                 updateExpanded()
             }
         }
@@ -267,24 +248,37 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
     }
 
     private fun addGroupMember(
-        members: LinearLayout, role: KeyboardRole, control: View, editable: KeyboardLayoutDefinition?
+        members: LinearLayout, role: KeyboardRole, name: String, editable: KeyboardLayoutDefinition?,
+        onReplace: () -> Unit,
     ) {
-        control.id = View.generateViewId()
+        val roleLabel = getString(EditorUi.keyboardRoleLabel(role))
+        val replace = EditorUi.button(this, R.string.keyboard_library_change_member) {
+            if (!busy) onReplace()
+        }.apply {
+            minWidth = 0
+            minimumWidth = 0
+            setPaddingRelative(dp(8), paddingTop, dp(8), paddingBottom)
+            contentDescription = getString(R.string.keyboard_library_change_named_member, roleLabel, name)
+        }
         val labels = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply {
-                setText(EditorUi.keyboardRoleLabel(role))
+                text = roleLabel
                 textSize = 13f
-                labelFor = control.id
                 setTextColor(context.settingsColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
             })
-            addView(control, LinearLayout.LayoutParams(-1, -2))
+            addView(TextView(context).apply {
+                text = name
+                textSize = 16f
+                setPaddingRelative(0, dp(3), 0, dp(3))
+            })
         }
         members.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPaddingRelative(0, dp(4), 0, dp(4))
             addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(replace, LinearLayout.LayoutParams(-2, -2))
             if (editable != null) {
                 addView(EditorUi.icon(context, R.drawable.ic_baseline_edit_24, R.string.text_keyboard_layout_manage_edit) {
                     if (!busy) openEditor(editable.id, false)
@@ -295,32 +289,40 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         })
     }
 
-    private fun memberName(name: String) = TextView(this).apply {
-        text = name
-        textSize = 16f
-        minimumHeight = dp(36)
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPaddingRelative(0, dp(3), 0, dp(3))
-    }
+    private fun memberName(data: KeyboardLayoutCatalog, id: String): String =
+        data.layouts[id]?.let(::displayName) ?: getString(
+            if (id == BuiltinLayoutCatalog.SYMBOL_PICKER_ID) R.string.keyboard_library_default_symbol_picker
+            else R.string.default_
+        )
 
-    private fun memberSelector(ids: List<String>, names: List<String>, selected: Int, onSelect: (String) -> Unit) =
-        MaterialSpinner(this, cornerRadiusDp = 12).apply {
-            adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, names) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
-                    (super.getView(position, convertView, parent) as TextView).apply { setSingleLine(false) }
-
-                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) =
-                    (super.getDropDownView(position, convertView, parent) as TextView).apply { setSingleLine(false) }
-            }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-            setSelection(selected)
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (!busy && position != selected) ids.getOrNull(position)?.let(onSelect)
+    private fun chooseGroupMember(
+        data: KeyboardLayoutCatalog,
+        layouts: List<KeyboardLayoutDefinition>,
+        groupId: String,
+        role: KeyboardRole,
+        currentId: String,
+    ) {
+        val defaultId = if (role == KeyboardRole.CHINESE) groupId else BuiltinLayoutCatalog.defaultId(role)
+        val ids = listOf(defaultId) + layouts.filter { it.role == role && it.id != defaultId }.map { it.id }
+        val current = data.layouts[currentId]
+        val labels = ids.map { id ->
+            val name = memberName(data, id)
+            if (id == defaultId) getString(R.string.rime_schema_keyboard_default, name) else name
+        }
+        val createLabel = getString(if (current == null) R.string.keyboard_library_new_and_bind
+            else R.string.keyboard_library_copy_and_bind)
+        val title = getString(R.string.keyboard_library_change_member_title, getString(EditorUi.keyboardRoleLabel(role)))
+        showSettingsChoices(this, labels + createLabel, ids.indexOf(currentId), title = title, revealSelected = true) { index ->
+            when (val selected = ids.getOrNull(index)) {
+                null -> if (current == null) openBlankEditor(role = role, bindToGroup = groupId)
+                    else openEditor(current.id, copy = true, bindToGroup = groupId)
+                currentId -> Unit
+                else -> work(R.string.keyboard_library_group_saved) {
+                    KeyboardLibraryStore.bindGroupMember(groupId, role, selected)
                 }
-
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         }
+    }
 
     private fun displayName(layout: KeyboardLayoutDefinition) =
         if (layout.alias.isBlank()) layout.name else "${layout.name} · ${layout.alias}"
@@ -353,10 +355,7 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         showSettingsChoices(this, choices, selected = -1, title = getString(title)) { index ->
             val template = templates.getOrNull(index - 1)
             when {
-                template == null -> startActivity(Intent(this, TextKeyboardLayoutEditorActivity::class.java).apply {
-                    putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_BLANK, true)
-                    putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_CREATE_GROUP, asGroup)
-                })
+                template == null -> openBlankEditor(asGroup = asGroup)
                 !asGroup || template.isGroup -> openEditor(template.id, copy = true, asGroup = asGroup)
                 else -> {
                     expandedGroups.add(template.id)
@@ -368,11 +367,25 @@ class TextKeyboardLayoutProfileManagerActivity : SettingsUiActivity() {
         }
     }
 
-    private fun openEditor(id: String, copy: Boolean, asGroup: Boolean = false) {
+    private fun openBlankEditor(
+        asGroup: Boolean = false,
+        role: KeyboardRole = KeyboardRole.CHINESE,
+        bindToGroup: String? = null,
+    ) {
+        startActivity(Intent(this, TextKeyboardLayoutEditorActivity::class.java).apply {
+            putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_BLANK, true)
+            putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_CREATE_GROUP, asGroup)
+            putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_ROLE, role.name)
+            putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_BIND_TO_GROUP, bindToGroup)
+        })
+    }
+
+    private fun openEditor(id: String, copy: Boolean, asGroup: Boolean = false, bindToGroup: String? = null) {
         startActivity(Intent(this, TextKeyboardLayoutEditorActivity::class.java).apply {
             putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_LAYOUT_ID, id)
             putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_COPY, copy)
             putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_CREATE_GROUP, asGroup)
+            putExtra(TextKeyboardLayoutEditorActivity.EXTRA_LIBRARY_BIND_TO_GROUP, bindToGroup)
         })
     }
 

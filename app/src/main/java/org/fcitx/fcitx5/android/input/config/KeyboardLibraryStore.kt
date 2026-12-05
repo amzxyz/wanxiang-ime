@@ -155,6 +155,7 @@ internal object KeyboardLibraryStore {
             addAll(primaryIds)
             for (id in primaryIds) {
                 for (set in listOf(before.layouts[id]?.companions, after.layouts[id]?.companions).filterNotNull()) {
+                    set.mainId?.let { add(it) }
                     add(set.englishId)
                     add(set.numberId)
                     add(set.symbolId)
@@ -178,11 +179,37 @@ internal object KeyboardLibraryStore {
         return after
     }
 
-    fun saveLayout(layout: KeyboardLayoutDefinition, preserveCompanions: Boolean = false) = update { library ->
+    fun saveLayout(
+        layout: KeyboardLayoutDefinition,
+        preserveCompanions: Boolean = false,
+        bindToGroup: String? = null,
+    ) = update { library ->
         val current = if (preserveCompanions) library.layouts.firstOrNull { it.id == layout.id } else null
         val definition = if (current != null) layout.copy(companions = current.companions) else layout
         val saved = BuiltinLayoutCatalog.preserveAuxBarChoice(definition, BuiltinKeyboardLayout.catalog?.layouts?.get(layout.id))
-        library.copy(layouts = library.layouts.filterNot { it.id == saved.id } + saved)
+        val layouts = library.layouts.filterNot { it.id == saved.id } + saved
+        library.copy(layouts = if (bindToGroup == null) layouts
+            else withMemberBinding(layouts, bindToGroup, saved.role, saved.id))
+    }
+
+    fun bindGroupMember(groupId: String, role: KeyboardRole, layoutId: String) = update { library ->
+        library.copy(layouts = withMemberBinding(library.layouts, groupId, role, layoutId))
+    }
+
+    private fun withMemberBinding(
+        layouts: List<KeyboardLayoutDefinition>,
+        groupId: String,
+        role: KeyboardRole,
+        layoutId: String,
+    ): List<KeyboardLayoutDefinition> {
+        val group = requireNotNull(layouts.find { it.id == groupId && it.isGroup })
+        require(role != KeyboardRole.FUNCTION)
+        require(layouts.any { it.id == layoutId && it.role == role } ||
+            role == KeyboardRole.SYMBOL && layoutId == BuiltinLayoutCatalog.SYMBOL_PICKER_ID)
+        return layouts.map { layout ->
+            if (layout.id == groupId) group.copy(companions = requireNotNull(group.companions).withLayout(role, layoutId))
+            else layout
+        }
     }
 
     fun updateCompanions(mainId: String, transform: (KeyboardCompanions?) -> KeyboardCompanions) =

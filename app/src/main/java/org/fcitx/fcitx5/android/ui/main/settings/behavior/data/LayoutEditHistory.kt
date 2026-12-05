@@ -20,7 +20,8 @@ internal data class LayoutDocument(
     val heights: Map<String, Int>,
     val landscapeHeights: Map<String, Int>,
     val auxConfigs: Map<String, AuxBarConfig?>,
-    val auxKeys: Map<String, List<Map<String, Any?>>>
+    val auxKeys: Map<String, List<Map<String, Any?>>>,
+    val uppercaseLetters: Boolean? = null,
 ) {
     // A conservative estimate of retained object memory; large custom layouts keep fewer steps.
     val estimatedBytes: Long by lazy {
@@ -50,12 +51,13 @@ internal data class LayoutDocument(
             else -> 32L
         }
 
-        fun capture(manager: LayoutDataManager) = LayoutDocument(
+        fun capture(manager: LayoutDataManager, uppercaseLetters: Boolean? = null) = LayoutDocument(
             manager.entries.mapValues { (_, rows) -> rows.map { row -> row.map(::copyKeyData) } },
             manager.layoutHeightPercentOverrides.toMap(),
             manager.layoutHeightPercentOverridesLandscape.toMap(),
             manager.layoutAuxBarConfigs.toMap(),
-            manager.layoutAuxBarKeys.mapValues { (_, keys) -> keys.map(::copyKeyData) }
+            manager.layoutAuxBarKeys.mapValues { (_, keys) -> keys.map(::copyKeyData) },
+            uppercaseLetters,
         )
     }
 }

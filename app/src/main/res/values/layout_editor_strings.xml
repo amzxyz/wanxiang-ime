@@ -108,6 +108,13 @@
     <string name="layout_editor_uppercase_letters">Uppercase default letter keycaps</string>
     <string name="layout_editor_uppercase_overridden">Custom text overrides keyboard capitalization</string>
     <string name="layout_editor_save_success">Keyboard layout saved</string>
+    <string name="layout_editor_restore_defaults">Restore default layout</string>
+    <string name="layout_editor_restore_saved_layout">Restore last saved layout</string>
+    <string name="keyboard_library_change_member">Change</string>
+    <string name="keyboard_library_change_named_member">Change %1$s (currently %2$s)</string>
+    <string name="keyboard_library_change_member_title">Choose %1$s</string>
+    <string name="keyboard_library_copy_and_bind">Copy current keyboard and bind</string>
+    <string name="keyboard_library_new_and_bind">Create keyboard and bind</string>
     <string name="layout_editor_edit_details">Name and purpose</string>
     <string name="layout_editor_settings_expanded">Expanded</string>
     <string name="layout_editor_settings_collapsed">Collapsed</string>
