@@ -25,14 +25,14 @@ class NumberKeyboard(
     companion object {
         const val Name = "Number"
 
-        private const val SIDE_WIDTH = 0.16f
+        private const val SIDE_WIDTH = 0.17f
         private const val GRID_SIDE_WIDTH = SIDE_WIDTH / (1f - SIDE_WIDTH)
 
         private val OperatorBar = AuxBarConfig(
             position = AuxBarPosition.Left,
             sizePercent = SIDE_WIDTH * 100f,
             codeChoiceSymbols = listOf(
-                "=", "/", "*", "%", "+", "-", "(", ")", "^", ",", "√", "×", "÷", "±", "<", ">", "≈",
+                "=", "/", "*", "%", "+", "-", "×", "÷", "(", ")", "^", "√", "±", "<", ">", "≈", ",",
             ),
             fullWidthBottomRow = true,
             symbolsOnly = true,
@@ -56,7 +56,7 @@ class NumberKeyboard(
                 )
             ),
             listOf(
-                LayoutSwitchKey("←", TextKeyboard.Name, SIDE_WIDTH, iconSlot = "keys.numpad.layout"),
+                LayoutSwitchKey("←", TextKeyboard.Name, SIDE_WIDTH, iconSlot = "system.back"),
                 LayoutSwitchKey("符号", PickerWindow.Key.Symbol.name, 0f, iconSlot = "keys.symbols"),
                 digit(0),
                 MiniSpaceKey(0f),

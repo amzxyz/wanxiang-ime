@@ -80,6 +80,8 @@ class NumberKeyboardRenderingTest {
             }
             val space = requireNotNull(keyboard.space)
             val enter = bounds(requireNotNull(keyboard.`return`))
+            assertEquals("system.back", back.themedIconSlot)
+            assertEquals("keys.space", space.themedIconSlot)
             assertEquals(R.drawable.ic_baseline_space_bar_24, (space.renderedAppearance as KeyDef.Appearance.Image).src)
             assertEquals(0, side.left)
             assertEquals(side.bottom, bounds(back).top)

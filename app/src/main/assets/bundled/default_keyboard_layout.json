@@ -1131,7 +1131,7 @@
       "__meta__": {
         "aux_bar": {
           "position": "left",
-          "size_percent": 16,
+          "size_percent": 17,
           "code_choices": {
             "symbols": [
               "=",
@@ -1140,17 +1140,17 @@
               "%",
               "+",
               "-",
+              "×",
+              "÷",
               "(",
               ")",
               "^",
-              ",",
               "√",
-              "×",
-              "÷",
               "±",
               "<",
               ">",
-              "≈"
+              "≈",
+              ","
             ],
             "full_width_bottom_row": true,
             "symbols_only": true
@@ -1216,7 +1216,7 @@
           },
           {
             "type": "BackspaceKey",
-            "weight": 0.1904762,
+            "weight": 0.2048193,
             "backgroundColorMonet": "theme:role.delete.altKeyBackgroundColor",
             "shadowColorMonet": "theme:role.delete.keyShadowColor",
             "textColorMonet": "theme:role.delete.altKeyTextColor"
@@ -1280,7 +1280,7 @@
           },
           {
             "type": "MacroKey",
-            "weight": 0.1904762,
+            "weight": 0.2048193,
             "iconSlot": "keys.numpad.at",
             "tap": {
               "macro": [
@@ -1358,7 +1358,7 @@
           },
           {
             "type": "MacroKey",
-            "weight": 0.1904762,
+            "weight": 0.2048193,
             "iconSlot": "keys.numpad.decimal",
             "tap": {
               "macro": [
@@ -1383,8 +1383,8 @@
             "type": "LayoutSwitchKey",
             "label": "←",
             "subLabel": "Text",
-            "weight": 0.16,
-            "iconSlot": "keys.numpad.layout",
+            "weight": 0.17,
+            "iconSlot": "system.back",
             "backgroundColorMonet": "theme:role.letters.altKeyBackgroundColor",
             "shadowColorMonet": "theme:role.letters.keyShadowColor",
             "textColorMonet": "theme:role.letters.altKeyTextColor",
@@ -1418,14 +1418,13 @@
           {
             "type": "MiniSpaceKey",
             "weight": 0,
-            "iconSlot": "keys.numpad.space",
             "backgroundColorMonet": "theme:role.numericSpace.spaceBarColor",
             "shadowColorMonet": "theme:role.numericSpace.keyShadowColor",
             "textColorMonet": "theme:role.numericSpace.keyTextColor"
           },
           {
             "type": "ReturnKey",
-            "weight": 0.16,
+            "weight": 0.17,
             "backgroundColorMonet": "theme:role.return.accentKeyBackgroundColor",
             "shadowColorMonet": "theme:role.return.keyShadowColor",
             "textColorMonet": "theme:role.return.accentKeyTextColor"

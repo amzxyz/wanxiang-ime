@@ -242,7 +242,7 @@ internal class PinyinSelectorView(
                 borderedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
             else -> shadowedKeyBackgroundDrawable(fill, shadow, radius, depth, horizontalMargin, verticalMargin)
         }
-        val horizontalInset = horizontalMargin + context.dp(2)
+        val horizontalInset = if (symbolsOnly) horizontalMargin else horizontalMargin + context.dp(2)
         setPadding(horizontalInset, verticalMargin, horizontalInset, verticalMargin)
         list.background = radiusDrawable(radius, Color.TRANSPARENT)
         list.clipToOutline = true

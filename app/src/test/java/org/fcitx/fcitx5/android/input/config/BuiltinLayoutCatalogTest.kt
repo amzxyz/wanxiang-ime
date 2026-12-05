@@ -48,12 +48,13 @@ class BuiltinLayoutCatalogTest {
             row.jsonArray.map { it.jsonObject }
         }
         val column = requireNotNull(AuxBarConfig.parse(preset.content))
+        assertEquals(KeyboardRole.NUMBER, preset.role)
         assertEquals(AuxBarPosition.Left, column.position)
+        assertEquals(17f, column.sizePercent, 0.001f)
         assertTrue(column.symbolsOnly)
         assertTrue(column.reservesBottomRow(rows.size))
         val operators = requireNotNull(column.codeChoiceSymbols)
-        assertEquals(listOf("=", "/", "*", "%"), operators.take(4))
-        assertTrue(operators.size > 4)
+        assertEquals(listOf("=", "/", "*", "%", "+", "-", "×", "÷"), operators.take(8))
         assertEquals(listOf(4, 4, 4, 5), rows.map { it.size })
         assertTrue(rows.all { it.first()["splitRowDisabled"] == JsonPrimitive(true) })
         assertEquals(JsonPrimitive("BackspaceKey"), rows[0].last()["type"])
@@ -64,6 +65,8 @@ class BuiltinLayoutCatalogTest {
             rows.last().map { it["type"] },
         )
         assertEquals(listOf("Text", "Symbol").map(::JsonPrimitive), rows.last().take(2).map { it["subLabel"] })
+        assertEquals(JsonPrimitive("system.back"), rows.last().first()["iconSlot"])
+        assertFalse("iconSlot" in rows.last()[3])
         for (key in rows.take(3).flatMap { it.take(3) } + rows.last()[2]) {
             val digit = key.getValue("label").jsonPrimitive.content
             val tap = key.getValue("tap").jsonObject.getValue("macro").jsonArray.single().jsonObject

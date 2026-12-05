@@ -831,8 +831,10 @@ abstract class BaseKeyboard(
             val vMargin = dp(
                 (if (isLandscape) keyPrefs.keyVerticalMarginLandscape else keyPrefs.keyVerticalMargin).getValue()
             )
-            val hMargin = dp(
+            val hMarginPref =
                 (if (isLandscape) keyPrefs.keyHorizontalMarginLandscape else keyPrefs.keyHorizontalMargin).getValue()
+            val hMargin = dp(
+                if (auxBarConfig.symbolsOnly) (hMarginPref * horizontalGapScale).roundToInt() else hMarginPref
             )
             // Use the dominant text size in the current layout instead of the first
             // textual key, which may be a small special key.

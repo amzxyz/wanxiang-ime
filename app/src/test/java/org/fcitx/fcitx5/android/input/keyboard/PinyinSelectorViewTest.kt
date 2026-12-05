@@ -43,6 +43,8 @@ class PinyinSelectorViewTest {
         ), session)
         layoutSelector(selector)
         val list = selector.getChildAt(0) as RecyclerView
+        assertEquals(3, list.left)
+        assertEquals(61, list.right)
         assertEquals(symbols.size, list.adapter?.itemCount)
         assertEquals(symbols.take(4), (0 until 4).map { position ->
             (requireNotNull(list.findViewHolderForAdapterPosition(position)).itemView as TextView).text.toString()
