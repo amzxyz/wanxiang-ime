@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
+import org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -38,6 +40,41 @@ class BuiltinLayoutCatalogTest {
         assertEquals("builtin-zh-14", BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, "wanxiang_14key"))
         assertEquals("builtin-zh-17", BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, "wanxiang_17key"))
         assertEquals("builtin-zh-18", BuiltinLayoutCatalog.defaultId(KeyboardRole.CHINESE, "wanxiang_18key"))
+    }
+
+    @Test fun bundledNumberPadBindsItsOperatorsAndKeepsVirtualDigits() {
+        val preset = loadBuiltinLayouts().layouts.getValue(BuiltinLayoutCatalog.NUMBER_ID)
+        val rows = preset.content.jsonObject.getValue("default").jsonArray.map { row ->
+            row.jsonArray.map { it.jsonObject }
+        }
+        val column = requireNotNull(AuxBarConfig.parse(preset.content))
+        assertEquals(AuxBarPosition.Left, column.position)
+        assertTrue(column.symbolsOnly)
+        assertTrue(column.reservesBottomRow(rows.size))
+        val operators = requireNotNull(column.codeChoiceSymbols)
+        assertEquals(listOf("=", "/", "*", "%"), operators.take(4))
+        assertTrue(operators.size > 4)
+        assertEquals(listOf(4, 4, 4, 5), rows.map { it.size })
+        assertTrue(rows.all { it.first()["splitRowDisabled"] == JsonPrimitive(true) })
+        assertEquals(JsonPrimitive("BackspaceKey"), rows[0].last()["type"])
+        assertEquals(JsonPrimitive("@"), rows[1].last()["label"])
+        assertEquals(JsonPrimitive("."), rows[2].last()["label"])
+        assertEquals(
+            listOf("LayoutSwitchKey", "LayoutSwitchKey", "MacroKey", "MiniSpaceKey", "ReturnKey").map(::JsonPrimitive),
+            rows.last().map { it["type"] },
+        )
+        assertEquals(listOf("Text", "Symbol").map(::JsonPrimitive), rows.last().take(2).map { it["subLabel"] })
+        for (key in rows.take(3).flatMap { it.take(3) } + rows.last()[2]) {
+            val digit = key.getValue("label").jsonPrimitive.content
+            val tap = key.getValue("tap").jsonObject.getValue("macro").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("KP_$digit"), tap.getValue("keys").jsonArray.single().jsonObject["fcitx"])
+        }
+    }
+
+    @Test fun customizedNumberPadKeepsItsOwnRows() {
+        val preset = loadBuiltinLayouts().layouts.getValue(BuiltinLayoutCatalog.NUMBER_ID)
+        val custom = preset.copy(content = Json.parseToJsonElement("""[[{"type":"NumPadKey","label":"9"}]]"""))
+        assertSame(custom, BuiltinLayoutCatalog.refreshPresetRows(custom, preset))
     }
 
     @Test fun builtInLetterKeysSendLowercaseWithUppercaseKeycapsEnabledOnlyForChinese() {

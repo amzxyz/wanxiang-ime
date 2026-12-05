@@ -40,6 +40,7 @@ internal class PinyinSelectorView(
     private val horizontalMargin: Int,
     private val verticalMargin: Int,
     private val symbols: List<String>,
+    private val symbolsOnly: Boolean = false,
     private val onSelect: (PinyinSelectorItem) -> Unit,
 ) : FrameLayout(context) {
     private val prefs = ThemeManager.prefs
@@ -82,7 +83,8 @@ internal class PinyinSelectorView(
                 layoutParams.height = rowHeight
                 text = item.label
                 setTextColor(ink)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("key_main_font", 15f) * textScale)
+                val defaultSize = if (symbolsOnly) 22f else 15f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("key_main_font", defaultSize) * textScale)
                 background = if (prefs.keyRippleEffect.getValue()) {
                     RippleDrawable(ColorStateList.valueOf(highlight), null, ColorDrawable(Color.WHITE))
                 } else pressHighlightDrawable(highlight)
@@ -148,20 +150,23 @@ internal class PinyinSelectorView(
     }
 
     fun updatePanel(panel: FcitxEvent.InputPanelEvent.Data?, inputSession: Long) {
-        if (lastPanel === panel && lastSession == inputSession) return
-        lastPanel = panel
+        val choices = panel.takeUnless { symbolsOnly }
+        if (lastPanel === choices && lastSession == inputSession) return
+        lastPanel = choices
         lastSession = inputSession
         renderItems(inputSession)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        displayPreference.registerOnChangeListener(displayListener)
-        setCodeDisplay(displayPreference.getValue())
+        if (!symbolsOnly) {
+            displayPreference.registerOnChangeListener(displayListener)
+            setCodeDisplay(displayPreference.getValue())
+        }
     }
 
     override fun onDetachedFromWindow() {
-        displayPreference.unregisterOnChangeListener(displayListener)
+        if (!symbolsOnly) displayPreference.unregisterOnChangeListener(displayListener)
         super.onDetachedFromWindow()
     }
 
@@ -182,7 +187,7 @@ internal class PinyinSelectorView(
         )
         if (items == next) return
         val resetScroll = items.size != next.size || items.indices.any { items[it].label != next[it].label } ||
-            items.firstOrNull()?.inputSession != next.firstOrNull()?.inputSession
+            (!symbolsOnly && items.firstOrNull()?.inputSession != next.firstOrNull()?.inputSession)
         items = next
         adapter.notifyDataSetChanged()
         invalidate()
@@ -207,8 +212,9 @@ internal class PinyinSelectorView(
     }
 
     fun updateTheme(theme: Theme) {
+        val role = if (symbolsOnly) "operator" else "code_choices"
         fun color(field: String, fallback: Int): Int =
-            theme.keyRoleColors["role.code_choices.$field"]
+            theme.keyRoleColors["role.$role.$field"]
                 ?: theme.keyRoleColors["role.symbols.$field"] ?: fallback
         val fill = color("altKeyBackgroundColor", theme.altKeyBackgroundColor)
         val shadow = color("keyShadowColor", theme.keyShadowColor)

@@ -3527,6 +3527,9 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             setPadding(0, 0, 0, dp(4))
         }
         val positionSpinner = MaterialSpinner(this)
+        val symbolsOnly = currentConfig?.symbolsOnly == true
+        val selectorLabel = if (symbolsOnly) R.string.text_keyboard_layout_symbol_column_left
+            else R.string.text_keyboard_layout_pinyin_selector_left
         val positions = listOf(
             getString(R.string.text_keyboard_layout_aux_bar_none) to null,
             getString(R.string.text_keyboard_layout_aux_bar_left) to AuxBarPosition.Left,
@@ -3534,7 +3537,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             getString(R.string.text_keyboard_layout_aux_bar_top) to AuxBarPosition.Top,
             getString(R.string.text_keyboard_layout_aux_bar_bottom) to AuxBarPosition.Bottom,
             getString(R.string.text_keyboard_layout_aux_bar_above_preedit) to AuxBarPosition.AbovePreedit,
-            getString(R.string.text_keyboard_layout_pinyin_selector_left) to AuxBarPosition.Left,
+            getString(selectorLabel) to AuxBarPosition.Left,
         )
         val selectorIdx = positions.lastIndex
         val positionLabels = positions.map { it.first }
@@ -3572,7 +3575,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val symbolsInput = TextInputEditText(this).apply {
             setSingleLine(false)
             maxLines = 3
-            hint = getString(R.string.text_keyboard_layout_pinyin_selector_symbols)
+            hint = getString(if (symbolsOnly) R.string.text_keyboard_layout_symbol_column_symbols
+                else R.string.text_keyboard_layout_pinyin_selector_symbols)
             setText((currentConfig?.codeChoiceSymbols ?: AuxBarConfig.defaultCodeChoiceSymbols).joinToString(" "))
         }
         container.addView(
@@ -3664,9 +3668,15 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                         else (sizeSeek.progress + 5).toFloat()
                     val symbols = if (selectedIdx == selectorIdx) {
                         symbolsInput.text?.toString().orEmpty().trim().split(Regex("\\s+"))
-                            .filter(String::isNotEmpty).ifEmpty { AuxBarConfig.defaultCodeChoiceSymbols }
+                            .filter(String::isNotEmpty).ifEmpty {
+                                if (symbolsOnly) currentConfig?.codeChoiceSymbols ?: AuxBarConfig.defaultCodeChoiceSymbols
+                                else AuxBarConfig.defaultCodeChoiceSymbols
+                            }
                     } else null
-                    AuxBarConfig(pos, size, symbols, symbols != null && fullWidthBottomRow.isChecked)
+                    AuxBarConfig(
+                        pos, size, symbols, symbols != null && fullWidthBottomRow.isChecked,
+                        symbolsOnly = symbols != null && symbolsOnly,
+                    )
                 } else null
                 dataManager.setLayoutAuxBarConfig(layoutName, config)
                 currentLayout?.let { name ->

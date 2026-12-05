@@ -1127,409 +1127,312 @@
         ]
       ]
     },
-    "__layer__:数字": [
-      [
-        {
-          "type": "MacroKey",
-          "weight": 0.16,
-          "iconSlot": "keys.numpad.add",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Add"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": "+",
-          "backgroundColorMonet": "theme:role.operator.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.operator.keyShadowColor",
-          "textColorMonet": "theme:role.operator.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.1",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_1"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": "1"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.2",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_2"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": "2"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.3",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_3"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": "3"
-        },
-        {
-          "type": "LayoutSwitchKey",
-          "label": "ABC",
-          "subLabel": "Text",
-          "weight": 0.15,
-          "iconSlot": "keys.numpad.layout",
-          "backgroundColorMonet": "theme:role.letters.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.letters.keyShadowColor",
-          "textColorMonet": "theme:role.letters.altKeyTextColor"
+    "__layer__:数字": {
+      "__meta__": {
+        "aux_bar": {
+          "position": "left",
+          "size_percent": 16,
+          "code_choices": {
+            "symbols": [
+              "=",
+              "/",
+              "*",
+              "%",
+              "+",
+              "-",
+              "(",
+              ")",
+              "^",
+              ",",
+              "√",
+              "×",
+              "÷",
+              "±",
+              "<",
+              ">",
+              "≈"
+            ],
+            "full_width_bottom_row": true,
+            "symbols_only": true
+          }
         }
-      ],
-      [
-        {
-          "type": "MacroKey",
-          "weight": 0.16,
-          "iconSlot": "keys.numpad.subtract",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Subtract"
-                  }
-                ]
-              }
-            ]
+      },
+      "default": [
+        [
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.1",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_1"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "1",
+            "splitRowDisabled": true
           },
-          "label": "−",
-          "backgroundColorMonet": "theme:role.operator.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.operator.keyShadowColor",
-          "textColorMonet": "theme:role.operator.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.4",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_4"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.2",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_2"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "2"
           },
-          "label": "4"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.5",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_5"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.3",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_3"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "3"
           },
-          "label": "5"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.6",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_6"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "BackspaceKey",
+            "weight": 0.1904762,
+            "backgroundColorMonet": "theme:role.delete.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.delete.keyShadowColor",
+            "textColorMonet": "theme:role.delete.altKeyTextColor"
+          }
+        ],
+        [
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.4",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_4"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "4",
+            "splitRowDisabled": true
           },
-          "label": "6"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.15,
-          "iconSlot": "keys.numpad.space",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "space"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.5",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_5"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "5"
           },
-          "label": "空格",
-          "backgroundColorMonet": "theme:role.numericSpace.spaceBarColor",
-          "shadowColorMonet": "theme:role.numericSpace.keyShadowColor",
-          "textColorMonet": "theme:role.numericSpace.keyTextColor"
-        }
-      ],
-      [
-        {
-          "type": "MacroKey",
-          "weight": 0.16,
-          "iconSlot": "keys.numpad.multiply",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Multiply"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.6",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_6"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "6"
           },
-          "label": "×",
-          "backgroundColorMonet": "theme:role.operator.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.operator.keyShadowColor",
-          "textColorMonet": "theme:role.operator.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.7",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_7"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0.1904762,
+            "iconSlot": "keys.numpad.at",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "at"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "@",
+            "backgroundColorMonet": "theme:role.at.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.at.keyShadowColor",
+            "textColorMonet": "theme:role.at.altKeyTextColor"
+          }
+        ],
+        [
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.7",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_7"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "7",
+            "splitRowDisabled": true
           },
-          "label": "7"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.8",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_8"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.8",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_8"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "8"
           },
-          "label": "8"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.9",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_9"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.9",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_9"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "9"
           },
-          "label": "9"
-        },
-        {
-          "type": "BackspaceKey",
-          "weight": 0.15,
-          "backgroundColorMonet": "theme:role.delete.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.delete.keyShadowColor",
-          "textColorMonet": "theme:role.delete.altKeyTextColor"
-        }
-      ],
-      [
-        {
-          "type": "MacroKey",
-          "weight": 0.16,
-          "iconSlot": "keys.numpad.divide",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Divide"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0.1904762,
+            "iconSlot": "keys.numpad.decimal",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_Decimal"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": ".",
+            "backgroundColorMonet": "theme:role.decimal.keyBackgroundColor",
+            "shadowColorMonet": "theme:role.decimal.keyShadowColor",
+            "textColorMonet": "theme:role.decimal.keyTextColor"
+          }
+        ],
+        [
+          {
+            "type": "LayoutSwitchKey",
+            "label": "←",
+            "subLabel": "Text",
+            "weight": 0.16,
+            "iconSlot": "keys.numpad.layout",
+            "backgroundColorMonet": "theme:role.letters.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.letters.keyShadowColor",
+            "textColorMonet": "theme:role.letters.altKeyTextColor",
+            "splitRowDisabled": true
           },
-          "label": "÷",
-          "backgroundColorMonet": "theme:role.operator.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.operator.keyShadowColor",
-          "textColorMonet": "theme:role.operator.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.115,
-          "iconSlot": "keys.numpad.at",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "at"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "LayoutSwitchKey",
+            "label": "符号",
+            "subLabel": "Symbol",
+            "weight": 0,
+            "iconSlot": "keys.symbols"
           },
-          "label": "@",
-          "backgroundColorMonet": "theme:role.at.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.at.keyShadowColor",
-          "textColorMonet": "theme:role.at.altKeyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.115,
-          "iconSlot": "keys.numpad.equal",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Equal"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MacroKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.0",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "KP_0"
+                    }
+                  ]
+                }
+              ]
+            },
+            "label": "0"
           },
-          "label": "=",
-          "backgroundColorMonet": "theme:role.equals.keyBackgroundColor",
-          "shadowColorMonet": "theme:role.equals.keyShadowColor",
-          "textColorMonet": "theme:role.equals.keyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.23,
-          "iconSlot": "keys.numpad.0",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_0"
-                  }
-                ]
-              }
-            ]
+          {
+            "type": "MiniSpaceKey",
+            "weight": 0,
+            "iconSlot": "keys.numpad.space",
+            "backgroundColorMonet": "theme:role.numericSpace.spaceBarColor",
+            "shadowColorMonet": "theme:role.numericSpace.keyShadowColor",
+            "textColorMonet": "theme:role.numericSpace.keyTextColor"
           },
-          "label": "0"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.115,
-          "iconSlot": "keys.numpad.decimal",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "KP_Decimal"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": ".",
-          "backgroundColorMonet": "theme:role.decimal.keyBackgroundColor",
-          "shadowColorMonet": "theme:role.decimal.keyShadowColor",
-          "textColorMonet": "theme:role.decimal.keyTextColor"
-        },
-        {
-          "type": "MacroKey",
-          "weight": 0.115,
-          "iconSlot": "keys.numpad.percent",
-          "tap": {
-            "macro": [
-              {
-                "type": "tap",
-                "keys": [
-                  {
-                    "fcitx": "percent"
-                  }
-                ]
-              }
-            ]
-          },
-          "label": "%",
-          "backgroundColorMonet": "theme:role.percent.altKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.percent.keyShadowColor",
-          "textColorMonet": "theme:role.percent.altKeyTextColor"
-        },
-        {
-          "type": "ReturnKey",
-          "weight": 0.15,
-          "backgroundColorMonet": "theme:role.return.accentKeyBackgroundColor",
-          "shadowColorMonet": "theme:role.return.keyShadowColor",
-          "textColorMonet": "theme:role.return.accentKeyTextColor"
-        }
+          {
+            "type": "ReturnKey",
+            "weight": 0.16,
+            "backgroundColorMonet": "theme:role.return.accentKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.return.keyShadowColor",
+            "textColorMonet": "theme:role.return.accentKeyTextColor"
+          }
+        ]
       ]
-    ],
+    },
     "wanxiang_14key": {
       "__meta__": {
         "aux_bar": {

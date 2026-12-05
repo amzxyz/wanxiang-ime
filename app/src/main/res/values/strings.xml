@@ -694,6 +694,8 @@
     <string name="text_keyboard_layout_aux_bar_size_percent">Width / Height</string>
     <string name="text_keyboard_layout_pinyin_selector_left">Left-side pinyin selector</string>
     <string name="text_keyboard_layout_pinyin_selector_symbols">Idle symbols, separated by spaces</string>
+    <string name="text_keyboard_layout_symbol_column_left">Left operator column</string>
+    <string name="text_keyboard_layout_symbol_column_symbols">Operators, separated by spaces</string>
     <string name="text_keyboard_layout_pinyin_selector_full_width_bottom_row">Keep the bottom row full width</string>
     <string name="text_keyboard_layout_aux_bar_left">Left</string>
     <string name="text_keyboard_layout_aux_bar_right">Right</string>

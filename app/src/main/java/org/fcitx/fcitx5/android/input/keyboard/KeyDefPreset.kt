@@ -238,7 +238,7 @@ class CapsKey(
 )
 
 class LayoutSwitchKey(
-    displayText: String,
+    val displayText: String,
     val to: String = "",
     percentWidth: Float = 0.15f,
     variant: Variant = Variant.Alternative,
@@ -264,7 +264,23 @@ class LayoutSwitchKey(
      */
     iconSlot: String? = null
 ) : KeyDef(
-    Appearance.AltText(
+    if (to == TextKeyboard.Name && displayText == "←" &&
+        swipeLabel.isNullOrEmpty() && swipeUpLabel.isNullOrEmpty() && swipeDownLabel.isNullOrEmpty()
+    ) {
+        Appearance.Image(
+            src = R.drawable.ic_baseline_arrow_back_24,
+            viewId = R.id.button_layout_switch,
+            percentWidth = percentWidth,
+            variant = variant,
+            border = Border.Special,
+            textColor = textColor,
+            textColorMonet = textColorMonet,
+            backgroundColor = backgroundColor,
+            backgroundColorMonet = backgroundColorMonet,
+            shadowColor = shadowColor,
+            shadowColorMonet = shadowColorMonet,
+        )
+    } else Appearance.AltText(
         displayText = displayText,
         altText = swipeUpLabel ?: if (swipeDownLabel == null) swipeLabel.orEmpty() else "",
         altText1 = swipeDownLabel,

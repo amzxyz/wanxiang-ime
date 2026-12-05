@@ -379,6 +379,7 @@ abstract class BaseKeyboard(
     private data class AuxBarShellSignature(
         val position: AuxBarPosition,
         val codeChoiceSymbols: List<String>?,
+        val symbolsOnly: Boolean,
         val orientation: Int,
         val verticalMargin: Int,
         val horizontalMargin: Int,
@@ -845,6 +846,7 @@ abstract class BaseKeyboard(
             val shellSignature = AuxBarShellSignature(
                 position = auxBarConfig.position,
                 codeChoiceSymbols = auxBarConfig.codeChoiceSymbols,
+                symbolsOnly = auxBarConfig.symbolsOnly,
                 orientation = resources.configuration.orientation,
                 verticalMargin = vMargin,
                 horizontalMargin = hMargin,
@@ -867,10 +869,16 @@ abstract class BaseKeyboard(
                 if (symbols == null) {
                     attachAuxBarContent(auxBarInnerLayout, auxBarConfig.position, isVertical, vMargin, hMargin, keyTextSize)
                 } else {
-                    val selector = PinyinSelectorView(context, theme, hMargin, vMargin, symbols) { item ->
+                    val selector = PinyinSelectorView(
+                        context, theme, hMargin, vMargin, symbols, symbolsOnly = auxBarConfig.symbolsOnly,
+                    ) { item ->
                         if (item.inputSession == pinyinSelectorSession) {
-                            val action = item.target?.let { KeyAction.AuxBarTrigger(it) }
-                                ?: MacroAction(listOf(MacroStep.Text(item.label)))
+                            val action = if (auxBarConfig.symbolsOnly) {
+                                KeyAction.CommitAction(item.label)
+                            } else {
+                                item.target?.let { KeyAction.AuxBarTrigger(it) }
+                                    ?: MacroAction(listOf(MacroStep.Text(item.label)))
+                            }
                             onAction(action, KeyActionListener.Source.Keyboard)
                         }
                     }
@@ -2056,6 +2064,13 @@ abstract class BaseKeyboard(
                 context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot
             )
         }.apply {
+            if (this is ImageKeyView) {
+                when (activeDef) {
+                    is LayoutSwitchKey -> contentDescription = context.getString(R.string.back_to_keyboard)
+                    is MiniSpaceKey -> contentDescription = context.getString(R.string.text_keyboard_layout_key_type_space)
+                    else -> Unit
+                }
+            }
             statisticsKeyLabel = KeyboardStatisticsLayout.label(def)
             if (registerStatistics && statisticsKeyLabel != null) {
                 statisticsKeys[this] = Unit

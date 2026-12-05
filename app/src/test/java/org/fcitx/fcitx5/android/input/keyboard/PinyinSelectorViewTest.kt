@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.CandidateAction
@@ -27,6 +28,32 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-mdpi", application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class])
 class PinyinSelectorViewTest {
+    @Test fun symbolColumnKeepsItsOperatorsDuringCompositionAndSelectsScrolledItems() {
+        val context = RuntimeEnvironment.getApplication()
+        val symbols = listOf("=", "/", "*", "%", "+", "-", "(", ")")
+        val selected = mutableListOf<PinyinSelectorItem>()
+        val selector = PinyinSelectorView(context, ThemePreset.PixelLight, 3, 2, symbols, symbolsOnly = true) {
+            selected += it
+        }
+        val session = 42L
+        val target = CandidateTabActionTarget(CandidateTabActionContext(session, 1), 0)
+        selector.updatePanel(FcitxEvent.InputPanelEvent.Data().copy(
+            tabs = arrayOf(CandidateAction(0, "ni", false, "", false, false, target)),
+            codeChoiceInputSession = session,
+        ), session)
+        layoutSelector(selector)
+        val list = selector.getChildAt(0) as RecyclerView
+        assertEquals(symbols.size, list.adapter?.itemCount)
+        assertEquals(symbols.take(4), (0 until 4).map { position ->
+            (requireNotNull(list.findViewHolderForAdapterPosition(position)).itemView as TextView).text.toString()
+        })
+        assertTrue(list.canScrollVertically(1))
+        list.scrollBy(0, list.height)
+        val plus = requireNotNull(list.findViewHolderForAdapterPosition(4)).itemView
+        assertTrue(plus.performClick())
+        assertEquals(listOf(PinyinSelectorItem("+", session)), selected)
+    }
+
     @Test fun drawsAnInsetTrackAndMovingThinThumbOnlyWhileChoicesOverflow() {
         val context = RuntimeEnvironment.getApplication()
         val theme = ThemePreset.PixelLight

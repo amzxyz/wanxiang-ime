@@ -1074,7 +1074,7 @@ object LayoutJsonUtils {
                 putDirectionalSwipeFieldsForKey(json, keyDef)
             }
             is LayoutSwitchKey -> {
-                json["label"] = (appearance as? KeyDef.Appearance.Text)?.displayText
+                json["label"] = keyDef.displayText
                 json["subLabel"] = keyDef.to
                 json["weight"] = appearance.percentWidth
                 putDirectionalSwipeFieldsForKey(json, keyDef)
