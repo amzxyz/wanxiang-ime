@@ -1666,9 +1666,9 @@ class TextKeyboard private constructor(
                     BackspaceKey()
                 ),
                 listOf(
+                    LayoutSwitchKey("符号", "Symbol", 0.12f),
                     LayoutSwitchKey("123", "Number"),
                     CommaKey(0.1f, KeyDef.Appearance.Variant.Alternative),
-                    LayoutSwitchKey("符号", "Symbol", 0.12f),
                     SpaceKey(),
                     SymbolKey(".", 0.1f, KeyDef.Appearance.Variant.Alternative),
                     ReturnKey()

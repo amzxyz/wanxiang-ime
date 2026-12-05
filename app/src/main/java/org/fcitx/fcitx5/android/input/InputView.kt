@@ -3728,7 +3728,9 @@ class InputView(
         keyboardWindow.checkAndApplyFontRefresh()
         broadcaster.onStartInput(info, capFlags, restarting)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
-        if (focusChangeResetKeyboard || !restarting) {
+        val keepingSymbolPicker = !TextKeyboard.isPasswordDefaultLayout() &&
+            (windowManager.currentWindowOrNull() as? PickerWindow)?.isSymbolPickerForCurrentEditor() == true
+        if (!restarting || (focusChangeResetKeyboard && !keepingSymbolPicker)) {
             windowManager.attachWindow(KeyboardWindow)
         }
     }

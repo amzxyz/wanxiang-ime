@@ -38,6 +38,24 @@ class NumericLayoutOverrideControllerTest {
     }
 
     @Test
+    fun temporarySymbolLayerCanRestoreTheVisibleNumberPadBeforeReturningToText() {
+        val controller = NumericLayoutOverrideController()
+        controller.force("earlier-text-layer")
+        assertTrue(controller.activateManual("numbers"))
+        val origin = controller.forcedKey
+
+        controller.force("symbols")
+        assertEquals("symbols", controller.forcedKey)
+        assertFalse(controller.isManualNumericShowing())
+        controller.force(origin)
+        assertEquals("numbers", controller.forcedKey)
+        assertTrue(controller.isManualNumericShowing())
+
+        assertTrue(controller.releaseManual())
+        assertNull(controller.forcedKey)
+    }
+
+    @Test
     fun layerSwitchAwayFromManualDropsIt() {
         val controller = NumericLayoutOverrideController()
 

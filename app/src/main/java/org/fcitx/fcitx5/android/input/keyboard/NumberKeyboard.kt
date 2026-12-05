@@ -56,8 +56,8 @@ class NumberKeyboard(
                 )
             ),
             listOf(
-                LayoutSwitchKey("←", TextKeyboard.Name, SIDE_WIDTH, iconSlot = "system.back"),
-                LayoutSwitchKey("符号", PickerWindow.Key.Symbol.name, 0f, iconSlot = "keys.symbols"),
+                LayoutSwitchKey("符号", PickerWindow.Key.Symbol.name, SIDE_WIDTH, iconSlot = "keys.symbols"),
+                LayoutSwitchKey("←", TextKeyboard.Name, 0f, iconSlot = "system.back"),
                 digit(0),
                 MiniSpaceKey(0f),
                 ReturnKey(SIDE_WIDTH)

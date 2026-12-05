@@ -91,6 +91,8 @@ sealed class KeyAction {
 
     data class LayoutSwitchAction(val act: String = "") : KeyAction()
 
+    data object ClosePickerAction : KeyAction()
+
     data class MoveSelectionAction(val start: Int = 0, val end: Int = 0) : KeyAction()
 
     data class DeleteSelectionAction(val totalCnt: Int = 0) : KeyAction()

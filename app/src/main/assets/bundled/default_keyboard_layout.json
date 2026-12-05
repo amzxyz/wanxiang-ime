@@ -1381,21 +1381,21 @@
         [
           {
             "type": "LayoutSwitchKey",
-            "label": "←",
-            "subLabel": "Text",
+            "label": "符号",
+            "subLabel": "Symbol",
             "weight": 0.17,
-            "iconSlot": "system.back",
-            "backgroundColorMonet": "theme:role.letters.altKeyBackgroundColor",
-            "shadowColorMonet": "theme:role.letters.keyShadowColor",
-            "textColorMonet": "theme:role.letters.altKeyTextColor",
+            "iconSlot": "keys.symbols",
             "splitRowDisabled": true
           },
           {
             "type": "LayoutSwitchKey",
-            "label": "符号",
-            "subLabel": "Symbol",
+            "label": "←",
+            "subLabel": "Text",
             "weight": 0,
-            "iconSlot": "keys.symbols"
+            "iconSlot": "system.back",
+            "backgroundColorMonet": "theme:role.letters.altKeyBackgroundColor",
+            "shadowColorMonet": "theme:role.letters.keyShadowColor",
+            "textColorMonet": "theme:role.letters.altKeyTextColor"
           },
           {
             "type": "MacroKey",

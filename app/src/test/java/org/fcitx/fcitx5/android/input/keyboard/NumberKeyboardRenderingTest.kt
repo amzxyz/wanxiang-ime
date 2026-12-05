@@ -59,7 +59,7 @@ class NumberKeyboardRenderingTest {
         }
     }
 
-    @Test fun operatorsStopAboveTheReturnIconAndRightKeysStayAlignedInSplitMode() {
+    @Test fun symbolsStartTheBottomRowWithTheBackIconNextToZeroInSplitMode() {
         val context = RuntimeEnvironment.getApplication()
         SplitKeyboardStateManager.init(context)
         val keyboard = NumberKeyboard(context, ThemePreset.PixelLight)
@@ -83,10 +83,13 @@ class NumberKeyboardRenderingTest {
             assertEquals("system.back", back.themedIconSlot)
             assertEquals("keys.space", space.themedIconSlot)
             assertEquals(R.drawable.ic_baseline_space_bar_24, (space.renderedAppearance as KeyDef.Appearance.Image).src)
-            assertEquals(0, side.left)
-            assertEquals(side.bottom, bounds(back).top)
-            assertTrue(abs(side.right - bounds(back).right) <= 1)
             val labels = keyboard.allViews.filterIsInstance<TextKeyView>().associateBy { it.mainText.text.toString() }
+            val symbols = bounds(labels.getValue("符号"))
+            assertEquals(0, symbols.left)
+            assertEquals(side.bottom, symbols.top)
+            assertTrue(abs(side.right - symbols.right) <= 1)
+            assertEquals(symbols.right, bounds(back).left)
+            assertEquals(bounds(back).right, bounds(labels.getValue("0")).left)
             assertEquals(10, labels.keys.count { it.singleOrNull()?.isDigit() == true })
             assertTrue(abs(side.right - bounds(labels.getValue("1")).left) <= 1)
             for (key in listOf(requireNotNull(keyboard.backspace), labels.getValue("@"), labels.getValue("."))) {

@@ -64,13 +64,24 @@ class BuiltinLayoutCatalogTest {
             listOf("LayoutSwitchKey", "LayoutSwitchKey", "MacroKey", "MiniSpaceKey", "ReturnKey").map(::JsonPrimitive),
             rows.last().map { it["type"] },
         )
-        assertEquals(listOf("Text", "Symbol").map(::JsonPrimitive), rows.last().take(2).map { it["subLabel"] })
-        assertEquals(JsonPrimitive("system.back"), rows.last().first()["iconSlot"])
+        assertEquals(listOf("Symbol", "Text").map(::JsonPrimitive), rows.last().take(2).map { it["subLabel"] })
+        assertEquals(JsonPrimitive("system.back"), rows.last()[1]["iconSlot"])
         assertFalse("iconSlot" in rows.last()[3])
         for (key in rows.take(3).flatMap { it.take(3) } + rows.last()[2]) {
             val digit = key.getValue("label").jsonPrimitive.content
             val tap = key.getValue("tap").jsonObject.getValue("macro").jsonArray.single().jsonObject
             assertEquals(JsonPrimitive("KP_$digit"), tap.getValue("keys").jsonArray.single().jsonObject["fcitx"])
+        }
+    }
+
+    @Test fun bundledTypingLayoutsPutTheSymbolPickerAtBottomLeft() {
+        val catalog = loadBuiltinLayouts()
+        for (role in setOf(KeyboardRole.CHINESE, KeyboardRole.ENGLISH, KeyboardRole.NUMBER)) {
+            for (preset in catalog.layouts.values.filter { it.role == role }) {
+                val rows = (preset.content as? JsonObject)?.getValue("default") ?: preset.content
+                val key = rows.jsonArray.last().jsonArray.first().jsonObject
+                assertEquals(preset.id, JsonPrimitive("Symbol"), key["subLabel"])
+            }
         }
     }
 

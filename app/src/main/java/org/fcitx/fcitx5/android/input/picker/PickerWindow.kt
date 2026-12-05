@@ -6,7 +6,9 @@ package org.fcitx.fcitx5.android.input.picker
 
 import androidx.core.content.ContextCompat
 import androidx.transition.Transition
+import org.fcitx.fcitx5.android.input.EditorSessionTracker
 import org.fcitx.fcitx5.android.input.dependency.context
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
@@ -89,11 +91,15 @@ class PickerWindow(
     }
 
     private val theme by manager.theme()
+    private val service by manager.inputMethodService()
     private val windowManager: InputWindowManager by manager.must()
     private val commonKeyActionListener: CommonKeyActionListener by manager.must()
     private val popup: PopupComponent by manager.must()
 
     private lateinit var pickerLayout: PickerLayout
+    private var editor: EditorSessionTracker.Token? = null
+
+    internal fun isSymbolPickerForCurrentEditor(): Boolean = key == Key.Symbol && editor?.isCurrent() == true
 
     override fun enterAnimation(lastWindow: InputWindow): Transition? = null
 
@@ -101,6 +107,10 @@ class PickerWindow(
 
     private val keyActionListener = KeyActionListener { it, source ->
         when (it) {
+            KeyAction.ClosePickerAction -> {
+                if (windowManager.isAttached(this)) windowManager.attachWindow(KeyboardWindow)
+            }
+
             is KeyAction.LayoutSwitchAction -> {
                 // Switch to NumberKeyboard before attaching KeyboardWindow
                 (windowManager.getEssentialWindow(KeyboardWindow) as KeyboardWindow)
@@ -149,6 +159,7 @@ class PickerWindow(
     }
 
     override fun onAttached() {
+        editor = service.editorSession.capture()
         pickerLayout.symbolPanel.apply {
             // 重建同时会按当前字体配置重新绑定可见项
             attach()
@@ -158,6 +169,7 @@ class PickerWindow(
     }
 
     override fun onDetached() {
+        editor = null
         pickerLayout.symbolPanel.detach()
         popup.dismissAll()
     }

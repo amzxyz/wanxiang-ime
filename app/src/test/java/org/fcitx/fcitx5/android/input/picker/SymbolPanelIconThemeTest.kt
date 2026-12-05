@@ -21,7 +21,6 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
-import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
@@ -102,7 +101,7 @@ class SymbolPanelIconThemeTest {
             backspace.onRepeatListener!!.invoke(backspace)
             val source = KeyActionListener.Source.Keyboard
             val delete = KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace))
-            assertEquals(listOf(KeyAction.LayoutSwitchAction(TextKeyboard.Name) to source,
+            assertEquals(listOf(KeyAction.ClosePickerAction to source,
                 delete to source, delete to source), actions)
         }
     }
