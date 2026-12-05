@@ -101,7 +101,7 @@
     <string name="keyboard_library_author">作者</string>
     <string name="keyboard_library_alias">别名</string>
     <string name="keyboard_library_summary">创建与编辑键盘</string>
-    <string name="rime_schema_keyboard">键盘组</string>
+    <string name="rime_schema_keyboard">键盘组绑定</string>
     <string name="rime_schema_keyboard_default">默认（%1$s）</string>
     <string name="layout_editor_preview_regular">普通预览</string>
     <string name="layout_editor_preview_composing">输入中预览</string>

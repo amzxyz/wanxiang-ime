@@ -101,7 +101,7 @@
     <string name="keyboard_library_author">Author</string>
     <string name="keyboard_library_alias">Alias</string>
     <string name="keyboard_library_summary">Create and edit keyboards</string>
-    <string name="rime_schema_keyboard">Keyboard group</string>
+    <string name="rime_schema_keyboard">Keyboard group binding</string>
     <string name="rime_schema_keyboard_default">Default (%1$s)</string>
     <string name="layout_editor_preview_regular">Normal preview</string>
     <string name="layout_editor_preview_composing">Composing preview</string>
