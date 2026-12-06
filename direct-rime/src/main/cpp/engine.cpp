@@ -278,7 +278,7 @@ void Engine::stop() {
     api_->join_maintenance_thread();
     if (session_) api_->destroy_session(session_);
     session_ = 0; active_ = false; sessionProgram_.clear(); tabs_.clear();
-    selectedCode_.reset();
+    clearCodeChoices();
     api_->set_notification_handler(nullptr, nullptr);
     api_->finalize(); started_ = false;
 }
@@ -292,7 +292,7 @@ Gate Engine::gate(int64_t generation) const {
 }
 void Engine::clearSession() {
     invalidateStatusCache();
-    selectedCode_.reset();
+    clearCodeChoices();
     if (!session_) return;
     // Never learn or deliver unfinished input from the previous editor.
     api_->set_option(session_, "_no_learning", true);
@@ -373,6 +373,12 @@ bool Engine::setCodeChoiceSecondLayer(bool enabled) {
     owner();
     return std::exchange(codeChoiceSecondLayer_, enabled) != enabled;
 }
+void Engine::clearCodeChoices() {
+    selectedCode_.reset();
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+    picker_ = {};
+#endif
+}
 void Engine::rememberCodeChoice(const Tab& choice) {
     selectedCode_.reset();
     if (!RIME_API_AVAILABLE(api_, get_input)) return;
@@ -397,18 +403,25 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
     bool handled = action != 13;
     { CoreTrace core("rime.direct.action_core", timing_);
       switch (action) {
-    case 0: api_->clear_composition(session_); selectedCode_.reset(); break;
+    case 0: api_->clear_composition(session_); clearCodeChoices(); break;
     case 1: if (index >= 0) api_->select_candidate_on_current_page(session_, index); break;
     case 2: if (RIME_API_AVAILABLE(api_, change_page)) api_->change_page(session_, index < 0); break;
     case 3:
         handled = api_->select_schema(session_, value.c_str());
         if (handled) {
-            selectedCode_.reset();
+            clearCodeChoices();
             api_->set_option(session_, "ascii_mode", false);
         }
         break;
     case 4:
         handled = false;
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+        if (hasCodeChoiceGraph(api_)) {
+            if (index >= 0 && static_cast<size_t>(index) < tabs_.size())
+                handled = applyCodeChoice(tabs_[index]);
+            break;
+        }
+#endif
 #ifdef RIME_EVO_CODE_CHOICE_DETAILS
         if (index >= 0 && static_cast<size_t>(index) < tabs_.size() &&
             RIME_API_AVAILABLE(api_, select_code_choice)) {
@@ -423,7 +436,7 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
             api_->delete_candidate_on_current_page(session_, index);
         break;
     case 6:
-        selectedCode_.reset();
+        clearCodeChoices();
         setOption("ascii_mode", !api_->get_option(session_, "ascii_mode"));
         break;
     case 8: setOption(value, index != 0); break;
@@ -450,7 +463,9 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
     }
     default: throw std::invalid_argument("unknown direct Rime action");
       } }
-    return snapshot(generation, handled, inputStatistics);
+    const auto refresh = action == 13 ? ChoiceRefresh::Display
+        : (action == 4 && handled) ? ChoiceRefresh::Replacement : ChoiceRefresh::Context;
+    return snapshot(generation, handled, inputStatistics, refresh);
 }
 int64_t Engine::captureInputStatistics(bool requested) const {
     if (!requested || sessionNoLearning_ || !RIME_API_AVAILABLE(api_, get_input)) return -1;
@@ -550,14 +565,14 @@ void Engine::readStatus(Snapshot& result) {
         }
     }
 }
-Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatistics) {
+Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatistics, [[maybe_unused]] ChoiceRefresh refresh) {
     Trace trace("rime.direct.snapshot");
     Snapshot s; s.generation = generation; s.revision = revision_; s.handled = handled; s.gate = gate(generation);
     if (s.gate == Stale) return s;
     s.revision = ++revision_;
     if (s.gate != Ready) {
         invalidateStatusCache();
-        selectedCode_.reset();
+        clearCodeChoices();
         return s; // Gated keys are always swallowed, including release.
     }
     s.inputStatistics = inputStatistics;
@@ -591,6 +606,15 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
       } }
     std::vector<Tab> nextTabs;
     { TimedTrace tabsTrace("rime.direct.read_code_choices", timing_[4]);
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+      if (hasCodeChoiceGraph(api_)) {
+          if (!s.commit.empty()) clearCodeChoices();
+          nextTabs = positionedTabs(s.commit.empty() ? refresh : ChoiceRefresh::Context);
+      }
+#ifdef RIME_EVO_CODE_CHOICE_DETAILS
+      else
+#endif
+#endif
 #ifdef RIME_EVO_CODE_CHOICE_DETAILS
       if (RIME_API_AVAILABLE(api_, select_code_choice) &&
           RIME_API_AVAILABLE(api_, get_code_choice_details) &&
@@ -600,7 +624,7 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
               const auto& prefix = selectedCode_->inputPrefix;
               if (!input || !s.commit.empty() ||
                   std::strncmp(input, prefix.c_str(), prefix.size()) != 0) {
-                  selectedCode_.reset();
+                  clearCodeChoices();
               }
           }
           RimeCodeChoiceDetail* choices = nullptr;
@@ -620,8 +644,6 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
                       !utf16(label, decoded) || !utf16(replacement, decoded)) continue;
                   auto alias = safe(detail.display_code);
                   if (alias == label || !utf16(alias, decoded)) alias.clear();
-                  s.tabs.push_back(label);
-                  s.tabAliases.push_back(alias);
                   nextTabs.push_back({std::move(label), std::move(replacement),
                                       choice.start, choice.end, std::move(alias)});
               }
@@ -634,6 +656,10 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
         ++tabsRevision_;
     }
     s.tabsRevision = tabsRevision_;
+    for (const auto& tab : tabs_) {
+        s.tabs.push_back(tab.label);
+        s.tabAliases.push_back(tab.alias);
+    }
     { TimedTrace statusTrace("rime.direct.read_status", timing_[3]); readStatus(s); }
     s.optionsRevision = optionsRevision_.load();
     return s;

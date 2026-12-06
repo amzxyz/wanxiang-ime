@@ -30,13 +30,18 @@ struct Tab {
     std::string label, replacement;
     size_t start, end;
     std::string alias;
+    std::vector<Tab> refinements{};
     bool operator==(const Tab& other) const {
         return label == other.label && replacement == other.replacement &&
                start == other.start && end == other.end &&
-               alias == other.alias;
+               alias == other.alias && refinements == other.refinements;
     }
 };
 struct RawInput { std::string text; int caret; };
+
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+bool hasCodeChoiceGraph(RimeApi* api);
+#endif
 
 class Engine {
 public:
@@ -93,11 +98,30 @@ private:
     };
     void owner() const;
     Gate gate(int64_t generation) const;
-    Snapshot snapshot(int64_t generation, bool handled = true, int64_t inputStatistics = -1);
+    enum class ChoiceRefresh { Context, Display, Replacement };
+    Snapshot snapshot(int64_t generation, bool handled = true, int64_t inputStatistics = -1,
+                      ChoiceRefresh refresh = ChoiceRefresh::Context);
     void invalidateStatusCache();
     void readStatus(Snapshot& snapshot);
     int64_t captureInputStatistics(bool requested) const;
     void rememberCodeChoice(const Tab& choice);
+    void clearCodeChoices();
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+    bool applyCodeChoice(const Tab& choice);
+    std::vector<Tab> positionedTabs(ChoiceRefresh refresh);
+    struct PickedCode {
+        size_t start, end;
+        bool usesFollowingByte;
+        std::vector<Tab> refinements;
+    };
+    struct {
+        std::string input;  // Raw bytes belonging to the displayed snapshot.
+        size_t caret = 0;
+        int64_t optionsRevision = -1;
+        std::vector<PickedCode> selected;
+        std::vector<Tab> primary;
+    } picker_;
+#endif
     void clearSession();
     void initialize(bool fullCheck);
     std::vector<std::string> runtimeSettingGroups(const std::string& schema);

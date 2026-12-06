@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "engine-library.h"
+#include "engine.h"
 
 #include <android/dlext.h>
 #include <dlfcn.h>
@@ -229,11 +230,16 @@ EngineLibraryInfo validate(RimeApi* api) {
     capability(RIME_API_AVAILABLE(api, user_config_open) && RIME_API_AVAILABLE(api, config_set_bool),
                "user-config");
     capability(RIME_API_AVAILABLE(api, find_module), "modules");
+    bool inputTabs = false;
 #ifdef RIME_EVO_CODE_CHOICE_DETAILS
-    capability(RIME_API_AVAILABLE(api, get_code_choice_details) &&
-                   RIME_API_AVAILABLE(api, free_code_choice_details) &&
-                   RIME_API_AVAILABLE(api, select_code_choice), "input-tabs");
+    inputTabs = RIME_API_AVAILABLE(api, get_code_choice_details) &&
+                RIME_API_AVAILABLE(api, free_code_choice_details) &&
+                RIME_API_AVAILABLE(api, select_code_choice);
 #endif
+#ifdef RIME_EVO_CODE_CHOICE_GRAPH
+    inputTabs = inputTabs || hasCodeChoiceGraph(api);
+#endif
+    capability(inputTabs, "input-tabs");
     return result;
 }
 
