@@ -1062,15 +1062,14 @@ class LayoutDataManager(private val context: Context) {
         when (type) {
             "AlphabetKey" -> {
                 val main = key["main"] as? String
-                val alt = key["alt"] as? String
+                val alt = key["alt"]
                 if (main.isNullOrBlank()) {
                     errors.add("布局 \"$layoutName\" 第 ${rowIndex + 1} 行第 ${keyIndex + 1} 个键 (AlphabetKey) 缺少 main 字段")
                 } else if (main.length != 1) {
                     errors.add("布局 \"$layoutName\" 第 ${rowIndex + 1} 行第 ${keyIndex + 1} 个键 (AlphabetKey) 的 main 字段必须是单个字符")
                 }
-                if (alt.isNullOrBlank()) {
-                    errors.add("布局 \"$layoutName\" 第 ${rowIndex + 1} 行第 ${keyIndex + 1} 个键 (AlphabetKey) 缺少 alt 字段")
-                } else if (alt.length != 1) {
+                // The secondary character is optional; directional swipe actions are independent.
+                if (alt != null && (alt !is String || alt.length > 1)) {
                     errors.add("布局 \"$layoutName\" 第 ${rowIndex + 1} 行第 ${keyIndex + 1} 个键 (AlphabetKey) 的 alt 字段必须是单个字符")
                 }
             }
