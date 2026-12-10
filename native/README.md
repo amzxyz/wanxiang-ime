@@ -10,4 +10,6 @@ Debug 与 Release CI 在每次运行开始时分别解析 librime-evo、librime-
 
 构建步骤见 `.github/workflows/release.yml`，源码构建脚本为 `tools/build-evo-sdk.py`。审计工具 `tools/verify-direct-rime-apk.py` 与 `tools/audit-direct-rime-link.py` 校验 APK 与真实静态链接输入。APK 内的 `assets/bundled/rime-sdk-manifest.json` 记录内核来源。
 
+使用内置日志的 EVO SDK 在清单中标记 `logging_backend: builtin`，构建、校验和链接均按这一配置处理。旧 SDK 沿用 `libspdlog.a`。
+
 `rime-prelude` 子模块提供标点与快捷键预设；用户可在「切换引擎」中授权已安装且兼容的引擎提供 APK。

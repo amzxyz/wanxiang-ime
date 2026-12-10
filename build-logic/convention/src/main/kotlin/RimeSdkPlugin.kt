@@ -63,7 +63,8 @@ internal data class RimeSdkManifest(
     val files: Map<String, String>,
     val development: Boolean = false,
     val source_tree: String? = null,
-    val engine_family: String? = null
+    val engine_family: String? = null,
+    val logging_backend: String? = null
 )
 
 @Serializable
@@ -183,8 +184,19 @@ internal object RimeSdkArchive {
         require(manifest.engine_family == null || manifest.engine_family == "evo") {
             "Unsupported development SDK engine family"
         }
-        val requiredLibraries = if (manifest.engine_family == "evo")
+        val builtinLogging = manifest.logging_backend == "builtin"
+        require(manifest.logging_backend == null || manifest.logging_backend == "spdlog" ||
+            (builtinLogging && manifest.engine_family == "evo")) {
+            "Unsupported SDK logging backend"
+        }
+        if (builtinLogging) {
+            require(manifest.files.keys.none { it.startsWith("spdlog/") }) {
+                "SDK with built-in logging contains spdlog"
+            }
+        }
+        val engineLibraries = if (manifest.engine_family == "evo")
             libraries - setOf("lua", "opencc") else libraries
+        val requiredLibraries = if (builtinLogging) engineLibraries - "spdlog" else engineLibraries
         for (abi in manifest.abis) {
             for ((library, filename) in requiredLibraries) require("$library/$abi/lib/$filename" in manifest.files)
             require("librime/$abi/include/rime_api.h" in manifest.files)

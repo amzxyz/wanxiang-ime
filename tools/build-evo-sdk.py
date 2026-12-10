@@ -108,6 +108,7 @@ def main():
     abi = args.abi
     commit = git(core, "rev-parse", "HEAD")
     tree = git(core, "rev-parse", "HEAD^{tree}")
+    uses_spdlog = bool(git(core, "ls-tree", "HEAD", "deps/spdlog"))
     plugin = core / "plugins/lua"
     lua_commit = git(plugin, "rev-parse", "HEAD")
     octagram_commit = git(core / "plugins/octagram", "rev-parse", "HEAD")
@@ -178,7 +179,8 @@ def main():
             f"-DLUAJIT_ANDROID_CC={target_cc}", f"-Dluajit_host_cc={host_cc}",
             "-DCMAKE_CXX_FLAGS=-DBOOST_ALL_NO_EMBEDDED_GDB_SCRIPTS",
             *flags)
-        run(cmake, "--build", build, "--parallel", "2", "--target", "rime-static", "spdlog")
+        targets = ["rime-static", "spdlog"] if uses_spdlog else ["rime-static"]
+        run(cmake, "--build", build, "--parallel", "2", "--target", *targets)
         run(cmake, "--install", build)
         header = install / "include/rime_api.h"
         if "#define RIME_EVO_CODE_CHOICES 1" not in header.read_text():
@@ -194,16 +196,19 @@ def main():
         libdir = output / "librime" / abi / "lib"
         libdir.mkdir(parents=True)
         shutil.copy2(install / "lib/librime.a", libdir / "librime.a")
-        spdlog = list(build.rglob("libspdlog.a"))
-        if len(spdlog) != 1:
-            raise RuntimeError("Cannot locate freshly built spdlog archive")
-        spdlog_dir = output / "spdlog" / abi / "lib"
-        spdlog_dir.mkdir(parents=True)
-        shutil.copy2(spdlog[0], spdlog_dir / "libspdlog.a")
-        shutil.copytree(core / "deps/spdlog/include", output / "spdlog" / abi / "include")
-        archives = [libdir / "librime.a", spdlog_dir / "libspdlog.a"] + [
+        archives = [libdir / "librime.a"]
+        if uses_spdlog:
+            spdlog = list(build.rglob("libspdlog.a"))
+            if len(spdlog) != 1:
+                raise RuntimeError("Cannot locate freshly built spdlog archive")
+            spdlog_dir = output / "spdlog" / abi / "lib"
+            spdlog_dir.mkdir(parents=True)
+            shutil.copy2(spdlog[0], spdlog_dir / "libspdlog.a")
+            shutil.copytree(core / "deps/spdlog/include", output / "spdlog" / abi / "include")
+            archives.append(spdlog_dir / "libspdlog.a")
+        archives.extend(
             output / name / abi / "lib" / filename for name, filename in dependency_names.items()
-        ]
+        )
         for archive in archives:
             run(tools / "llvm-strip", "--strip-unneeded", archive)
         probe = work / "probe.cc"
@@ -224,11 +229,14 @@ def main():
         "link_smoke_test": "passed",
     }, indent=2) + "\n")
     files = {p.relative_to(output).as_posix(): digest(p) for p in sorted(output.rglob("*")) if p.is_file()}
-    (output / "sdk-manifest.json").write_text(json.dumps({
+    manifest = {
         "schema_version": 1, "engine_family": "evo", "development": True,
         "librime_commit": commit, "upstream_commit": commit, "source_tree": tree, "abis": [abi],
         "sources_lock_sha256": dependency_manifest["sources_lock_sha256"], "files": files,
-    }, indent=2) + "\n")
+    }
+    if not uses_spdlog:
+        manifest["logging_backend"] = "builtin"
+    (output / "sdk-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Built EVO {commit}, Lua {lua_commit}, {abi}: {output}")
 
 

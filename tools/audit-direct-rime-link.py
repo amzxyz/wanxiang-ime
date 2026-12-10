@@ -60,6 +60,11 @@ def audit_map(path, cache, prebuilt):
     libraries = PREBUILT if manifest.get("engine_family") != "evo" else {
         lib: name for lib, name in PREBUILT.items() if lib not in {"lua", "opencc"}
     }
+    logging_backend = manifest.get("logging_backend")
+    if logging_backend == "builtin" and manifest.get("engine_family") == "evo":
+        libraries.pop("spdlog")
+    else:
+        assert logging_backend in (None, "spdlog"), f"Unsupported logging backend: {logging_backend}"
     expected = {(prebuilt / lib / abi / "lib" / name).resolve(): lib for lib, name in libraries.items()}
     ndk = Path(cache["CMAKE_ANDROID_NDK"]).resolve()
     contributions = defaultdict(set)

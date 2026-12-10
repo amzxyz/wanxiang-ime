@@ -184,6 +184,30 @@ class RimeSdkArchiveTest {
         }
     }
 
+    @Test fun evoSdkUsesTheLoggingBackendDeclaredInItsManifest() {
+        val source = developmentFixture()
+        val file = File(source, "sdk-manifest.json")
+        val legacy = Json.decodeFromString<RimeSdkManifest>(file.readText()).copy(engine_family = "evo")
+        val abi = "arm64-v8a"
+        val archive = "spdlog/$abi/lib/libspdlog.a"
+        val legacyOutput = temporary.newFolder()
+        file.writeText(Json.encodeToString(legacy))
+        RimeSdkArchive.copyDevelopment(source, legacyOutput, listOf(abi))
+        assertTrue(File(legacyOutput, archive).isFile)
+
+        val withoutSpdlog = legacy.copy(files = legacy.files.filterKeys { !it.startsWith("spdlog/") })
+        file.writeText(Json.encodeToString(withoutSpdlog))
+        assertThrows(IllegalArgumentException::class.java) {
+            RimeSdkArchive.copyDevelopment(source, temporary.newFolder(), listOf(abi))
+        }
+
+        val builtinOutput = temporary.newFolder()
+        file.writeText(Json.encodeToString(withoutSpdlog.copy(logging_backend = "builtin")))
+        RimeSdkArchive.copyDevelopment(source, builtinOutput, listOf(abi))
+        assertTrue(File(builtinOutput, "librime/$abi/lib/librime.a").isFile)
+        assertFalse(File(builtinOutput, archive).exists())
+    }
+
     @Test fun releaseEvoLockRejectsOtherCoreAndPluginRevisions() {
         val source = developmentFixture()
         val manifestFile = File(source, "sdk-manifest.json")
