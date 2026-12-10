@@ -309,7 +309,7 @@ internal object RimeResourceImports {
     }
 
     /** Check actual native output while the installation can still be rolled back. */
-    fun verifyDeployment(user: File, shared: File, request: Request) {
+    fun verifyDeployment(user: File, shared: File, request: Request, previousReference: String? = null) {
         if (request.target.kind.field == null || request.action == Action.DELETE_ASSET) return
         val yaml = WanxiangYaml()
         val target = request.target
@@ -317,18 +317,13 @@ internal object RimeResourceImports {
         val owners = docs.filter { doc -> doc.scheme.resources.any { it.kind == target.kind && it.symbol == target.symbol } }
         require(owners.any { it.scheme.id == target.scheme }) { "部署后构建资源已不存在" }
         val data = manifest(user.canonicalFile)
-        // A deleted unreferenced asset may no longer have a manifest record. Its
-        // previous location is supplied by the caller for DELETE below.
-        val ref = data.assets.firstOrNull { it.kind == target.kind && it.file == request.file }
+        val ref = previousReference ?: data.assets.firstOrNull { it.kind == target.kind && it.file == request.file }
             ?.let(::assetReference) ?: reference(target.kind, request.file)
         val expected = request.action in setOf(Action.IMPORT, Action.ATTACH, Action.ENABLE)
         for (owner in owners) {
             val resource = owner.scheme.resources.first { it.kind == target.kind && it.symbol == target.symbol }
             val actual = refs(yaml, owner.effective, resource)
-            val legacyDownloadedRef = if (target.kind == Kind.DICTIONARY && request.action == Action.DELETE &&
-                data.assets.none { it.kind == target.kind && it.file == request.file })
-                "dicts/${request.file.removeSuffix(target.kind.suffix)}" else null
-            require(if (expected) ref in actual else ref !in actual && (legacyDownloadedRef == null || legacyDownloadedRef !in actual)) {
+            require(if (expected) ref in actual else ref !in actual) {
                 "${owner.scheme.name} 的资源挂载未按预期生效，已取消操作"
             }
         }
@@ -339,7 +334,8 @@ internal object RimeResourceImports {
     /** Only stage explicit patch nodes. Existing declarations are read from the
      * deployed view; a newly downloaded source can declare a new owner literally.
      * The actual compiled result is verified before committing the transaction. */
-    fun prepareWanxiangExtras(user: File, shared: File, payload: File, selected: List<String>): ExtraMount? {
+    fun prepareWanxiangExtras(user: File, shared: File, payload: File, selected: List<String>,
+                              protection: WanxiangProtection = WanxiangProtection(WanxiangProtection.DEFAULT)): ExtraMount? {
         val root = user.canonicalFile
         val staged = payload.canonicalFile
         val files = selected.distinct().map { id ->
@@ -357,11 +353,19 @@ internal object RimeResourceImports {
             .map { assetReference(old.assets, it.kind, it.file) }.toSet()
         for (file in files) {
             val existing = assets.firstOrNull { it.kind == resource.kind && it.file.equals(file, ignoreCase = true) }
-            require(existing == null || existing.downloaded && existing.file == file) {
-                "已存在同名手动导入词库：$file，请取消自动挂载或先整理词库管理中的同名资源"
-            }
+            require(existing == null || existing.file == file) { "已存在大小写不同的同名词库：$file" }
             val input = WanxiangPayload.child(staged, "dicts/$file")
-            val asset = Asset(resource.kind, file, assetName(resource.kind, file, input), downloaded = true)
+            val asset = Asset(resource.kind, file, assetName(resource.kind, file, input),
+                downloaded = existing?.downloaded ?: true)
+            if (!asset.downloaded) {
+                // An explicitly selected official download updates the same library asset,
+                // not a duplicate pack. Keep the user's previously chosen storage path.
+                val path = assetPath(asset)
+                require(!protection.protects(root, path)) { "$file 已被保护规则保留，请关闭自动挂载或调整保护规则" }
+                val destination = WanxiangPayload.child(staged, path)
+                FileUtil.writeAtomically(destination) { out -> input.inputStream().use { it.copyTo(out) } }
+                check(input.delete()) { "无法移除重复暂存的词库：$file" }
+            }
             if (existing != null) assets.remove(existing)
             assets += asset
             bindings.removeAll { it.kind == resource.kind && it.symbol == resource.symbol && it.file == file }
@@ -599,6 +603,10 @@ internal object RimeResourceImports {
         val manifestText = json.encodeToString(Manifest.serializer(), updated)
         require(manifestText.toByteArray().size <= MAX_METADATA)
         FileUtil.writeAtomically(WanxiangPayload.child(payload, MANIFEST), manifestText)
-        return PreparedRimeInstall(root, payload, RimeInstallPolicy.CUSTOM_UPDATE, deletes.toList())
+        val resourceReference = if (kind.field != null)
+            (assets.firstOrNull { it.kind == kind && it.file == file } ?: existing)?.let(::assetReference)
+            else null
+        return PreparedRimeInstall(root, payload, RimeInstallPolicy.CUSTOM_UPDATE, deletes.toList(),
+            resourceReference = resourceReference)
     }
 }

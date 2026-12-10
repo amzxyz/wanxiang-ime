@@ -52,8 +52,12 @@ class RimeResourceImportsTest {
             Request(Target("test", user.canonicalPath, scheme, symbol, kind), action, file)))
         WanxiangUpdateTransaction.install(plan.user, plan.payload, activate, {},
             generic = true, deletions = plan.deletions)
-        // The real transaction calls Rime. These tests have no native engine, so
-        // supply its expected output for the simple append directives under test.
+        compileFixture(user)
+        RimeResourceImports.verifyDeployment(user, shared, Request(Target("test", user.canonicalPath, scheme, symbol, kind), action, file), plan.resourceReference)
+    }
+
+    // A fixture for simple native append directives, never used in production.
+    private fun compileFixture(user: File) {
         user.listFiles().orEmpty().filter { it.name.endsWith(".schema.yaml") }.forEach { source ->
             val root = yaml.rimeDocument(source.readText())
             val custom = File(user, source.name.removeSuffix(".schema.yaml") + ".custom.yaml")
@@ -70,7 +74,6 @@ class RimeResourceImportsTest {
             }
             put(user, "build/${source.name}", yaml.dump(root))
         }
-        RimeResourceImports.verifyDeployment(user, shared, Request(Target("test", user.canonicalPath, scheme, symbol, kind), action, file))
     }
 
     private fun list(text: String, key: String): List<String> {
@@ -379,6 +382,86 @@ class RimeResourceImportsTest {
         val scheme = RimeResourceImports.catalog("test", user, shared).schemes.single()
         assertTrue(scheme.resources.isEmpty())
         assertTrue(scheme.error.isNotBlank())
+    }
+
+    @Test fun officialExtrasMountInEverySharedDictionaryAndRemainManageable() {
+        val user = temp.newFolder()
+        val shared = temp.newFolder()
+        schema(user, "wanxiang", "\$wanxiang")
+        schema(user, "wanxiang_9key", "\$wanxiang")
+        schema(user, "wanxiang_english", "\$wanxiang_english")
+        val key = "build/\$wanxiang/packs/+"
+        put(user, "wanxiang.custom.yaml", "patch:\n  menu/page_size: 7\n  $key: [personal]\n")
+        val source = "---\r\nname: yixue\r\n...\r\n女儿\tnǚ ér\t100\r\n"
+        repeat(2) {
+            val payload = temp.newFolder()
+            put(payload, "dicts/yixue.dict.yaml", source)
+            // Selected but not downloaded (404) must not be mounted.
+            val mount = requireNotNull(RimeResourceImports.prepareWanxiangExtras(user, shared, payload, listOf("yixue", "missing")))
+            assertEquals(setOf("wanxiang", "wanxiang_9key"), mount.owners)
+            assertEquals(listOf("dicts/yixue"), mount.references)
+            WanxiangUpdateTransaction.install(user, payload, {
+                compileFixture(user)
+                RimeResourceImports.verifyWanxiangExtras(user, shared, mount)
+            }, {}, generic = true)
+            assertArrayEquals(source.toByteArray(), File(user, "dicts/yixue.dict.yaml").readBytes())
+            assertEquals(listOf("personal", "dicts/yixue"), list(File(user, "wanxiang.custom.yaml").readText(), key))
+            assertEquals(listOf("dicts/yixue"), list(File(user, "wanxiang_9key.custom.yaml").readText(), key))
+            assertFalse(File(user, "wanxiang_english.custom.yaml").exists())
+            assertTrue(File(user, "wanxiang.custom.yaml").readText().contains("menu/page_size: 7"))
+        }
+        val asset = RimeResourceImports.catalog("test", user, shared).manifest.assets.single()
+        assertTrue(asset.downloaded)
+        assertTrue(RimeResourceImports.catalog("test", user, shared).missingAssets.isEmpty())
+        apply(user, shared, "wanxiang", "\$wanxiang", Kind.DICTIONARY, Action.DISABLE, "yixue.dict.yaml")
+        assertEquals(listOf("personal"), list(File(user, "wanxiang.custom.yaml").readText(), key))
+        assertTrue(File(user, "dicts/yixue.dict.yaml").isFile)
+        apply(user, shared, "wanxiang_9key", "\$wanxiang", Kind.DICTIONARY, Action.ENABLE, "yixue.dict.yaml")
+        assertEquals(listOf("dicts/yixue"), list(File(user, "wanxiang_9key.custom.yaml").readText(), key))
+        apply(user, shared, "wanxiang", "\$wanxiang", Kind.DICTIONARY, Action.DELETE, "yixue.dict.yaml")
+        assertFalse(File(user, "dicts/yixue.dict.yaml").exists())
+        assertTrue(RimeResourceImports.catalog("test", user, shared).manifest.assets.isEmpty())
+    }
+
+    @Test fun sameNamedImportedExtraReusesItsExistingPackInsteadOfCreatingADuplicate() {
+        val user = temp.newFolder()
+        val shared = temp.newFolder()
+        schema(user, "wanxiang", "\$wanxiang")
+        val file = "yixue.dict.yaml"
+        val original = "---\nname: yixue\n...\n旧\tjiù\t1\n"
+        apply(user, shared, "wanxiang", "\$wanxiang", Kind.DICTIONARY, Action.IMPORT, file, original)
+        val payload = temp.newFolder()
+        val updated = original.replace("旧\tjiù", "新\txīn")
+        put(payload, "dicts/$file", updated)
+        val mount = requireNotNull(RimeResourceImports.prepareWanxiangExtras(user, shared, payload, listOf("yixue")))
+        assertEquals(listOf("resource_imports/dictionary/yixue"), mount.references)
+        WanxiangUpdateTransaction.install(user, payload, {
+            compileFixture(user)
+            RimeResourceImports.verifyWanxiangExtras(user, shared, mount)
+        }, {}, generic = true)
+        assertFalse(File(user, "dicts/$file").exists())
+        assertEquals(updated, File(user, "resource_imports/dictionary/$file").readText())
+        assertEquals(1, RimeResourceImports.catalog("test", user, shared).manifest.assets.size)
+    }
+
+    @Test fun failedNativeMountVerificationRollsBackBothDownloadAndPatch() {
+        val user = temp.newFolder()
+        val shared = temp.newFolder()
+        schema(user, "wanxiang", "\$wanxiang")
+        val payload = temp.newFolder()
+        val before = "patch: {'menu/page_size': 7}\n"
+        put(user, "wanxiang.custom.yaml", before)
+        put(payload, "dicts/yixue.dict.yaml", "---\nname: yixue\n...\n字\tzì\t1\n")
+        val mount = requireNotNull(RimeResourceImports.prepareWanxiangExtras(user, shared, payload, listOf("yixue")))
+        assertTrue(runCatching {
+            WanxiangUpdateTransaction.install(user, payload, {
+                // Do not publish the requested pack in the native output.
+                RimeResourceImports.verifyWanxiangExtras(user, shared, mount)
+            }, {}, generic = true)
+        }.isFailure)
+        assertEquals(before, File(user, "wanxiang.custom.yaml").readText())
+        assertFalse(File(user, "dicts/yixue.dict.yaml").exists())
+        assertFalse(File(user, "resource_imports/manifest.json").exists())
     }
 
 }

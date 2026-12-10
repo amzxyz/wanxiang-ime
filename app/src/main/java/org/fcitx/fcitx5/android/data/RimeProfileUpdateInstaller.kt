@@ -15,6 +15,7 @@ internal data class PreparedRimeInstall(
     val policy: RimeInstallPolicy,
     val deletions: List<String> = emptyList(),
     val extraMount: RimeResourceImports.ExtraMount? = null,
+    val resourceReference: String? = null,
 )
 
 /**

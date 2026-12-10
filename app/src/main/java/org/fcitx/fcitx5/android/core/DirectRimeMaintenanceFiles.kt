@@ -73,7 +73,8 @@ internal object DirectRimeMaintenanceFiles {
             "wanxiang-updates/$id/payload",
         )
         val selection = WanxiangUpdates.jobSelection(context, id)
-        WanxiangProtection(selection.protection).filter(payload, directConfig.user)
+        val protection = WanxiangProtection(selection.protection)
+        protection.filter(payload, directConfig.user)
         if (payload.walkTopDown().none { it.isFile }) return null
         // Validate remote payload with the original narrow allowlist before adding
         // locally generated patch/manifest data. User protection still filters downloads.
@@ -81,7 +82,7 @@ internal object DirectRimeMaintenanceFiles {
             require(WanxiangPayload.resource(it.relativeTo(payload).invariantSeparatorsPath, allowOverrides = true))
         }
         val mount = if (selection.autoMountExtras == true && selection.components != null)
-            RimeResourceImports.prepareWanxiangExtras(directConfig.user, shared, payload, selection.extraDictionaries)
+            RimeResourceImports.prepareWanxiangExtras(directConfig.user, shared, payload, selection.extraDictionaries, protection)
             else null
         return PreparedRimeInstall(directConfig.user, payload,
             if (mount == null) RimeInstallPolicy.WANXIANG_UPDATE else RimeInstallPolicy.CUSTOM_UPDATE,

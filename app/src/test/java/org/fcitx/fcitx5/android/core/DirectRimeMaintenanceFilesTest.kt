@@ -131,4 +131,28 @@ class DirectRimeMaintenanceFilesTest {
             RawConfig("RequestId", wanxiangId.toString()),
         ))))
     }
+    @Test fun automaticMountIsOptInForQueuedJobsAndProtectionIsAppliedBeforeMounting() {
+        val context = context()
+        val config = DirectRimeConfig(context).apply { load() }
+        File(config.user, "wanxiang.schema.yaml").writeText(
+            "schema: {schema_id: wanxiang}\nbuild: {\$wanxiang: {type: dictionary}}\n")
+        for (enabled in listOf(null, false, true)) {
+            val id = UUID.randomUUID()
+            val job = WanxiangUpdates.directory(context, id).apply { mkdirs() }
+            File(job, "selection.json").writeText(Json.encodeToString(WanxiangSelection(
+                components = emptyList(), extraDictionaries = listOf("yixue"), autoMountExtras = enabled)))
+            File(job, "payload/dicts/yixue.dict.yaml").apply {
+                parentFile!!.mkdirs()
+                writeText("---\nname: yixue\n...\n女儿\tnǚ ér\t100\n")
+            }
+            val plan = requireNotNull(DirectRimeMaintenanceFiles.prepareWanxiangUpdate(context, config,
+                RawConfig(arrayOf(RawConfig("Profile", config.current), RawConfig("Path", config.user.canonicalPath),
+                    RawConfig("RequestId", id.toString())))))
+            assertEquals(enabled == true, plan.extraMount != null)
+            assertEquals(enabled == true, File(plan.payload, "wanxiang.custom.yaml").isFile)
+            assertEquals(enabled == true, File(plan.payload, "resource_imports/manifest.json").isFile)
+            assertEquals(true, File(plan.payload, "dicts/yixue.dict.yaml").isFile)
+        }
+    }
+
 }
