@@ -83,8 +83,8 @@ internal object RimeResourceImports {
 
     private fun text(node: org.yaml.snakeyaml.nodes.Node?) = (node as? ScalarNode)?.value.orEmpty()
 
-    /** Effective deployed declarations are authoritative for includes; a plain undeployed
-     * schema can also be discovered. Never guess what an unresolved build directive declares. */
+    /** Resource declarations come exclusively from Rime's compiled configurations.
+     * Source/custom files are read only to edit literal patch nodes and protect user files. */
     private fun documents(user: File, shared: File, yaml: WanxiangYaml, strict: Boolean = true): List<Document> {
         val names = (user.listFiles().orEmpty().asList() + shared.listFiles().orEmpty().asList())
             .filter { it.isFile && it.name.endsWith(".schema.yaml") && !it.name.startsWith('.') }
@@ -97,18 +97,15 @@ internal object RimeResourceImports {
                 require(id.isNotBlank() && id.none { it.isISOControl() || it == ':' || it == '/' || it == '\\' })
                 val customFile = WanxiangPayload.child(user, "$id.custom.yaml")
                 val built = WanxiangPayload.child(user, "build/$name")
-                // Display the deployed resource declaration even if source/custom files have
-                // subsequently been edited. Mutations still require the original freshness checks.
-                val fresh = built.isFile && (!strict || (built.lastModified() >= source.lastModified() &&
-                    (!customFile.isFile || built.lastModified() >= customFile.lastModified())))
-                // Display uses the compiled config whenever available, just as Rime does.
-                // Read source/custom files only for a fallback or for an actual mutation.
-                val readSource = strict || !fresh
-                val customText = if (readSource)
+                require(built.isFile) { "方案 $id 尚无已部署配置，请重新部署" }
+                if (strict) require(built.lastModified() >= source.lastModified() &&
+                    (!customFile.isFile || built.lastModified() >= customFile.lastModified())) {
+                    "方案 $id 已修改但尚未部署，请先重新部署"
+                }
+                val customText = if (strict)
                     customFile.takeIf(File::isFile)?.let(WanxiangAdvancedFiles::read).orEmpty() else ""
-                val sourceNode = if (readSource) yaml.rimeDocument(WanxiangAdvancedFiles.read(source)) else yaml.mapping()
-                val effective = if (fresh) yaml.rimeDocument(WanxiangAdvancedFiles.read(built))
-                    else yaml.literalView(sourceNode, yaml.document(customText))
+                val sourceNode = if (strict) yaml.rimeDocument(WanxiangAdvancedFiles.read(source)) else yaml.mapping()
+                val effective = yaml.rimeDocument(WanxiangAdvancedFiles.read(built))
                 val build = yaml.member(effective, "build")
                 val map = build as? MappingNode
                 val incomplete = map?.value?.any {
@@ -270,8 +267,13 @@ internal object RimeResourceImports {
         val oldKeys = listOf(field, replace, append).filter { yaml.member(patch, it) != null }
         require(oldKeys.count { it != append } <= 1) { "资源存在重复的替换补丁" }
         val remove = before + after
-        // Rime applies /+ before /=; an explicit replacement must retain the managed entries.
-        val destination = if (replace in oldKeys) replace else append
+        // Edit an existing literal list in place, or create a native append directive.
+        // Do not infer the outcome of competing append/replacement operators.
+        require(oldKeys.size <= 1) { "资源同时存在追加和替换补丁，请先整理该字段" }
+        require(patch.value.none { yaml.key(it.keyNode).startsWith("__") }) {
+            "资源补丁包含外部调和指令，请先整理该字段"
+        }
+        val destination = oldKeys.singleOrNull() ?: append
         for (key in oldKeys) {
             val node = yaml.member(patch, key) as? SequenceNode
                 ?: error("${resource.label} 的资源补丁不是列表")
@@ -286,7 +288,27 @@ internal object RimeResourceImports {
         }
         if (patch.value.isEmpty()) yaml.put(root, "patch", null)
         if (yaml.equivalent(root, yaml.document(original))) return original
-        return yaml.dump(root).also { yaml.document(it) }
+        return yaml.dump(root).also {
+            require(yaml.equivalent(root, yaml.document(it))) { "补丁序列化前后节点不一致，已取消写入" }
+        }
+    }
+
+    /** Check actual native output while the installation can still be rolled back. */
+    fun verifyDeployment(user: File, shared: File, request: Request) {
+        if (request.target.kind.field == null || request.action == Action.DELETE_ASSET) return
+        val yaml = WanxiangYaml()
+        val target = request.target
+        val docs = documents(user.canonicalFile, shared.canonicalFile, yaml)
+        val owners = docs.filter { doc -> doc.scheme.resources.any { it.kind == target.kind && it.symbol == target.symbol } }
+        require(owners.any { it.scheme.id == target.scheme }) { "部署后构建资源已不存在" }
+        val ref = reference(target.kind, request.file)
+        val expected = request.action in setOf(Action.IMPORT, Action.ATTACH, Action.ENABLE)
+        for (owner in owners) {
+            val resource = owner.scheme.resources.first { it.kind == target.kind && it.symbol == target.symbol }
+            require((ref in refs(yaml, owner.effective, resource)) == expected) {
+                "${owner.scheme.name} 的资源挂载未按预期生效，已取消操作"
+            }
+        }
     }
 
     fun job(root: File, id: UUID) = WanxiangPayload.child(root.canonicalFile, id.toString())

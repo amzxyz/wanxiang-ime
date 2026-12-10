@@ -7,6 +7,7 @@
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <set>
 #include <rime_levers_api.h>
 #include <stdexcept>
 #include <string_view>
@@ -270,6 +271,30 @@ void Engine::initialize(bool fullCheck) {
     const bool noWork = !fullCheck && !launched && result == MaintenanceResult::Requested;
     deployFailed_.store(!noWork && (!launched || result != MaintenanceResult::Succeeded));
     if (result == MaintenanceResult::Failed) acceptPartialDeployment();
+    // A workspace deployment compiles the enabled schemas. The resource manager also
+    // needs the real, reconciled declarations of inactive schemas sharing a build
+    // resource name. Compile their configurations with Rime's own compiler, without
+    // selecting those schemas or building their dictionaries. Never do this on a
+    // no-work startup, a settings page visit or a user dictionary sync.
+    if (result == MaintenanceResult::Succeeded && RIME_API_AVAILABLE(api_, deploy_config_file)) {
+        namespace fs = std::filesystem;
+        std::set<std::string> files;
+        for (const auto& directory : {shared_, user_}) {
+            std::error_code ec;
+            for (fs::directory_iterator it(fs::path(directory), ec), end;
+                 !ec && it != end; it.increment(ec)) {
+                std::error_code typeError;
+                if (!it->is_regular_file(typeError)) continue;
+                const auto name = it->path().filename().string();
+                constexpr std::string_view suffix = ".schema.yaml";
+                if (name.size() > suffix.size() &&
+                    name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+                    files.insert(name);
+            }
+        }
+        for (const auto& name : files)
+            api_->deploy_config_file(name.c_str(), "schema/version");
+    }
 }
 void Engine::stop() {
     owner();

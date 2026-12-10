@@ -31,7 +31,7 @@ class RimeResourceImportsTest {
     }
 
     private fun schema(user: File, id: String, symbol: String, kind: String = "dictionary", label: String? = null) {
-        put(user, "$id.schema.yaml", buildString {
+        val source = put(user, "$id.schema.yaml", buildString {
             append("schema:\n  schema_id: $id\n  name: $id\nbuild:\n  $symbol:\n    type: $kind\n")
             if (label != null) append("    label: $label\n")
             when (kind) {
@@ -40,6 +40,8 @@ class RimeResourceImportsTest {
                 "auxiliary" -> append("    aux: {}\n")
             }
         })
+        // This fixture stands in for the native compiled configuration.
+        put(user, "build/$id.schema.yaml", source.readText())
     }
 
     private fun apply(user: File, shared: File, scheme: String, symbol: String, kind: Kind,
@@ -50,6 +52,25 @@ class RimeResourceImportsTest {
             Request(Target("test", user.canonicalPath, scheme, symbol, kind), action, file)))
         WanxiangUpdateTransaction.install(plan.user, plan.payload, activate, {},
             generic = true, deletions = plan.deletions)
+        // The real transaction calls Rime. These tests have no native engine, so
+        // supply its expected output for the simple append directives under test.
+        user.listFiles().orEmpty().filter { it.name.endsWith(".schema.yaml") }.forEach { source ->
+            val root = yaml.rimeDocument(source.readText())
+            val custom = File(user, source.name.removeSuffix(".schema.yaml") + ".custom.yaml")
+            if (custom.isFile) {
+                val patch = yaml.member(yaml.document(custom.readText()), "patch") as? MappingNode
+                patch?.value?.forEach { entry ->
+                    val field = yaml.key(entry.keyNode)
+                    if (field.endsWith("/+") && entry.valueNode is SequenceNode) {
+                        val path = field.removeSuffix("/+")
+                        val before = (yaml.get(root, path) as? SequenceNode)?.value.orEmpty()
+                        yaml.set(root, path, yaml.sequence(before + (entry.valueNode as SequenceNode).value))
+                    }
+                }
+            }
+            put(user, "build/${source.name}", yaml.dump(root))
+        }
+        RimeResourceImports.verifyDeployment(user, shared, Request(Target("test", user.canonicalPath, scheme, symbol, kind), action, file))
     }
 
     private fun list(text: String, key: String): List<String> {
@@ -181,13 +202,17 @@ class RimeResourceImportsTest {
         val field = "build/\$lexicon/packs/="
         val append = "build/\$lexicon/packs/+"
         val added = "resource_imports/dictionary/extra"
-        val base = "patch:\n  $field: [base_pack]\n  $append: [unrelated]\n"
+        val conflicting = "patch:\n  $field: [base_pack]\n  $append: [unrelated]\n"
+        assertTrue(runCatching {
+            RimeResourceImports.editPatch(conflicting, resource, emptySet(), listOf(added))
+        }.isFailure)
+        val base = "patch:\n  $field: [base_pack]\n"
         val updated = RimeResourceImports.editPatch(base, resource, emptySet(), listOf(added))
         assertEquals(listOf("base_pack", added), list(updated, field))
-        assertEquals(listOf("unrelated"), list(updated, append))
+        assertTrue(list(updated, append).isEmpty())
         val disabled = RimeResourceImports.editPatch(updated, resource, setOf(added), emptyList())
         assertEquals(listOf("base_pack"), list(disabled, field))
-        assertEquals(listOf("unrelated"), list(disabled, append))
+        assertTrue(list(disabled, append).isEmpty())
     }
 
     @Test fun repeatedAuxiliaryReplacementKeepsTheOriginalAndReenableSnapshotsCurrentSource() {
@@ -303,6 +328,7 @@ class RimeResourceImportsTest {
         val source = File(user, "alpha.schema.yaml")
         source.appendText("emoji: {opencc_config: old.json}\nemoji: {data: extra}\n")
         val original = source.readText()
+        put(user, "build/alpha.schema.yaml", original)
         val document = yaml.rimeDocument(original)
         assertEquals("extra", (yaml.get(document, "emoji/data") as ScalarNode).value)
         assertNull(yaml.get(document, "emoji/opencc_config"))
@@ -336,9 +362,23 @@ class RimeResourceImportsTest {
         assertEquals("Compiled", scheme.name)
         assertEquals("Compiled resource", scheme.resources.single().label)
         assertEquals("", scheme.error)
-        // A source edited after deployment must never be masked by an obsolete compiled file.
+        // A source edit does not alter the displayed native snapshot until redeployment.
         assertTrue(source.setLastModified(now))
-        assertTrue(RimeResourceImports.catalog("test", user, shared).schemes.single().error.isNotBlank())
+        assertEquals("Compiled resource", RimeResourceImports.catalog("test", user, shared).schemes.single().resources.single().label)
+        assertTrue(runCatching {
+            apply(user, shared, "alpha", "\$lexicon", Kind.DICTIONARY, Action.IMPORT, "extra.dict.yaml", "---\nname: extra\n...\n")
+        }.isFailure)
+    }
+
+    @Test fun undeployedSourceAndCustomPatchAreNeverTreatedAsEffectiveConfiguration() {
+        val user = temp.newFolder()
+        val shared = temp.newFolder()
+        schema(user, "alpha", "\$lexicon")
+        assertTrue(File(user, "build/alpha.schema.yaml").delete())
+        put(user, "alpha.custom.yaml", "patch: {'build/\$lexicon/label': Changed}")
+        val scheme = RimeResourceImports.catalog("test", user, shared).schemes.single()
+        assertTrue(scheme.resources.isEmpty())
+        assertTrue(scheme.error.isNotBlank())
     }
 
 }

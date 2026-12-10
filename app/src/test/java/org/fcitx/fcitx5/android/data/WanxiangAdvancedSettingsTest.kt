@@ -100,12 +100,12 @@ class WanxiangAdvancedSettingsTest {
         assertTrue(fields.first { it.path == "speller/algebra" }.value.contains("wanxiang_algebra:/base/全拼"))
     }
 
-    @Test fun changingAnOverrideBackToAnUnambiguousSourceValueRemovesTheOverride() {
+    @Test fun changingAnOverrideToASourceValueWritesAnExplicitOverride() {
         val s = session(snapshot("wanxiang.schema.yaml", source, "patch: {'menu/page_size': 8}\n",
             source.replace("page_size: 6", "page_size: 8")))
         s.change("wanxiang.schema.yaml", "menu/page_size", y.scalar(6))
         val patch = y.member(y.document(s.changes().values.single()), "patch") as MappingNode
-        assertNull(y.member(patch, "menu/page_size"))
+        assertEquals("6", scalar(y.member(patch, "menu/page_size")))
     }
 
     @Test fun aSourceValueStillOverridesAnEarlierParentChange() {
@@ -123,7 +123,9 @@ class WanxiangAdvancedSettingsTest {
         s.change("wanxiang.schema.yaml", "translator/custom_setting", y.string("original"))
         s.change("wanxiang.schema.yaml", "my_extension/enabled", y.scalar(true))
         val saved = s.changes().getValue("wanxiang.custom.yaml")
-        val reopened = session(snapshot("wanxiang.schema.yaml", source, saved))
+        val compiled = source.replace("  dictionary: wanxiang", "  dictionary: wanxiang\n  custom_setting: original") +
+            "my_extension: {enabled: true}\n"
+        val reopened = session(snapshot("wanxiang.schema.yaml", source, saved, compiled))
         val fields = reopened.fields("wanxiang.schema.yaml").associateBy { it.path }
         assertEquals("original", fields.getValue("translator/custom_setting").value)
         assertEquals(WanxiangYaml.Type.BOOLEAN, fields.getValue("my_extension/enabled").type)
@@ -148,44 +150,25 @@ class WanxiangAdvancedSettingsTest {
         val saved = s.changes().values.single()
         val patch = y.member(y.document(saved), "patch") as MappingNode
         assertNull(y.member(patch, "menu/page_size/="))
-        val reopened = session(snapshot("wanxiang.schema.yaml", source, saved))
+        val reopened = session(snapshot("wanxiang.schema.yaml", source, saved,
+            source.replace("enable_user_dict: true", "enable_user_dict: false")))
         assertEquals("6", scalar(reopened.value("wanxiang.schema.yaml", "menu/page_size")))
         assertFalse(y.boolean(reopened.value("wanxiang.schema.yaml", "translator/enable_user_dict")))
     }
 
-    @Test fun removingANestedReplacementRestoresOnlyTheSelectedSourceField() {
-        val original = source.replace("page_size: 6 # candidates", "page_size: 6 # candidates\n  hidden: original")
-        for (parent in listOf("menu", "menu/=")) {
-            val s = session(snapshot("wanxiang.schema.yaml", original,
-                "patch:\n  '$parent':\n    page_size: 8\n    # keep this setting\n    other: true\n  'menu/other': false\n"))
-            s.reset("wanxiang.schema.yaml", "menu/page_size")
-            val saved = s.changes().values.single()
-            assertTrue(saved.contains("keep this setting"))
-            val patch = y.member(y.document(saved), "patch") as MappingNode
-            assertNull(y.member(patch, parent))
-            assertNull(y.member(patch, "menu/page_size"))
-            val reopened = session(snapshot("wanxiang.schema.yaml", original, saved))
-            assertEquals("6", scalar(reopened.value("wanxiang.schema.yaml", "menu/page_size")))
-            assertFalse(y.boolean(reopened.value("wanxiang.schema.yaml", "menu/other")))
-            assertEquals(Tag.NULL, reopened.value("wanxiang.schema.yaml", "menu/hidden")!!.tag)
+    @Test fun nestedParentPatchesMustBeEditedAsExplicitParentNodes() {
+        for (parent in listOf("menu", "menu/=", "menu/+")) {
+            val s = session(snapshot("wanxiang.schema.yaml", source,
+                "patch:\n  '$parent': {page_size: 8, other: true}\n"))
+            assertTrue(runCatching { s.reset("wanxiang.schema.yaml", "menu/page_size") }.isFailure)
+            assertFalse(s.dirty)
         }
     }
 
-    @Test fun removingANestedMergePreservesTheOtherMergeEntries() {
-        val original = source + "extension: {nested: {first: original, second: original}, other: original}\n"
-        val s = session(snapshot("wanxiang.schema.yaml", original,
-            "patch:\n  extension/+:\n    nested: {first: changed, second: changed}\n    other: changed\n"))
-        s.reset("wanxiang.schema.yaml", "extension/nested/first")
-        val patch = y.member(y.document(s.changes().values.single()), "patch") as MappingNode
-        val merge = y.member(patch, "extension/+")!!
-        assertNull(y.get(merge, "nested/first"))
-        assertEquals("changed", scalar(y.get(merge, "nested/second")))
-        assertEquals("changed", scalar(y.get(merge, "other")))
-        assertEquals("original", scalar(s.value("wanxiang.schema.yaml", "extension/nested/first")))
-        val reopened = session(snapshot("wanxiang.schema.yaml", original, s.changes().values.single()))
-        assertEquals("original", scalar(reopened.value("wanxiang.schema.yaml", "extension/nested/first")))
-        assertEquals("changed", scalar(reopened.value("wanxiang.schema.yaml", "extension/nested/second")))
-        assertEquals("changed", scalar(reopened.value("wanxiang.schema.yaml", "extension/other")))
+    @Test fun undeployedPatchIsNotAppliedToTheSourcePreview() {
+        val s = session(snapshot("wanxiang.schema.yaml", source, "patch: {'menu/page_size': 9}\n"))
+        assertEquals("6", scalar(s.value("wanxiang.schema.yaml", "menu/page_size")))
+        assertEquals("6", s.fields("wanxiang.schema.yaml").first { it.path == "menu/page_size" }.value)
     }
 
     @Test fun aLaterParentEditReplacesSavedAndPendingChildPatches() {
@@ -196,7 +179,8 @@ class WanxiangAdvancedSettingsTest {
         val saved = s.changes().values.single()
         val patch = y.member(y.document(saved), "patch") as MappingNode
         assertEquals(listOf("menu"), patch.value.map { y.key(it.keyNode) })
-        assertEquals("9", scalar(session(snapshot("wanxiang.schema.yaml", source, saved)).value("wanxiang.schema.yaml", "menu/page_size")))
+        assertEquals("9", scalar(session(snapshot("wanxiang.schema.yaml", source, saved,
+            source.replace("page_size: 6", "page_size: 9"))).value("wanxiang.schema.yaml", "menu/page_size")))
     }
 
     @Test fun aParentResetCancelsPendingDescendantEditsAndRemovesSavedChildren() {

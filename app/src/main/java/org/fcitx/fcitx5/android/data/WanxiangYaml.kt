@@ -237,135 +237,28 @@ internal class WanxiangYaml {
 
     fun patchPath(key: String): String = key.replace(Regex("/(?:[+=]|\\d+\\+)$"), "")
 
-    /** Remove a literal override without leaving a parent replacement hiding its source value. */
-    fun removePatchOverride(patch: MappingNode, path: String, source: MappingNode) {
-        fun touches(value: Node, relative: String): Boolean {
-            var at = value
-            this.path(relative).forEach { token ->
-                val map = at as? MappingNode ?: return true
-                if (map.value.any { key(it.keyNode).startsWith("__") || '/' in key(it.keyNode) }) return true
-                at = member(map, token) ?: return false
-            }
-            return true
-        }
-        val ancestors = patch.value.filter { entry ->
-            val key = key(entry.keyNode)
-            val parent = patchPath(key)
-            !key.startsWith("__") && path.startsWith("$parent/") &&
-                (touches(entry.valueNode, path.removePrefix("$parent/")) ||
-                    !key.endsWith("/+") && get(source, path) != null)
-        }
-        require(ancestors.size <= 1) { "此字段有多层父级补丁，请先在父字段中移除覆盖" }
-        val ancestor = ancestors.singleOrNull()
-        val expanded = mutableListOf<NodeTuple>()
-        if (ancestor != null) {
-            require(patch.value.none { key(it.keyNode).startsWith("__") }) { "父级补丁包含引用，请在父字段中移除覆盖" }
-            val parentKey = key(ancestor.keyNode)
-            val parent = patchPath(parentKey)
-            require(patch.value.count {
-                val at = patchPath(key(it.keyNode))
-                at == parent || parent.startsWith("$at/")
-            } == 1) { "此字段有重叠父级补丁，请先编辑整个父字段" }
-            require(parentKey == parent || parentKey == "$parent/=" || parentKey == "$parent/+") {
-                "无法单独移除追加列表中的字段，请编辑整个列表"
-            }
-            fun emit(name: String, value: Node, original: Node? = null) {
-                val field = string(name).apply {
-                    blockComments = original?.blockComments
-                    inLineComments = original?.inLineComments
-                }
-                expanded += NodeTuple(field, clone(value))
-            }
-            fun split(prefix: String, value: Node?, original: Node?, tokens: List<String>) {
-                require(value == null || value is MappingNode) { "父字段不是映射，请编辑整个父字段" }
-                val map = value as? MappingNode ?: mapping()
-                val base = original as? MappingNode
-                require((map.value + base?.value.orEmpty()).none { key(it.keyNode).startsWith("__") || '/' in key(it.keyNode) }) {
-                    "父字段包含编译指令或路径补丁，请编辑整个父字段"
-                }
-                if (original != null && base == null) emit(prefix, mapping())
-                val selected = tokens.first()
-                map.value.forEach { entry ->
-                    val name = key(entry.keyNode)
-                    if (name != selected) emit("$prefix/$name", entry.valueNode, entry.keyNode)
-                }
-                base?.value?.filter { key(it.keyNode) != selected && member(map, key(it.keyNode)) == null }?.forEach { entry ->
-                    // A replacement also removed source siblings absent from its map.
-                    emit("$prefix/${key(entry.keyNode)}", parse("null"))
-                }
-                if (tokens.size > 1) split("$prefix/$selected", member(map, selected), base?.let { member(it, selected) }, tokens.drop(1))
-            }
-            val tokens = this.path(path.removePrefix("$parent/"))
-            if (parentKey.endsWith("/+")) {
-                val remaining = clone(ancestor.valueNode)
-                fun removeMerged(at: Node, tokens: List<String>) {
-                    require(at is MappingNode) { "无法单独移除追加列表中的字段，请编辑整个列表" }
-                    require(at.value.none { key(it.keyNode).startsWith("__") || '/' in key(it.keyNode) }) {
-                        "父字段包含编译指令或路径补丁，请编辑整个父字段"
-                    }
-                    val name = tokens.first()
-                    val child = member(at, name) ?: return
-                    if (tokens.size == 1) put(at, name, null)
-                    else {
-                        removeMerged(child, tokens.drop(1))
-                        if (child is MappingNode && child.value.isEmpty()) put(at, name, null)
-                    }
-                }
-                removeMerged(remaining, tokens)
-                if ((remaining as MappingNode).value.isNotEmpty()) expanded += NodeTuple(clone(ancestor.keyNode), remaining)
-            } else split(parent, ancestor.valueNode, get(source, parent), tokens)
-            if (!parentKey.endsWith("/+")) expanded.firstOrNull()?.keyNode?.let { first ->
-                first.blockComments = ancestor.keyNode.blockComments.orEmpty() + first.blockComments.orEmpty()
-            }
-        }
-        val next = mapping()
-        fun keep(entry: NodeTuple) {
+    /** Remove only literal patch entries. A parent/reference patch needs explicit
+     * editing at its own level; reproducing Rime's merge semantics here is unsafe. */
+    fun removePatchOverride(patch: MappingNode, path: String) {
+        require(patch.value.none { entry ->
             val name = key(entry.keyNode)
-            next.value.firstOrNull { key(it.keyNode) == name }?.let { previous ->
-                entry.keyNode.blockComments = previous.keyNode.blockComments.orEmpty() + entry.keyNode.blockComments.orEmpty()
-            }
-            next.value.removeAll { key(it.keyNode) == name }
-            next.value.add(entry)
+            val parent = patchPath(name)
+            name.startsWith("__") || path.startsWith("$parent/")
+        }) { "此字段来自父级补丁或引用，请直接编辑对应补丁" }
+        patch.value.removeAll { entry ->
+            val at = patchPath(key(entry.keyNode))
+            at == path || at.startsWith("$path/")
         }
-        // Matching existing child patches supersede entries expanded from their parent.
-        patch.value.sortedBy { key(it.keyNode) }.forEach { entry ->
-            val key = key(entry.keyNode)
-            val at = patchPath(key)
-            when {
-                entry === ancestor -> expanded.forEach(::keep)
-                !key.startsWith("__") && (at == path || at.startsWith("$path/")) -> Unit
-                else -> keep(entry)
-            }
-        }
-        patch.value.clear()
-        patch.value.addAll(next.value)
     }
 
-    /** For source-level directive editors only. Compiled scalar values come from librime. */
-    fun literalView(source: MappingNode, custom: MappingNode): MappingNode {
-        val result = clone(source) as MappingNode
-        val patch = member(custom, "patch") as? MappingNode ?: return result
-        fun apply(target: MappingNode, raw: String, next: Node, mergeTree: Boolean) {
-            val append = raw.endsWith("/+")
-            val replace = raw.endsWith("/=")
-            val path = if (append || replace) raw.dropLast(2) else raw
-            val old = get(target, path)
-            val merge = append || mergeTree && !replace
-            when {
-                append && old is SequenceNode && next is SequenceNode -> old.value.addAll(next.value)
-                merge && old is MappingNode && next is MappingNode -> next.value.sortedBy { key(it.keyNode) }.forEach {
-                    apply(old, key(it.keyNode), it.valueNode, true)
-                }
-                merge && old != null && next.tag == Tag.NULL -> Unit
-                else -> set(target, path, next)
-            }
-        }
-        patch.value.sortedBy { key(it.keyNode) }.forEach { entry ->
-            val raw = key(entry.keyNode)
-            if (raw.startsWith("__")) return@forEach
-            runCatching { apply(result, raw, clone(entry.valueNode), false) }
-        }
-        return result
+    /** A source directive editor displays the literal declaration, not an emulated
+     * compiler result. Read an exact replacement node only; do not apply operators. */
+    fun sourceDirective(source: MappingNode, custom: MappingNode, path: String): Node? {
+        val original = get(source, path)
+        if (original !is MappingNode || original.value.none { key(it.keyNode).startsWith("__") || '/' in key(it.keyNode) })
+            return null
+        val patch = member(custom, "patch") as? MappingNode
+        return patch?.let { member(it, path) } ?: original
     }
 
     enum class Type { BOOLEAN, INTEGER, DECIMAL, STRING, YAML }
@@ -393,22 +286,7 @@ internal class WanxiangYaml {
     data class Field(val path: String, val value: String, val type: Type, val help: String)
     fun fields(source: MappingNode, effective: MappingNode, custom: MappingNode, direct: Boolean): List<Field> {
         val result = mutableListOf<Field>()
-        val literal = if (direct) source else literalView(source, custom)
-        val catalog = if (direct) source else (clone(source) as MappingNode).also { root ->
-            fun includeAddedFields(target: MappingNode, patched: MappingNode) {
-                patched.value.forEach { entry ->
-                    val name = key(entry.keyNode)
-                    val original = member(target, name)
-                    when {
-                        original == null -> target.value.add(NodeTuple(clone(entry.keyNode), clone(entry.valueNode)))
-                        original is MappingNode && entry.valueNode is MappingNode -> includeAddedFields(original, entry.valueNode as MappingNode)
-                    }
-                }
-            }
-            // Custom-only fields must remain editable after saving and reopening the page.
-            // Keep source directives as the catalog for fields that already exist there.
-            includeAddedFields(root, literal)
-        }
+        val catalog = source
         fun visit(map: MappingNode, prefix: String, depth: Int) {
             map.value.forEach { entry ->
                 val name = key(entry.keyNode)
@@ -418,13 +296,28 @@ internal class WanxiangYaml {
                 val structured = raw is MappingNode && (raw.value.any { key(it.keyNode).startsWith("__") || '/' in key(it.keyNode) } || depth >= 2)
                 if (raw is MappingNode && !structured && raw.value.isNotEmpty()) visit(raw, path, depth + 1)
                 else {
-                    val node = if (direct) raw else if (structured) get(literal, path) ?: raw else get(effective, path) ?: get(literal, path) ?: raw
+                    val node = if (direct) raw else sourceDirective(source, custom, path) ?: get(effective, path)
+                        ?: return@forEach
                     val help = (entry.keyNode.blockComments.orEmpty() + raw.inLineComments.orEmpty()).map { it.value.trim() }.filter { it.isNotBlank() }.joinToString("\n")
                     result += Field(path, text(node), type(node), help)
                 }
             }
         }
         visit(catalog, "", 0)
+        if (!direct) {
+            // Additional literal patch fields may not exist in the original schema.
+            // Their values are read from compiled configuration, never from applying the patch.
+            val patch = member(custom, "patch") as? MappingNode
+            patch?.value?.forEach { entry ->
+                val name = key(entry.keyNode)
+                if (name.startsWith("__")) return@forEach
+                val at = patchPath(name)
+                if (at.split('/').any { it.startsWith('@') } ||
+                    result.any { it.path == at || at.startsWith("${it.path}/") || it.path.startsWith("$at/") }) return@forEach
+                val node = get(effective, at) ?: return@forEach
+                result += Field(at, text(node), type(node), "")
+            }
+        }
         return result
     }
 

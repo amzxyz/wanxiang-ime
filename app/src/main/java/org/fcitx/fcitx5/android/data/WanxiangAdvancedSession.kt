@@ -32,16 +32,17 @@ internal class WanxiangAdvancedSession(val target: WanxiangTarget, val direct: B
         }
         val source = yaml.document(snapshot.source)
         val custom = yaml.document(snapshot.custom)
-        val effective = snapshot.effective?.let(yaml::document) ?: yaml.literalView(source, custom)
+        // Without compiled output the editor exposes raw source only (the UI marks it as such).
+        val effective = snapshot.effective?.let(yaml::rimeDocument) ?: source
         documents[snapshot.file] = Document(snapshot, source, custom, effective)
         expected.putAll(snapshot.expected)
     }
 
     fun baseline(file: String, path: String): Node? {
         val doc = documents.getValue(file)
-        val sourceNode = yaml.get(doc.source, path)
-        val directive = sourceNode is MappingNode && sourceNode.value.any { yaml.key(it.keyNode).startsWith("__") }
-        return yaml.get(if (direct || WanxiangAdvancedFiles.patchFile(file) == null) doc.source else if (directive) yaml.literalView(doc.source, doc.custom) else doc.effective, path)
+        if (direct || WanxiangAdvancedFiles.patchFile(file) == null || doc.snapshot.effective == null)
+            return yaml.get(doc.source, path)
+        return yaml.sourceDirective(doc.source, doc.custom, path) ?: yaml.get(doc.effective, path)
     }
     fun value(file: String, path: String): Node? {
         var value = baseline(file, path)
@@ -100,7 +101,8 @@ internal class WanxiangAdvancedSession(val target: WanxiangTarget, val direct: B
 
     fun fields(file: String): List<WanxiangYaml.Field> {
         val doc = documents.getValue(file)
-        val base = yaml.fields(doc.source, doc.effective, doc.custom, direct || WanxiangAdvancedFiles.patchFile(file) == null)
+        val base = yaml.fields(doc.source, doc.effective, doc.custom,
+            direct || WanxiangAdvancedFiles.patchFile(file) == null || doc.snapshot.effective == null)
         val known = base.map { it.path }.toSet()
         return base.map { field ->
             if (edits.values.none { it.file == file && (it.path == field.path || it.path.startsWith("${field.path}/") || field.path.startsWith("${it.path}/")) }) return@map field
@@ -126,7 +128,7 @@ internal class WanxiangAdvancedSession(val target: WanxiangTarget, val direct: B
         pending.filter { it.file == file }.forEach { edit ->
             val node = if (edit.reset) null else yaml.parse(edit.value!!)
             if (writeSource) yaml.set(result, edit.path, node)
-            else if (edit.reset) yaml.removePatchOverride(patch!!, edit.path, doc.source)
+            else if (edit.reset) yaml.removePatchOverride(patch!!, edit.path)
             else {
                 // Rime orders patch keys itself. A later parent edit must remove
                 // older child patches, rather than relying on YAML entry order.
@@ -135,15 +137,9 @@ internal class WanxiangAdvancedSession(val target: WanxiangTarget, val direct: B
                     val path = yaml.patchPath(key)
                     key != edit.path && (path == edit.path || path.startsWith("${edit.path}/"))
                 }
-                val source = yaml.get(doc.source, edit.path)
-                val overlap = patch.value.any { entry ->
-                    val key = yaml.key(entry.keyNode)
-                    val path = yaml.patchPath(key)
-                    key != edit.path && (key.startsWith("__") || path.startsWith("${edit.path}/") || edit.path.startsWith("$path/"))
-                }
-                val sameAsSource = !overlap && node != null && source != null && yaml.equivalent(node, source) &&
-                    !edit.path.endsWith("/__patch") && !edit.path.endsWith("/__include")
-                yaml.put(patch, edit.path, if (sameAsSource) null else node)
+                // An equal source literal is not necessarily the inherited compiled
+                // value. Only an explicit reset may remove an override.
+                yaml.put(patch, edit.path, node)
                 // The user's latest change follows overlapping inherited patch paths.
                 val index = patch.value.indexOfFirst { yaml.key(it.keyNode) == edit.path }
                 if (index >= 0) patch.value.add(patch.value.removeAt(index))
