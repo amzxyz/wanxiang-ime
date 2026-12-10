@@ -15,72 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class RimeEngineVariantDeviceTest {
-    @Test fun importedEnginePassesDisposableProbeAndRunsThroughDirectBridge(): Unit = runBlocking {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val source = InstrumentationRegistry.getArguments().getString("enginePath")
-            ?: error("Pass -e enginePath /data/local/tmp/<file>.so")
-        require(source.matches(Regex("/data/local/tmp/[A-Za-z0-9._-]+\\.so")))
-        val engine = File(context.codeCacheDir, "device-rime-engine.so")
-        val repositoryRoot = File(context.cacheDir, "device-imported-engine-${System.nanoTime()}")
-        val executionRoot = File(context.codeCacheDir, "device-imported-exec-${System.nanoTime()}")
-        instrumentation.uiAutomation.executeShellCommand("cat $source").use { descriptor ->
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                FileOutputStream(engine).use { output -> input.copyTo(output); output.fd.sync() }
-            }
-        }
-        try {
-            val staticInfo = RimeEngineElf.inspect(engine)
-            val runtime = RimeEngineProbeService.probe(context, engine, staticInfo)
-            assertTrue(runtime.apiDataSize > 0)
-            assertTrue(runtime.librimeVersion.isNotBlank())
-            assertTrue("探测未运行在 Android 隔离 UID", "isolated-uid" in runtime.capabilities)
-            assertTrue("探测未使用 sealed memfd", "sealed-memfd" in runtime.capabilities)
-
-            val repository = RimeEngineRepository(repositoryRoot, executionRoot)
-            val record = repository.installImported(engine, "Device imported engine", staticInfo,
-                runtime, "device-profile")
-            val selection = RimeEngineSelection(RimeEngineKind.IMPORTED, record.id)
-            repository.select(selection, "rime")
-            repository.beginActivation()
-            var resolved = repository.resolveActive(emptyList()) as ResolvedRimeEngine.External
-            assertNotEquals(engine.canonicalPath, File(resolved.filePath).canonicalPath)
-            assertEquals(staticInfo.sha256, RimeEngineElf.sha256(File(resolved.filePath)))
-            // A damaged code-cache copy is never trusted; it is republished from the immutable
-            // managed payload before native loading.
-            assertTrue(File(resolved.filePath).setWritable(true))
-            File(resolved.filePath).writeBytes(byteArrayOf(0, 1, 2, 3))
-            resolved = repository.resolveActive(emptyList()) as ResolvedRimeEngine.External
-            assertEquals(staticInfo.sha256, RimeEngineElf.sha256(File(resolved.filePath)))
-
-            DataManager.sync()
-            val user = File(context.cacheDir, "device-rime-profile-${System.nanoTime()}")
-            assertTrue(user.mkdirs())
-            var started = false
-            try {
-                ParcelFileDescriptor.open(File(resolved.filePath), ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-                    val configured = Native.configureExternal(descriptor.fd,
-                        resolved.entrySymbol, resolved.payloadSha256)
-                    assertEquals(runtime.librimeVersion, configured[0])
-                }
-                Native.start(File(DataManager.dataDir, "usr/share/rime-data").absolutePath,
-                    user.absolutePath, "device-test", fullCheck = true)
-                started = true
-            } finally {
-                if (started) Native.stop()
-                user.deleteRecursively()
-            }
-        } finally {
-            engine.delete()
-            repositoryRoot.deleteRecursively()
-            executionRoot.deleteRecursively()
-        }
-    }
-
     @Test fun installedProviderIsDiscoveredProbedAndRunsThroughDirectBridge(): Unit = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

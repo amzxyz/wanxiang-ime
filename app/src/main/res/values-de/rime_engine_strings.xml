@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rime_engine_variants_title">Rime-Engine-Varianten</string>
-    <string name="rime_engine_variants_summary">Integrierte, importierte oder von einer App bereitgestellte Engine wählen</string>
+    <string name="rime_engine_variants_title">Engine wechseln</string>
+    <string name="rime_engine_variants_summary">Integrierte Engine oder installierte Anbieter-App wählen</string>
     <string name="rime_engine_variants_description">Wählen Sie eine Rime-Engine und ihr Arbeitsverzeichnis. Ist eine externe Engine nicht verfügbar, übernimmt die integrierte Engine.</string>
     <string name="rime_engine_loading">Engines und Arbeitsverzeichnisse werden gelesen…</string>
     <string name="rime_engine_ready">Die Engine-Liste ist bereit</string>
@@ -9,36 +9,24 @@
     <string name="rime_engine_builtin_section">Integrierte Engine</string>
     <string name="rime_engine_builtin_name">Integriertes librime-evo</string>
     <string name="rime_engine_builtin_details">In dieser APK enthalten · Arbeitsverzeichnis: %1$s</string>
-    <string name="rime_engine_imported_section">Importierte .so-Engines</string>
-    <string name="rime_engine_import_so">.so-Engine importieren</string>
-    <string name="rime_engine_no_imported">Keine importierte Engine</string>
     <string name="rime_engine_plugin_section">Installierte Engine-Anbieter-Apps</string>
     <string name="rime_engine_no_plugins">Keine kompatible Anbieter-App gefunden</string>
     <string name="rime_engine_switch">Wechseln</string>
     <string name="rime_engine_choose_profile">Arbeitsverzeichnis wählen</string>
     <string name="rime_engine_profile_value">Arbeitsverzeichnis: %1$s</string>
     <string name="rime_engine_no_profiles">Kein nutzbares Rime-Arbeitsverzeichnis registriert.</string>
-    <string name="rime_engine_payload_missing">Die verwaltete Engine-Datei fehlt</string>
     <string name="rime_engine_plugin_authorized">Autorisiert · Arbeitsverzeichnis: %1$s</string>
     <string name="rime_engine_plugin_needs_authorization">Autorisierung erforderlich oder Zertifikat bzw. Engine-Datei geändert</string>
     <string name="rime_engine_authorize">Autorisieren</string>
     <string name="rime_engine_revoke">Widerrufen</string>
     <string name="rime_engine_plugin_missing">Anbieter-App nicht mehr installiert: %1$s</string>
-    <string name="rime_engine_reading">Ausgewählte Datei wird kopiert und geprüft…</string>
     <string name="rime_engine_static_valid">Statische ELF-Prüfungen bestanden</string>
-    <string name="rime_engine_rejected">Engine-Datei abgelehnt</string>
-    <string name="rime_engine_probe_warning">Die Datei wurde noch nicht ausgeführt. Fahren Sie nur fort, wenn Sie ihrer Quelle vertrauen. Sie wird zunächst unter einer einmalig verwendeten, isolierten Android-UID ausgeführt, um ausschließlich die Rime-API zu prüfen. Dabei kann sie weder Daten noch Berechtigungen dieser App verwenden, und ein Absturz kann die Eingabemethode nicht beenden. Dieser Schritt bestätigt nicht, dass sich ein Schema bereitstellen lässt, und importiert die Datei nicht.</string>
+    <string name="rime_engine_probe_warning">Die Datei wurde noch nicht ausgeführt. Fahren Sie nur fort, wenn Sie ihrer Quelle vertrauen. Sie wird zunächst unter einer einmalig verwendeten, isolierten Android-UID ausgeführt, um ausschließlich die Rime-API zu prüfen. Dabei kann sie weder Daten noch Berechtigungen dieser App verwenden, und ein Absturz kann die Eingabemethode nicht beenden. Dieser Schritt bestätigt nicht, dass sich ein Schema bereitstellen lässt, und autorisiert den Anbieter nicht.</string>
     <string name="rime_engine_probe_action">Isolierte API-Prüfung ausführen</string>
     <string name="rime_engine_probing">Rime-API wird unter einer isolierten UID geprüft…</string>
     <string name="rime_engine_probe_succeeded">Rime-API-Laufzeitprüfungen bestanden</string>
     <string name="rime_engine_probe_failed">Rime-API-Laufzeitprüfungen fehlgeschlagen</string>
-    <string name="rime_engine_display_name">Engine-Name</string>
-    <string name="rime_engine_full_trust_warning">Nach dem Import wird dieser native Code im Prozess der Eingabemethode ausgeführt. Er kann auf eingegebenen Text, Rime-Daten und die Berechtigungen der Eingabemethode zugreifen. Autorisieren Sie nur Dateien, denen Sie vertrauen.</string>
-    <string name="rime_engine_import_confirm_title">Engine autorisieren und importieren</string>
-    <string name="rime_engine_authorize_import">Autorisieren und importieren</string>
-    <string name="rime_engine_name_required">Geben Sie einen Engine-Namen ein</string>
-    <string name="rime_engine_importing">Geprüfte Engine wird bereitgestellt…</string>
-    <string name="rime_engine_imported">%1$s importiert</string>
+    <string name="rime_engine_full_trust_warning">Nach der Autorisierung wird dieser native Code im Prozess der Eingabemethode ausgeführt und kann auf Eingaben, Rime-Daten und App-Berechtigungen zugreifen. Autorisieren Sie nur vertrauenswürdige Anbieter.</string>
     <string name="rime_engine_plugin_certificate">SHA-256 des Signaturzertifikats: %1$s</string>
     <string name="rime_engine_authorize_title">%1$s autorisieren</string>
     <string name="rime_engine_authorized">%1$s autorisiert</string>
@@ -47,8 +35,6 @@
     <string name="rime_engine_switching">Wechsel und Bereitstellung laufen…</string>
     <string name="rime_engine_switch_target">Ziel-Engine: %1$s</string>
     <string name="rime_engine_switched">Zu %1$s gewechselt</string>
-    <string name="rime_engine_delete_title">Importierte Engine löschen?</string>
-    <string name="rime_engine_delete_message">%1$s aus der Liste verwalteter Engines löschen? Das Arbeitsverzeichnis %2$s und alle Rime-Daten bleiben erhalten.</string>
     <string name="rime_engine_revoke_title">Autorisierung der Anbieter-App widerrufen?</string>
     <string name="rime_engine_revoke_message">Autorisierung für %1$s widerrufen? Die Anbieter-App wird nicht deinstalliert und ihre Rime-Daten bleiben erhalten.</string>
     <string name="rime_engine_active_name">%1$s · Aktiv</string>

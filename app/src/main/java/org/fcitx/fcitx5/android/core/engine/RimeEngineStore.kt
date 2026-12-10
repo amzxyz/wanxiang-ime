@@ -5,6 +5,8 @@ import android.content.Context
 import android.system.Os
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.fcitx.fcitx5.android.utils.FileUtil
 import java.io.File
 import java.io.FileOutputStream
@@ -16,31 +18,14 @@ internal class RimeEngineRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
     private val stateFile = File(root, "state.json")
-    private val importedRoot = File(root, "imported")
     private var profileMutationOwner: Thread? = null
 
     @Synchronized
     fun state(): RimeEngineState {
         val parsed = stateFile.takeIf(File::isFile)?.let {
-            runCatching { json.decodeFromString<RimeEngineState>(it.readText()) }.getOrNull()
+            runCatching { decodeState(it.readText()) }.getOrNull()
         } ?: RimeEngineState()
         return validate(parsed)
-    }
-
-    @Synchronized
-    fun importedFile(record: ImportedRimeEngine): File {
-        require(record.id.matches(SHA256))
-        require(record.storedFileName == "${record.id}.so")
-        val file = File(importedRoot, record.storedFileName)
-        require(file.canonicalFile.parentFile == importedRoot.canonicalFile)
-        return file
-    }
-
-    @Synchronized
-    private fun executableFile(record: ImportedRimeEngine): File {
-        val source = importedFile(record)
-        val directory = executionRoot ?: return source
-        return publishExecutable(source, File(directory, record.storedFileName), record.staticInfo)
     }
 
     /**
@@ -103,75 +88,6 @@ internal class RimeEngineRepository(
     }
 
     @Synchronized
-    fun installImported(
-        staged: File,
-        displayName: String,
-        staticInfo: RimeEngineStaticInfo,
-        runtimeInfo: RimeEngineRuntimeInfo,
-        profile: String,
-        importedAt: Long = System.currentTimeMillis()
-    ): ImportedRimeEngine {
-        requireMutationAllowed()
-        require(staged.isFile && staged.length() in 1..RimeEngineElf.MAX_ENGINE_BYTES &&
-            staticInfo.sha256.matches(SHA256))
-        require(displayName.isNotBlank() && displayName.toByteArray().size <= 128)
-        require(profile.isNotBlank())
-        root.mkdirs()
-        importedRoot.mkdirs()
-        val record = ImportedRimeEngine(
-            id = staticInfo.sha256,
-            displayName = displayName.trim(),
-            storedFileName = "${staticInfo.sha256}.so",
-            staticInfo = staticInfo,
-            runtimeInfo = runtimeInfo,
-            profile = profile,
-            importedAt = importedAt
-        )
-        val beforeInstall = state()
-        require(beforeInstall.activation == null) { "引擎正在切换，请稍后重试" }
-        val selection = RimeEngineSelection(RimeEngineKind.IMPORTED, record.id)
-        if (beforeInstall.imported.any { it.id == record.id }) {
-            require(beforeInstall.active != selection && beforeInstall.fallback != selection) {
-                "此引擎正在使用或保留为崩溃回退；请先切换到内置引擎再重新导入"
-            }
-        }
-        val destination = importedFile(record)
-        if (!destination.isFile || destination.length() !in 1..RimeEngineElf.MAX_ENGINE_BYTES ||
-            RimeEngineElf.sha256(destination) != staticInfo.sha256) {
-            val temporary = File(importedRoot, ".${record.id}.importing")
-            require(!temporary.exists() || temporary.isFile)
-            try {
-                staged.inputStream().use { input ->
-                    FileOutputStream(temporary).use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= RimeEngineElf.MAX_ENGINE_BYTES) { "引擎文件超过大小限制" }
-                            output.write(buffer, 0, count)
-                        }
-                        output.fd.sync()
-                    }
-                }
-                val inspected = RimeEngineElf.inspect(temporary, staticInfo.sourceName)
-                require(inspected.sha256 == staticInfo.sha256) { "引擎文件在复制时发生变化" }
-                // Dynamic code must not remain writable after publication.
-                Os.chmod(temporary.absolutePath, 0b100100100)
-                FileUtil.replaceAtomically(temporary, destination)
-            } finally {
-                temporary.delete()
-            }
-        }
-        val current = state()
-        val next = current.copy(imported = (current.imported.filterNot { it.id == record.id } + record)
-            .sortedBy(ImportedRimeEngine::importedAt))
-        write(next)
-        return record
-    }
-
-    @Synchronized
     fun authorizePlugin(record: PluginRimeEngineAuthorization) {
         requireMutationAllowed()
         require(record.packageName.isNotBlank() && record.packageName.length <= 255 &&
@@ -217,15 +133,6 @@ internal class RimeEngineRepository(
             forceFullCheck = true
         ) else current.activation
         val next = when (selection.kind) {
-            RimeEngineKind.IMPORTED -> current.copy(
-                imported = current.imported.map {
-                    if (it.id == selection.id) it.copy(profile = profile) else it
-                },
-                activation = activation,
-                fallback = if (!active && current.fallback == selection)
-                    RimeEngineSelection.Builtin else current.fallback,
-                lastFallbackReason = if (active) null else current.lastFallbackReason
-            )
             RimeEngineKind.PLUGIN -> current.copy(
                 plugins = current.plugins.map {
                     if (it.packageName == selection.id) it.copy(profile = profile) else it
@@ -284,7 +191,7 @@ internal class RimeEngineRepository(
     fun requireBuiltinForProfileSwitch() {
         val current = state()
         require(current.active == RimeEngineSelection.Builtin && current.activation == null) {
-            "外部引擎正在使用；请在“Rime 引擎变体”页面更改它绑定的工作目录"
+            "外部引擎正在使用；请在“切换引擎”页面更改它绑定的工作目录"
         }
     }
 
@@ -292,8 +199,7 @@ internal class RimeEngineRepository(
     fun requireProfileUnreferenced(profile: String) {
         val current = state()
         require(current.activation == null) { "引擎正在切换，请稍后再管理工作目录" }
-        val referenced = current.imported.any { it.profile == profile } ||
-            current.plugins.any { it.profile == profile } ||
+        val referenced = current.plugins.any { it.profile == profile } ||
             (current.active.kind != RimeEngineKind.BUILTIN && current.builtinProfile == profile)
         require(!referenced) { "此工作目录仍被内置回退或外部引擎引用，请先更改引擎绑定" }
     }
@@ -303,7 +209,6 @@ internal class RimeEngineRepository(
         val current = state()
         return when (current.active.kind) {
             RimeEngineKind.BUILTIN -> null
-            RimeEngineKind.IMPORTED -> current.imported.firstOrNull { it.id == current.active.id }?.profile
             RimeEngineKind.PLUGIN -> current.plugins.firstOrNull { it.packageName == current.active.id }?.profile
         }
     }
@@ -401,25 +306,6 @@ internal class RimeEngineRepository(
     }
 
     @Synchronized
-    fun deleteImported(id: String) {
-        requireMutationAllowed()
-        val current = state()
-        val selection = RimeEngineSelection(RimeEngineKind.IMPORTED, id)
-        require(current.active != selection) { "请先切换到其他引擎" }
-        val record = current.imported.firstOrNull { it.id == id } ?: return
-        executionRoot?.let {
-            val executable = File(it, record.storedFileName)
-            check(!executable.exists() || executable.delete()) { "无法删除引擎执行副本" }
-        }
-        val stored = importedFile(record)
-        check(!stored.exists() || stored.delete()) { "无法删除受管引擎文件" }
-        write(current.copy(
-            imported = current.imported.filterNot { it.id == id },
-            fallback = if (current.fallback == selection) RimeEngineSelection.Builtin else current.fallback
-        ))
-    }
-
-    @Synchronized
     fun revokePlugin(packageName: String) {
         requireMutationAllowed()
         val current = state()
@@ -441,13 +327,6 @@ internal class RimeEngineRepository(
         val current = state()
         return when (current.active.kind) {
             RimeEngineKind.BUILTIN -> ResolvedRimeEngine.Builtin
-            RimeEngineKind.IMPORTED -> current.imported.firstOrNull { it.id == current.active.id }
-                ?.takeIf { importedFile(it).let { file -> file.isFile &&
-                    file.length() in 1..RimeEngineElf.MAX_ENGINE_BYTES &&
-                    RimeEngineElf.sha256(file) == it.staticInfo.sha256 } }
-                ?.let { ResolvedRimeEngine.External(current.active, it.displayName, it.profile,
-                    it.staticInfo.entrySymbol, it.staticInfo.sha256, executableFile(it).absolutePath) }
-                ?: ResolvedRimeEngine.Builtin
             RimeEngineKind.PLUGIN -> {
                 val authorization = current.plugins.firstOrNull { it.packageName == current.active.id }
                 val candidate = pluginCandidates.firstOrNull { it.packageName == current.active.id }
@@ -466,12 +345,34 @@ internal class RimeEngineRepository(
         }
     }
 
+    /** Discard obsolete SO selections without losing independently authorized APKs. */
+    private fun decodeState(text: String): RimeEngineState {
+        val fields = (json.parseToJsonElement(text) as JsonObject).toMutableMap()
+        fun retired(value: kotlinx.serialization.json.JsonElement?) =
+            (value as? JsonObject)?.get("kind") == JsonPrimitive("IMPORTED")
+        val builtin = JsonObject(mapOf("kind" to JsonPrimitive("BUILTIN"), "id" to JsonPrimitive("builtin")))
+        fields.remove("imported")
+        if (retired(fields["active"])) {
+            fields["active"] = builtin
+            fields["fallback"] = builtin
+            fields.remove("activation")
+            fields["restoreBuiltinProfile"] = JsonPrimitive(true)
+            fields["lastFallbackReason"] = JsonPrimitive("已停止支持独立 SO 引擎，已切换回内置引擎")
+        } else {
+            if (retired(fields["fallback"])) fields["fallback"] = builtin
+            val activation = fields["activation"] as? JsonObject
+            if (activation != null) {
+                if (retired(activation["selected"])) fields.remove("activation")
+                else if (retired(activation["previous"])) {
+                    fields["activation"] = JsonObject(activation + ("previous" to builtin))
+                }
+            }
+        }
+        return json.decodeFromString<RimeEngineState>(JsonObject(fields).toString())
+    }
+
     private fun validate(value: RimeEngineState): RimeEngineState {
         if (value.schemaVersion != 1) return RimeEngineState(lastFallbackReason = "引擎列表版本不受支持，已使用内置引擎")
-        val imported = value.imported.filter {
-            it.id.matches(SHA256) && it.id == it.staticInfo.sha256 && it.storedFileName == "${it.id}.so" &&
-                it.displayName.isNotBlank() && it.profile.isNotBlank()
-        }.distinctBy(ImportedRimeEngine::id)
         val plugins = value.plugins.filter {
             it.packageName.isNotBlank() && it.packageName.length <= 255 &&
                 it.displayName.isNotBlank() && it.displayName.toByteArray().size <= 128 &&
@@ -480,7 +381,7 @@ internal class RimeEngineRepository(
                 it.payloadSha256.matches(SHA256) && it.payloadSha256 == it.staticInfo.sha256 &&
                 it.soname.matches(SONAME) && it.profile.isNotBlank()
         }.distinctBy(PluginRimeEngineAuthorization::packageName)
-        var sanitized = value.copy(imported = imported, plugins = plugins)
+        var sanitized = value.copy(plugins = plugins)
         if (!exists(sanitized, sanitized.active)) return sanitized.copy(
             active = RimeEngineSelection.Builtin,
             fallback = RimeEngineSelection.Builtin,
@@ -500,7 +401,6 @@ internal class RimeEngineRepository(
 
     private fun exists(state: RimeEngineState, selection: RimeEngineSelection) = when (selection.kind) {
         RimeEngineKind.BUILTIN -> selection == RimeEngineSelection.Builtin
-        RimeEngineKind.IMPORTED -> state.imported.any { it.id == selection.id }
         RimeEngineKind.PLUGIN -> state.plugins.any { it.packageName == selection.id }
     }
 

@@ -11,6 +11,7 @@ import org.fcitx.fcitx5.android.core.engine.RimeEngineKind
 import org.fcitx.fcitx5.android.core.engine.RimeEnginePlugins
 import org.fcitx.fcitx5.android.core.engine.RimeEngineRepository
 import org.fcitx.fcitx5.android.core.engine.RimeEngineSelection
+import org.fcitx.fcitx5.android.core.engine.RimePluginEngineCandidate
 import org.fcitx.fcitx5.android.utils.LogTag
 import org.fcitx.fcitx5.android.utils.Logx
 import java.io.File
@@ -27,6 +28,8 @@ internal class DirectRimeEngineOperations(
     private val shared: () -> File,
     private val versionName: String,
     private val owner: Owner,
+    private val discoverPlugins: (String) -> List<RimePluginEngineCandidate> = { RimeEnginePlugins.discover(context, it) },
+    private val verifyPlugin: (RimePluginEngineCandidate) -> Unit = { RimeEnginePlugins.requireCurrent(context, it) },
 ) {
     /** The backend keeps the only running flag, snapshot and presentation state. */
     interface Owner {
@@ -108,7 +111,7 @@ internal class DirectRimeEngineOperations(
             armExternalOperationWatchdog(EXTERNAL_START_TIMEOUT_MS)
         }
         val plugins = if (state.active.kind == RimeEngineKind.PLUGIN) {
-            RimeEnginePlugins.discover(context, state.active.id)
+            discoverPlugins(state.active.id)
         } else emptyList()
         val resolved = repository().resolveActive(plugins)
         require(resolved.selection == state.active) {
@@ -117,8 +120,7 @@ internal class DirectRimeEngineOperations(
         // resolveActive snapshots a provider payload by authorized hash. Re-query package
         // certificate and metadata after that copy so an update race cannot inherit consent.
         if (state.active.kind == RimeEngineKind.PLUGIN) {
-            RimeEnginePlugins.requireCurrent(context,
-                plugins.singleOrNull() ?: error("引擎提供 APK 不可用"))
+            verifyPlugin(plugins.singleOrNull() ?: error("引擎提供 APK 不可用"))
         }
         val profiles = config.directoryState().findByName("Profiles")?.value.orEmpty()
             .lineSequence().filter(String::isNotBlank).toSet()

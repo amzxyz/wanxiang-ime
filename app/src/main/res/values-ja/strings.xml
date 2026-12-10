@@ -6,7 +6,7 @@
     <string name="input_methods">インプットメソッド</string>
     <string name="rime_settings">Rime 設定</string>
     <string name="settings_home_category_rime_engine">Rime エンジン</string>
-    <string name="settings_home_rime_engine_summary">エンジンの種類とユーザー辞書</string>
+    <string name="settings_home_rime_engine_summary">エンジン切り替えとユーザー辞書</string>
     <string name="settings_home_input_schemes_summary">スキームの有効化と入力方式の設定</string>
     <string name="settings_home_rime_scheme_updates_summary">万象アップデートとカスタム入力スキームの更新</string>
     <string name="rime_input_types">入力タイプ</string>

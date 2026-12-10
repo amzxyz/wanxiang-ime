@@ -317,7 +317,7 @@ object SettingsSearchIndex {
         ),
         SettingsSearchEntry(
             R.string.rime_engine_variants_title, P_RIME,
-            listOf("rime engine", "引擎变体", "引擎切换", "librime", "evo", "so", "插件引擎"),
+            listOf("rime engine", "切换引擎", "引擎切换", "librime", "evo", "apk", "插件引擎"),
             activityClass = org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity::class.java
         ),
         SettingsSearchEntry(

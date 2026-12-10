@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.core.engine
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class RimeEngineKind { BUILTIN, IMPORTED, PLUGIN }
+enum class RimeEngineKind { BUILTIN, PLUGIN }
 
 @Serializable
 data class RimeEngineSelection(
@@ -46,17 +46,6 @@ data class RimeEngineRuntimeInfo(
 )
 
 @Serializable
-data class ImportedRimeEngine(
-    val id: String,
-    val displayName: String,
-    val storedFileName: String,
-    val staticInfo: RimeEngineStaticInfo,
-    val runtimeInfo: RimeEngineRuntimeInfo,
-    val profile: String,
-    val importedAt: Long
-)
-
-@Serializable
 data class PluginRimeEngineAuthorization(
     val packageName: String,
     val displayName: String,
@@ -88,7 +77,6 @@ data class RimeEngineState(
     /** Last known-good engine to restore if [active] cannot complete a later startup. */
     val fallback: RimeEngineSelection = RimeEngineSelection.Builtin,
     val builtinProfile: String? = null,
-    val imported: List<ImportedRimeEngine> = emptyList(),
     val plugins: List<PluginRimeEngineAuthorization> = emptyList(),
     val activation: RimeEngineActivation? = null,
     val restoreBuiltinProfile: Boolean = false,

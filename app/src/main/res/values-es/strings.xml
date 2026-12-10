@@ -6,7 +6,7 @@
     <string name="input_methods">Métodos de entrada</string>
     <string name="rime_settings">Ajustes de Rime</string>
     <string name="settings_home_category_rime_engine">Motor de Rime</string>
-    <string name="settings_home_rime_engine_summary">Variantes del motor y diccionario de usuario</string>
+    <string name="settings_home_rime_engine_summary">Cambiar motor y diccionario de usuario</string>
     <string name="settings_home_input_schemes_summary">Activar esquemas y configurar opciones de entrada</string>
     <string name="settings_home_rime_scheme_updates_summary">Actualización de Wanxiang y de esquemas personalizados</string>
     <string name="rime_input_types">Tipo de entrada</string>

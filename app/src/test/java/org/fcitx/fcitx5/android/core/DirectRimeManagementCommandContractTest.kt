@@ -164,7 +164,7 @@ class DirectRimeManagementCommandContractTest {
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
-        assertEquals("外部引擎正在使用；请在“Rime 引擎变体”页面更改它绑定的工作目录", failure?.message)
+        assertEquals("外部引擎正在使用；请在“切换引擎”页面更改它绑定的工作目录", failure?.message)
     }
 
     @Test fun importReportsTheMissingArchiveAfterTheExistingGuardsPass() = runBlocking {

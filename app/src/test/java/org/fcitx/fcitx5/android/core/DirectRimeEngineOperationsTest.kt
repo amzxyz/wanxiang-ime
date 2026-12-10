@@ -8,15 +8,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import org.fcitx.fcitx5.android.core.engine.ImportedRimeEngine
+import org.fcitx.fcitx5.android.core.engine.PluginRimeEngineAuthorization
+import org.fcitx.fcitx5.android.core.engine.RimePluginEngineCandidate
 import org.fcitx.fcitx5.android.core.engine.RimeEngineElf
 import org.fcitx.fcitx5.android.core.engine.RimeEngineKind
 import org.fcitx.fcitx5.android.core.engine.RimeEngineRepository
 import org.fcitx.fcitx5.android.core.engine.RimeEngineRuntimeInfo
 import org.fcitx.fcitx5.android.core.engine.RimeEngineSelection
-import org.fcitx.fcitx5.android.core.engine.RimeEngineState
 import org.fcitx.fcitx5.android.core.engine.RimeEngineStaticInfo
 import org.junit.After
 import org.junit.Assert.*
@@ -56,6 +54,9 @@ class DirectRimeEngineOperationsTest {
     private lateinit var owner: EngineOwner
     private lateinit var first: RimeEngineSelection
     private lateinit var second: RimeEngineSelection
+    private lateinit var providers: List<RimePluginEngineCandidate>
+    private val firstDigest get() = providers[0].staticInfo.sha256
+    private val secondDigest get() = providers[1].staticInfo.sha256
     private val calls = mutableListOf<String>()
     private val configuredDescriptors = mutableListOf<FileDescriptor>()
 
@@ -99,7 +100,7 @@ class DirectRimeEngineOperationsTest {
             // need not populate that integer; this is not a real Android/Linux fd check.
             assertTrue(opened.hostDescriptor.valid())
             assertEquals(ParcelFileDescriptor.MODE_READ_ONLY, opened.openMode)
-            assertEquals(File(repositoryRoot, "imported/$identity.so").canonicalFile, opened.payload.canonicalFile)
+            assertEquals(File(repositoryRoot, "exec/plugin-$identity.so").canonicalFile, opened.payload.canonicalFile)
             assertEquals(identity, RimeEngineElf.sha256(opened.payload))
             configuredDescriptors += opened.hostDescriptor
             assertEquals("rime_get_api", entrySymbol)
@@ -128,23 +129,27 @@ class DirectRimeEngineOperationsTest {
         }
         config = DirectRimeConfig(context).apply { load(); saveDirectories(); create("first", ""); create("second", "") }
         repositoryRoot = temporary.newFolder("engines")
-        repository = RimeEngineRepository(repositoryRoot)
-        // Previously admitted imported payloads. Admission/ELF/probe validation belongs to the
-        // existing engine-store tests; every selection and activation below uses the real store.
-        val importedRoot = File(repositoryRoot, "imported").apply { mkdirs() }
-        val records = listOf("first", "second").mapIndexed { index, profile ->
-            val payload = File(importedRoot, "payload-$index").apply { writeText("admitted payload $profile") }
+        val executionRoot = File(repositoryRoot, "exec").apply { mkdirs() }
+        repository = RimeEngineRepository(repositoryRoot, executionRoot)
+        // Package discovery/ELF admission is exercised by RimeEnginePluginsTest.
+        // Here the authorized APK identities and immutable snapshots are fixtures;
+        // selection, guard, profile and descriptor operations use the real store.
+        providers = listOf("first", "second").map { profile ->
+            val payload = File(repositoryRoot, "$profile-provider.so").apply { writeText("admitted payload $profile") }
             val digest = RimeEngineElf.sha256(payload)
-            val size = payload.length()
-            assertTrue(payload.renameTo(File(importedRoot, "$digest.so")))
-            ImportedRimeEngine(digest, profile, "$digest.so",
-                RimeEngineStaticInfo(digest, size, "arm64-v8a", 64, "librime.so", null,
-                    "rime_get_api", listOf("libc.so"), 16384, "librime.so"),
-                RimeEngineRuntimeInfo("1.0", 1024, emptyList()), profile, index.toLong())
+            payload.copyTo(File(executionRoot, "plugin-$digest.so"))
+            val info = RimeEngineStaticInfo(digest, payload.length(), "arm64-v8a", 64, "librime.so", null,
+                "rime_get_api", listOf("libc.so"), 16384, "librime.so")
+            RimePluginEngineCandidate("org.example.$profile", profile, profile, 1, 1, "librime.so",
+                "1.0", null, "22".repeat(32), payload.absolutePath, info)
         }
-        File(repositoryRoot, "state.json").writeText(Json.encodeToString(RimeEngineState(imported = records)))
-        first = RimeEngineSelection(RimeEngineKind.IMPORTED, records[0].id)
-        second = RimeEngineSelection(RimeEngineKind.IMPORTED, records[1].id)
+        providers.forEachIndexed { index, plugin ->
+            repository.authorizePlugin(PluginRimeEngineAuthorization(plugin.packageName, plugin.displayName,
+                plugin.providerId, plugin.certificateSha256, plugin.staticInfo.sha256, plugin.soname,
+                plugin.staticInfo, RimeEngineRuntimeInfo("1.0", 1024, emptyList()), plugin.displayName, index.toLong()))
+        }
+        first = RimeEngineSelection(RimeEngineKind.PLUGIN, providers[0].packageName)
+        second = RimeEngineSelection(RimeEngineKind.PLUGIN, providers[1].packageName)
         owner = EngineOwner()
         native = EngineNative()
         NativeTestShadow.delegate = native
@@ -164,7 +169,9 @@ class DirectRimeEngineOperationsTest {
         directBoot: Boolean = false,
         provider: () -> RimeEngineRepository = { repository },
     ) = DirectRimeEngineOperations(context, directBoot, config, provider,
-        { File(config.root, "shared") }, "test-version", owner)
+        { File(config.root, "shared") }, "test-version", owner,
+        discoverPlugins = { id -> providers.filter { it.packageName == id && File(it.libraryPath).isFile } },
+        verifyPlugin = { candidate -> check(candidate in providers && File(candidate.libraryPath).isFile) })
 
     private fun watchdog(): Runnable? = ReflectionHelpers.getField(engine, "externalOperationWatchdog")
     private fun pending(): RimeEngineSelection? = ReflectionHelpers.getField(engine, "maintenanceActivationSelection")
@@ -221,7 +228,7 @@ class DirectRimeEngineOperationsTest {
         selectSecond()
         owner.onRefresh = { assertTrue(repository.state().activation!!.attempted) }
         engine.switchVariantOnOwner()
-        assertEquals(listOf("running:false", "clear-snapshot", "stop:false:false", "external:${second.id}",
+        assertEquals(listOf("running:false", "clear-snapshot", "stop:false:false", "external:$secondDigest",
             "start:second:true", "running:true", "schemas", "reset-slot-caches", "clear-error"), calls)
         assertEquals(second, repository.state().active)
         assertEquals(first, repository.state().fallback)
@@ -234,14 +241,14 @@ class DirectRimeEngineOperationsTest {
         selectSecond()
         val target = IOException("target setup failed")
         val stop = IOException("target stop failed")
-        native.onConfigure = { if (it == second.id) throw target }
+        native.onConfigure = { if (it == secondDigest) throw target }
         var stops = 0
         native.onStop = { if (++stops == 2) throw stop }
         assertSame(target, assertThrows(IOException::class.java) { engine.switchVariantOnOwner() })
         assertArrayEquals(arrayOf(stop), target.suppressed)
         assertEquals(second, repository.state().active)
         assertTrue(repository.state().activation!!.attempted)
-        assertFalse(calls.any { it == "external:${first.id}" || it.startsWith("start:") })
+        assertFalse(calls.any { it == "external:$firstDigest" || it.startsWith("start:") })
         assertFalse(owner.started)
         assertNull(watchdog())
         advance(500)
@@ -251,7 +258,7 @@ class DirectRimeEngineOperationsTest {
     @Test fun targetCleanupReusingTheTargetErrorKeepsTheOriginalErrorAndSchedulesRestart() {
         selectSecond()
         val target = IOException("same target stop error")
-        native.onConfigure = { if (it == second.id) throw target }
+        native.onConfigure = { if (it == secondDigest) throw target }
         var stops = 0
         native.onStop = { if (++stops == 2) throw target }
         assertSame(target, assertThrows(IOException::class.java) { engine.switchVariantOnOwner() })
@@ -262,7 +269,7 @@ class DirectRimeEngineOperationsTest {
         assertTrue(repository.state().activation!!.attempted)
         assertFalse(owner.started)
         assertNull(watchdog())
-        assertFalse(calls.any { it == "external:${first.id}" })
+        assertFalse(calls.any { it == "external:$firstDigest" })
         advance(500)
         assertTrue(ShadowProcess.wasKilled(Process.myPid()))
     }
@@ -270,7 +277,7 @@ class DirectRimeEngineOperationsTest {
     @Test fun targetFailureStartsThePreviousSlotAndReportsARecoveredErrorWithoutReplayingState() {
         selectSecond()
         val target = IOException("target setup failed")
-        native.onConfigure = { if (it == second.id) throw target }
+        native.onConfigure = { if (it == secondDigest) throw target }
         val recovered = assertThrows(DirectRimeEngineOperations.EngineSwitchRecoveredException::class.java) {
             engine.switchVariantOnOwner()
         }
@@ -289,7 +296,7 @@ class DirectRimeEngineOperationsTest {
         selectSecond()
         val target = IOException("target setup failed")
         val recovery = IOException("fallback setup failed")
-        native.onConfigure = { throw if (it == second.id) target else recovery }
+        native.onConfigure = { throw if (it == secondDigest) target else recovery }
         assertSame(target, assertThrows(IOException::class.java) { engine.switchVariantOnOwner() })
         assertArrayEquals(arrayOf(recovery), target.suppressed)
         assertEquals(first, repository.state().active)
@@ -317,7 +324,7 @@ class DirectRimeEngineOperationsTest {
         native.onStart = { if (config.current == "second") throw target }
         assertThrows(DirectRimeEngineOperations.EngineSwitchRecoveredException::class.java) { engine.switchVariantOnOwner() }
         val targetStart = calls.indexOf("start:second:true")
-        val fallbackConfigure = calls.indexOf("external:${first.id}")
+        val fallbackConfigure = calls.indexOf("external:$firstDigest")
         assertTrue(calls.subList(targetStart + 1, fallbackConfigure).contains("stop:false:false"))
         assertEquals(first, repository.state().active)
         assertTrue(owner.started)
@@ -328,7 +335,7 @@ class DirectRimeEngineOperationsTest {
         repository.beginActivation()
         repository.activationSucceeded(first)
         engine.switchVariantOnOwner()
-        assertEquals(listOf("external:${first.id}", "start:first:false", "running:true", "schemas",
+        assertEquals(listOf("external:$firstDigest", "start:first:false", "running:true", "schemas",
             "reset-slot-caches", "clear-error"), calls)
         assertNull(repository.state().activation)
     }
@@ -474,7 +481,7 @@ class DirectRimeEngineOperationsTest {
 
     @Test fun externalResolveFailureIsAttributedBeforePayloadOrProfileProcessing() {
         repository.select(first, "rime")
-        assertTrue(File(repositoryRoot, "imported/${first.id}.so").delete())
+        assertTrue(File(providers[0].libraryPath).delete())
         val failure = assertThrows(IllegalArgumentException::class.java) { engine.configureSelectedEngine() }
         assertEquals(first, engine.activeSelection)
         assertTrue(engine.newActivation)

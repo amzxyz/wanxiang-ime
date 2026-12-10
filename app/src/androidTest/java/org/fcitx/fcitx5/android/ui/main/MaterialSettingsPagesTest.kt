@@ -354,15 +354,11 @@ class MaterialSettingsPagesTest {
                     page(type) { themedToolbar(it, dark) }
                 }
                 page(RimeEngineManagerActivity::class.java, ready = { activity ->
-                    descendants(activity.window.decorView).filterIsInstance<MaterialButton>().any {
-                        it.text == activity.getString(R.string.rime_engine_import_so) &&
-                            it.height >= (48 * activity.resources.displayMetrics.density).toInt()
+                    descendants(activity.window.decorView).filterIsInstance<TextView>().any {
+                        it.text == activity.getString(R.string.rime_engine_plugin_section)
                     }
                 }) { activity ->
                     themedToolbar(activity, dark)
-                    val import = descendants(activity.window.decorView).filterIsInstance<MaterialButton>()
-                        .first { it.text == activity.getString(R.string.rime_engine_import_so) }
-                    assertTrue(import.height >= (48 * activity.resources.displayMetrics.density).toInt())
                     assertTrue(descendants(activity.window.decorView).filterIsInstance<TextView>().any {
                         it.text == activity.getString(R.string.rime_engine_variants_description)
                     })
@@ -416,8 +412,8 @@ class MaterialSettingsPagesTest {
 
     @Test fun engineSwitchShowsProgressAndDisablesOnlyEngineActions() {
         page(RimeEngineManagerActivity::class.java, ready = { activity ->
-            descendants(activity.window.decorView).filterIsInstance<MaterialButton>().any {
-                it.text == activity.getString(R.string.rime_engine_import_so)
+            descendants(activity.window.decorView).filterIsInstance<TextView>().any {
+                it.text == activity.getString(R.string.rime_engine_plugin_section)
             }
         }) { activity ->
             val busy = RimeEngineManagerActivity::class.java.getDeclaredMethod(
@@ -438,7 +434,6 @@ class MaterialSettingsPagesTest {
                 assertEquals(View.VISIBLE, progress.visibility)
                 assertTrue(progress.isIndeterminate)
                 val actions = descendants(body).filterIsInstance<MaterialButton>().toList()
-                assertTrue(actions.isNotEmpty())
                 assertTrue("Engine actions stayed enabled during deployment", actions.all { !it.isEnabled })
 
                 val toolbar = activity.findViewById<MaterialToolbar>(R.id.toolbar)
@@ -452,10 +447,10 @@ class MaterialSettingsPagesTest {
         }
     }
 
-    @Test fun engineProviderApksAreListedBeforeImportedSharedLibraries() {
+    @Test fun engineProviderApksAndSavedUnavailableProvidersAreListed() {
         page(RimeEngineManagerActivity::class.java, ready = { activity ->
             descendants(activity.window.decorView).filterIsInstance<TextView>().any {
-                it.text == activity.getString(R.string.rime_engine_imported_section)
+                it.text == activity.getString(R.string.rime_engine_plugin_section)
             }
         }) { activity ->
             val body = RimeEngineManagerActivity::class.java.getDeclaredField("body").apply {
@@ -463,10 +458,7 @@ class MaterialSettingsPagesTest {
             }.get(activity) as View
             val labels = descendants(body).filterIsInstance<TextView>().map { it.text.toString() }.toList()
             val providers = labels.indexOf(activity.getString(R.string.rime_engine_plugin_section))
-            val imported = labels.indexOf(activity.getString(R.string.rime_engine_imported_section))
             assertTrue("Provider APK section is missing", providers >= 0)
-            assertTrue("Imported .so section is missing", imported >= 0)
-            assertTrue("Provider APKs must be listed above imported .so engines", providers < imported)
 
             val digest = "11".repeat(32)
             val missingName = "Missing provider fixture"
@@ -498,12 +490,8 @@ class MaterialSettingsPagesTest {
             }.invoke(activity, screen)
             val missingLabels = descendants(body).filterIsInstance<TextView>().map { it.text.toString() }.toList()
             val missingProvider = missingLabels.indexOf(missingName)
-            val missingImported = missingLabels.indexOf(activity.getString(R.string.rime_engine_imported_section))
-            assertTrue("Saved but unavailable provider must stay inside the APK section: " +
-                "providerSection=${missingLabels.indexOf(activity.getString(R.string.rime_engine_plugin_section))}, " +
-                "missing=$missingProvider, imported=$missingImported, labels=$missingLabels",
-                missingProvider > missingLabels.indexOf(activity.getString(R.string.rime_engine_plugin_section)) &&
-                    missingProvider < missingImported)
+            assertTrue("Saved but unavailable provider must stay inside the APK section",
+                missingProvider > missingLabels.indexOf(activity.getString(R.string.rime_engine_plugin_section)))
         }
     }
 
@@ -542,38 +530,6 @@ class MaterialSettingsPagesTest {
             assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile"),
                 (0 until fragment.preferenceScreen.preferenceCount).map { fragment.preferenceScreen.getPreference(it).key })
         }
-    }
-
-    @Test fun engineManagerDestroyRemovesOnlyItsStagingDirectory() {
-        lateinit var manager: Activity
-        lateinit var ownedStagingFile: File
-        page(RimeEngineManagerActivity::class.java, ready = { activity ->
-            descendants(activity.window.decorView).filterIsInstance<MaterialButton>().any {
-                it.text == activity.getString(R.string.rime_engine_import_so)
-            }
-        }) { activity ->
-            manager = activity
-            val tokenField = RimeEngineManagerActivity::class.java
-                .getDeclaredField("stagingToken").apply { isAccessible = true }
-            val token = tokenField.get(activity) as String
-            ownedStagingFile = File(activity.codeCacheDir,
-                "rime-engine-import/$token/pending.so")
-            assertTrue(ownedStagingFile.parentFile!!.mkdirs())
-            ownedStagingFile.writeBytes(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()))
-            RimeEngineManagerActivity::class.java.getDeclaredField("pendingImport").apply {
-                isAccessible = true
-                set(activity, ownedStagingFile)
-            }
-            assertTrue(ownedStagingFile.isFile)
-        }
-        val deadline = android.os.SystemClock.uptimeMillis() + 5000
-        while (ownedStagingFile.exists() && android.os.SystemClock.uptimeMillis() < deadline) {
-            instrumentation.waitForIdleSync()
-            android.os.SystemClock.sleep(30)
-        }
-        assertTrue("Engine manager did not reach onDestroy", manager.isDestroyed)
-        assertFalse("Destroyed engine manager left its staged payload", ownedStagingFile.exists())
-        assertFalse("Destroyed engine manager left its token directory", ownedStagingFile.parentFile!!.exists())
     }
 
     @Test fun clipboardEditorAndSharedDialogsUseMaterialComponents() {

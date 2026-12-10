@@ -4,21 +4,15 @@ package org.fcitx.fcitx5.android.ui.main.settings.im
 import org.fcitx.fcitx5.android.ui.common.SettingsChoiceDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.setSettingsChoices
 
-import android.database.Cursor
-import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -43,7 +37,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** Manages the built-in engine, imported single-file engines and installed provider APKs. */
+/** Switches between the built-in engine and installed provider APKs. */
 class RimeEngineManagerActivity : SettingsUiActivity() {
     private val repository by lazy { RimeEngineStore.repository(this) }
     private val connectionName = "${javaClass.name}:${UUID.randomUUID()}"
@@ -54,11 +48,7 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
     private var refreshing = false
     private var operationRunning = false
     private var disconnectAfterOperation = false
-    private var pendingImport: File? = null
     private val stagingToken = UUID.randomUUID().toString()
-    private val importStagingDirectory by lazy {
-        File(codeCacheDir, "rime-engine-import/$stagingToken")
-    }
     private val probeStagingDirectory by lazy {
         File(codeCacheDir, "rime-engine-probe/$stagingToken")
     }
@@ -69,16 +59,11 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
         val plugins: List<RimePluginEngineCandidate>
     )
 
-    private val enginePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) inspectImport(uri)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Import consent dialogs are intentionally not restored across Activity recreation.
-        // Reclaim any staged file whose owning dialog/coroutine no longer exists.
+        // Reclaim probe snapshots whose owning Activity no longer exists.
         activeStagingTokens += stagingToken
-        lifecycleScope.launch(Dispatchers.IO) { cleanupOrphanedImports() }
+        lifecycleScope.launch(Dispatchers.IO) { cleanupOrphanedProbes() }
         val padding = dp(20)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val toolbar = MaterialToolbar(this).apply {
@@ -162,7 +147,7 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
     }
 
     // Read the verified SDK manifest packaged with the APK, never infer the
-    // built-in engine from whichever imported engine happens to be active.
+    // built-in engine from whichever external engine happens to be active.
     private val builtinSdk by lazy {
         runCatching {
             assets.open("bundled/rime-sdk-manifest.json").bufferedReader().use {
@@ -242,131 +227,34 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
                 })), block(bottom = 8))
         }
 
-        sectionTitle(R.string.rime_engine_imported_section)
-        body.addView(EditorUi.button(this, R.string.rime_engine_import_so, tonal = true) {
-            enginePicker.launch(arrayOf("application/octet-stream", "application/x-sharedlib", "*/*"))
-        }, block(bottom = 8))
-        if (value.state.imported.isEmpty()) emptyText(R.string.rime_engine_no_imported)
-        value.state.imported.forEach { record ->
-            val selection = RimeEngineSelection(RimeEngineKind.IMPORTED, record.id)
-            val file = runCatching { repository.importedFile(record) }.getOrNull()
-            val available = file?.isFile == true
-            val details = buildString {
-                append(record.runtimeInfo.librimeVersion).append(" · ").append(record.staticInfo.abi)
-                append("\n").append(getString(R.string.rime_engine_profile_value, record.profile))
-                append("\nSHA-256 ").append(record.staticInfo.sha256.take(16)).append('…')
-                if (!available) append("\n").append(getString(R.string.rime_engine_payload_missing))
-            }
-            body.addView(engineCard(record.displayName, details, value.state.active == selection, buildList {
-                if (available && value.state.active != selection) add(action(R.string.rime_engine_switch) {
-                    confirmSwitch(selection, record.displayName)
-                })
-                add(action(R.string.rime_engine_choose_profile) {
-                    chooseProfile(record.profile) { profile -> updateImportedProfile(record, profile) }
-                })
-                if (value.state.active != selection) add(action(R.string.delete) { confirmDeleteImported(record) })
-            }), block(bottom = 8))
-        }
-    }
-
-    private fun inspectImport(uri: Uri) {
-        status.show(getString(R.string.rime_engine_reading), state = OperationStatusView.State.WORKING)
-        lifecycleScope.launch {
-            var staged: File? = null
-            try {
-                val directory = importStagingDirectory.apply {
-                    check(isDirectory || mkdirs()) { "无法创建导入暂存目录" }
-                }
-                val target = File.createTempFile("engine-", ".so", directory)
-                staged = target
-                val sourceName = displayName(uri)
-                withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(target).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var total = 0L
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= RimeEngineElf.MAX_ENGINE_BYTES) { "引擎文件超过 96 MiB" }
-                                output.write(buffer, 0, count)
-                            }
-                            output.fd.sync()
-                        }
-                    } ?: error("无法读取所选文件")
-                }
-                val info = withContext(Dispatchers.IO) { RimeEngineElf.inspect(target, sourceName) }
-                pendingImport?.delete()
-                pendingImport = target
-                showProbeAuthorization(target, info, null)
-                status.show(getString(R.string.rime_engine_static_valid))
-            } catch (error: CancellationException) {
-                staged?.delete()
-                throw error
-            } catch (error: Exception) {
-                staged?.delete()
-                status.show(getString(R.string.rime_engine_rejected), error.message.orEmpty(), OperationStatusView.State.ERROR)
-            } finally {
-                // A blocking provider read can observe cancellation only after it returns. If
-                // onDestroy already removed the token path, reclaim a directory recreated by
-                // that final slice of IO as well.
-                if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED) {
-                    FileUtil.removeFile(importStagingDirectory)
-                }
-            }
-        }
     }
 
     private fun beginPluginAuthorization(candidate: RimePluginEngineCandidate) {
-        showProbeAuthorization(File(candidate.libraryPath), candidate.staticInfo, candidate)
-    }
-
-    /** First consent: allow code execution only inside the disposable probe process. */
-    private fun showProbeAuthorization(
-        file: File,
-        info: RimeEngineStaticInfo,
-        plugin: RimePluginEngineCandidate?
-    ) {
-        val message = staticDetails(info, plugin) + "\n\n" +
+        val message = staticDetails(candidate.staticInfo, candidate) + "\n\n" +
             getString(R.string.rime_engine_probe_warning)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.rime_engine_static_valid)
             .setMessage(message)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> if (plugin == null) clearPendingImport() }
-            .setPositiveButton(R.string.rime_engine_probe_action) { _, _ -> probe(file, info, plugin) }
-            .setOnCancelListener { if (plugin == null) clearPendingImport() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.rime_engine_probe_action) { _, _ -> probe(candidate) }
             .show()
     }
 
-    private fun probe(file: File, info: RimeEngineStaticInfo, plugin: RimePluginEngineCandidate?) {
+    private fun probe(plugin: RimePluginEngineCandidate) {
         status.show(getString(R.string.rime_engine_probing), state = OperationStatusView.State.WORKING)
         lifecycleScope.launch {
             var probeSnapshot: File? = null
             try {
                 val executable = withContext(Dispatchers.IO) {
-                    if (plugin == null) {
-                        require(RimeEngineElf.inspect(file, info.sourceName).sha256 == info.sha256) {
-                            "引擎文件在探测前发生变化"
-                        }
-                        file
-                    } else {
-                        createProbeSnapshot(file, info).also { probeSnapshot = it }
-                    }
+                    val current = RimeEnginePlugins.requireCurrent(this@RimeEngineManagerActivity, plugin)
+                    createProbeSnapshot(File(current.libraryPath), current.staticInfo).also { probeSnapshot = it }
                 }
-                val runtime = RimeEngineProbeService.probe(this@RimeEngineManagerActivity, executable, info)
-                chooseProfile(
-                    selected = screen?.directories?.current,
-                    onCancel = { if (plugin == null) clearPendingImport() }
-                ) { profile -> if (plugin == null) confirmImported(file, info, runtime, profile)
-                    else confirmPlugin(plugin, runtime, profile) }
+                val runtime = RimeEngineProbeService.probe(this@RimeEngineManagerActivity, executable, plugin.staticInfo)
+                chooseProfile(selected = screen?.directories?.current) { profile -> confirmPlugin(plugin, runtime, profile) }
                 status.show(getString(R.string.rime_engine_probe_succeeded), runtimeDetails(runtime))
             } catch (error: CancellationException) {
-                if (plugin == null) clearPendingImport()
                 throw error
             } catch (error: Exception) {
-                if (plugin == null) clearPendingImport()
                 status.show(getString(R.string.rime_engine_probe_failed), error.message.orEmpty(), OperationStatusView.State.ERROR)
             } finally {
                 probeSnapshot?.delete()
@@ -406,78 +294,6 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
         } catch (error: Throwable) {
             target.delete()
             throw error
-        }
-    }
-
-    /** Second consent: the runtime API is known and the user now authorizes persistent import. */
-    private fun confirmImported(
-        file: File,
-        info: RimeEngineStaticInfo,
-        runtime: RimeEngineRuntimeInfo,
-        profile: String
-    ) {
-        val input = TextInputEditText(this).apply {
-            setText(info.sourceName.substringBeforeLast('.').ifBlank { "librime ${runtime.librimeVersion}" })
-            selectAll()
-            maxLines = 1
-        }
-        val layout = TextInputLayout(this).apply {
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            hint = getString(R.string.rime_engine_display_name)
-            addView(input, LinearLayout.LayoutParams(-1, -2))
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(TextView(context).apply {
-                text = runtimeDetails(runtime) + "\n" + getString(R.string.rime_engine_profile_value, profile) +
-                    "\n\n" + getString(R.string.rime_engine_full_trust_warning)
-            })
-            addView(layout, block(top = 12))
-        }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.rime_engine_import_confirm_title)
-            .setView(container)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> clearPendingImport() }
-            .setPositiveButton(R.string.rime_engine_authorize_import, null)
-            .setOnCancelListener { clearPendingImport() }
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val name = input.text?.toString()?.trim().orEmpty()
-                if (name.isBlank()) {
-                    layout.error = getString(R.string.rime_engine_name_required)
-                    return@setOnClickListener
-                }
-                dialog.dismiss()
-                installImported(file, name, info, runtime, profile)
-            }
-        }
-        dialog.show()
-    }
-
-    private fun installImported(
-        file: File,
-        name: String,
-        info: RimeEngineStaticInfo,
-        runtime: RimeEngineRuntimeInfo,
-        profile: String
-    ) {
-        status.show(getString(R.string.rime_engine_importing), state = OperationStatusView.State.WORKING)
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    require(RimeEngineElf.inspect(file, info.sourceName).sha256 == info.sha256) { "引擎文件在确认后发生变化" }
-                    repository.installImported(file, name, info, runtime, profile)
-                }
-                pendingImport = null
-                file.delete()
-                status.show(getString(R.string.rime_engine_imported, name), state = OperationStatusView.State.SUCCESS)
-                refresh()
-            } catch (error: Exception) {
-                clearPendingImport()
-                status.show(getString(R.string.ui_operation_failed), error.message.orEmpty(), OperationStatusView.State.ERROR)
-            }
         }
     }
 
@@ -539,26 +355,10 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
             .show()
     }
 
-    private fun updateImportedProfile(record: ImportedRimeEngine, profile: String) {
-        val selection = RimeEngineSelection(RimeEngineKind.IMPORTED, record.id)
-        val activeName = record.displayName.takeIf { screen?.state?.active == selection }
-        runRepositoryMutation(activeName) { repository.updateProfile(selection, profile) }
-    }
-
     private fun updatePluginProfile(record: PluginRimeEngineAuthorization, profile: String) {
         val selection = RimeEngineSelection(RimeEngineKind.PLUGIN, record.packageName)
         val activeName = record.displayName.takeIf { screen?.state?.active == selection }
         runRepositoryMutation(activeName) { repository.updateProfile(selection, profile) }
-    }
-
-    private fun confirmDeleteImported(record: ImportedRimeEngine) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.rime_engine_delete_title)
-            .setMessage(getString(R.string.rime_engine_delete_message, record.displayName, record.profile))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.delete) { _, _ ->
-                runRepositoryMutation { repository.deleteImported(record.id); false }
-            }.show()
     }
 
     private fun confirmRevokePlugin(record: PluginRimeEngineAuthorization) {
@@ -686,7 +486,7 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
         body.addView(TextView(this).apply { setText(label); textSize = 14f }, block(bottom = 8))
     }
 
-    private fun staticDetails(info: RimeEngineStaticInfo, plugin: RimePluginEngineCandidate?): String = buildString {
+    private fun staticDetails(info: RimeEngineStaticInfo, plugin: RimePluginEngineCandidate): String = buildString {
         append(getString(R.string.rime_engine_file_value, info.sourceName)).append('\n')
         append(getString(R.string.rime_engine_abi_value, info.abi, info.bits)).append('\n')
         append(getString(R.string.rime_engine_size_value,
@@ -696,10 +496,8 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
         append("Build ID: ").append(info.buildId ?: getString(R.string.none)).append('\n')
         append(getString(R.string.rime_engine_dependencies_value,
             info.neededLibraries.joinToString().ifBlank { getString(R.string.none) }))
-        plugin?.let {
-            append("\n\n").append(getString(R.string.rime_engine_plugin_package, it.packageName))
-            append("\n").append(getString(R.string.rime_engine_plugin_certificate, it.certificateSha256))
-        }
+        append("\n\n").append(getString(R.string.rime_engine_plugin_package, plugin.packageName))
+        append("\n").append(getString(R.string.rime_engine_plugin_certificate, plugin.certificateSha256))
     }
 
     private fun runtimeDetails(info: RimeEngineRuntimeInfo): String = buildString {
@@ -709,26 +507,8 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
             info.capabilities.joinToString().ifBlank { getString(R.string.none) }))
     }
 
-    private fun displayName(uri: Uri): String {
-        var cursor: Cursor? = null
-        return try {
-            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            if (cursor?.moveToFirst() == true) cursor.getString(0) ?: "librime.so"
-            else uri.lastPathSegment?.substringAfterLast('/') ?: "librime.so"
-        } catch (_: Exception) {
-            uri.lastPathSegment?.substringAfterLast('/') ?: "librime.so"
-        } finally {
-            cursor?.close()
-        }
-    }
-
-    private fun clearPendingImport() {
-        pendingImport?.delete()
-        pendingImport = null
-    }
-
-    private fun cleanupOrphanedImports() {
-        listOf(File(codeCacheDir, "rime-engine-import"), File(codeCacheDir, "rime-engine-probe"))
+    private fun cleanupOrphanedProbes() {
+        listOf(File(codeCacheDir, "rime-engine-probe"))
             .forEach { root ->
                 root.listFiles().orEmpty().forEach { entry ->
                     if (entry.name !in activeStagingTokens) {
@@ -744,8 +524,6 @@ class RimeEngineManagerActivity : SettingsUiActivity() {
         // ComponentActivity dispatches ON_DESTROY from super, cancelling lifecycleScope before
         // token paths are unlinked. Open files remain safe to unlink and cannot be recreated.
         super.onDestroy()
-        clearPendingImport()
-        FileUtil.removeFile(importStagingDirectory)
         FileUtil.removeFile(probeStagingDirectory)
         activeStagingTokens -= stagingToken
         // NonCancellable switching owns the connection until its repository write, deployment

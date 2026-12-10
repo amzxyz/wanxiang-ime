@@ -1070,7 +1070,7 @@
 
     <!-- 設定首頁分組 -->
     <string name="settings_home_category_rime_engine">中州韻引擎</string>
-    <string name="settings_home_rime_engine_summary">引擎變體與使用者詞典</string>
+    <string name="settings_home_rime_engine_summary">切換引擎與使用者詞典</string>
     <string name="settings_home_input_schemes_summary">啟用方案，設定拼寫、輔助碼等</string>
     <string name="settings_home_rime_scheme_updates_summary">萬象更新與自訂方案更新</string>
 
@@ -1236,7 +1236,7 @@
     <string name="js_voice_network_not_approved">外掛尚未獲准存取網路，請在 JS 語音外掛設定中檢視並批准主機。</string>
     <string name="js_voice_network_approved_hint">已批准，再次點按語音按鈕即可開始。</string>
     <string name="js_voice_secret_unavailable">本機無法解密，請重新填寫金鑰</string>
-    <string name="rime_engine_variants_title">中州韻引擎變體</string>
+    <string name="rime_engine_variants_title">切換引擎</string>
     <string name="rime_input_types">輸入類型</string>
     <string name="rime_aux_types">輔助碼類型</string>
     <string name="rime_input_types_evo_only">僅在使用 librime-evo 引擎時可用</string>
@@ -1249,7 +1249,7 @@
     <string name="rime_schema_current">目前方案</string>
     <string name="rime_input_types_for_scheme">輸入類型 · %1$s</string>
     <string name="rime_schema_selector_title">輸入方案</string>
-    <string name="rime_engine_variants_summary">選擇內建、匯入或外掛引擎</string>
+    <string name="rime_engine_variants_summary">選擇內建引擎或已安裝的引擎 APK</string>
     <string name="rime_engine_variants_description">選擇要使用的 Rime 引擎及其工作目錄。外部引擎無法使用時，會自動切回內建引擎。</string>
     <string name="rime_engine_loading">正在讀取引擎和工作目錄…</string>
     <string name="rime_engine_ready">引擎清單已就緒</string>
@@ -1258,36 +1258,24 @@
     <string name="rime_engine_builtin_name">內建引擎</string>
     <string name="rime_engine_builtin_evo_name">內建 librime-evo</string>
     <string name="rime_engine_builtin_details">隨目前 APK 封裝 · 工作目錄：%1$s</string>
-    <string name="rime_engine_imported_section">已匯入的 .so 引擎</string>
-    <string name="rime_engine_import_so">匯入 .so 引擎</string>
-    <string name="rime_engine_no_imported">尚未匯入引擎</string>
     <string name="rime_engine_plugin_section">已安裝的引擎提供 APK</string>
     <string name="rime_engine_no_plugins">沒有發現相容的引擎提供 APK</string>
     <string name="rime_engine_switch">切換</string>
     <string name="rime_engine_choose_profile">選擇工作目錄</string>
     <string name="rime_engine_profile_value">工作目錄：%1$s</string>
     <string name="rime_engine_no_profiles">沒有已登記且可用的 Rime 工作目錄。</string>
-    <string name="rime_engine_payload_missing">受管引擎檔案已經遺失</string>
     <string name="rime_engine_plugin_authorized">已授權 · 工作目錄：%1$s</string>
     <string name="rime_engine_plugin_needs_authorization">需要授權，或簽章／引擎載荷已經變更</string>
     <string name="rime_engine_authorize">授權</string>
     <string name="rime_engine_revoke">撤銷授權</string>
     <string name="rime_engine_plugin_missing">引擎提供 APK 已解除安裝：%1$s</string>
-    <string name="rime_engine_reading">正在複製並檢查所選檔案…</string>
     <string name="rime_engine_static_valid">ELF 靜態檢查通過</string>
-    <string name="rime_engine_rejected">引擎檔案被拒絕</string>
-    <string name="rime_engine_probe_warning">此檔案尚未執行。請只繼續檢查你信任來源的檔案。下一步只會在 Android 隔離 UID 的一次性程序中執行它，僅驗證 Rime API；該程序不能使用本應用的資料或權限，崩潰也不會拖垮輸入法。此步驟不能證明方案可部署，也不會正式匯入。</string>
+    <string name="rime_engine_probe_warning">此檔案尚未執行。請只繼續檢查你信任來源的檔案。下一步只會在 Android 隔離 UID 的一次性程序中執行它，僅驗證 Rime API；該程序不能使用本應用的資料或權限，崩潰也不會拖垮輸入法。此步驟不能證明方案可部署，也不會正式授權。</string>
     <string name="rime_engine_probe_action">執行隔離 API 探測</string>
     <string name="rime_engine_probing">正在隔離 UID 中檢查 Rime API…</string>
     <string name="rime_engine_probe_succeeded">執行階段 Rime API 檢查通過</string>
     <string name="rime_engine_probe_failed">執行階段 Rime API 檢查失敗</string>
-    <string name="rime_engine_display_name">引擎名稱</string>
-    <string name="rime_engine_full_trust_warning">匯入後，這段原生程式碼將在輸入法程序內執行，可以接觸輸入內容、Rime 資料及輸入法擁有的權限。只授權你信任的檔案。</string>
-    <string name="rime_engine_import_confirm_title">授權並匯入引擎</string>
-    <string name="rime_engine_authorize_import">授權並匯入</string>
-    <string name="rime_engine_name_required">請填寫引擎名稱</string>
-    <string name="rime_engine_importing">正在發布已驗證的引擎…</string>
-    <string name="rime_engine_imported">已匯入 %1$s</string>
+    <string name="rime_engine_full_trust_warning">授權啟用後，這段原生程式碼將在輸入法程序內執行，可以接觸輸入內容、Rime 資料及輸入法擁有的權限。只授權你信任的引擎 APK。</string>
     <string name="rime_engine_plugin_certificate">簽章憑證 SHA-256：%1$s</string>
     <string name="rime_engine_authorize_title">授權 %1$s</string>
     <string name="rime_engine_authorized">已授權 %1$s</string>
@@ -1296,8 +1284,6 @@
     <string name="rime_engine_switching">正在切換並部署…</string>
     <string name="rime_engine_switch_target">目標引擎：%1$s</string>
     <string name="rime_engine_switched">已切換到 %1$s</string>
-    <string name="rime_engine_delete_title">刪除已匯入引擎？</string>
-    <string name="rime_engine_delete_message">從受管清單刪除 %1$s？其工作目錄 %2$s 及全部 Rime 資料會保留。</string>
     <string name="rime_engine_revoke_title">撤銷提供者授權？</string>
     <string name="rime_engine_revoke_message">撤銷 %1$s 的授權？不會解除安裝提供 APK，其 Rime 資料也會保留。</string>
     <string name="rime_engine_active_name">%1$s · 目前使用</string>
