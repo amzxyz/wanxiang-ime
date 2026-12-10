@@ -206,7 +206,7 @@ abstract class FcitxPreferenceFragment : PaddingPreferenceFragment() {
      * 配置页填充前的追加入口。
      *
      * 页面内容由引擎返回的 `desc` 树生成，本应用自己的开关不在其中。子类可覆写此方法，
-     * 把这类条目并入对应页面（例如「中州韵」页里的「允许在密码框中使用输入法」）。
+     * 把这类条目并入对应页面。
      * 调用发生在引擎配置项加入之前，因此追加项排在页面开头。
      *
      * 追加的条目用默认 [androidx.preference.PreferenceManager] 存储（即 AppPrefs 的

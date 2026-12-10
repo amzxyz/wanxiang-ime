@@ -2069,8 +2069,8 @@ end
                 shell("screencap -p /data/local/tmp/$screenshot.png")
             }
             shell("screencap -p /data/local/tmp/direct-frontend-settings.png")
-            page(org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.InputMethodConfig("Rime", "rime"), "InputMethodConfigFragment", "direct-frontend-rime-settings")
-            page(org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.GlobalConfig, "InputMethodConfigFragment", "direct-frontend-legacy-settings")
+            page(org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.InputMethodConfig(context.getString(R.string.settings_rime_section_data), "rime"), "InputMethodConfigFragment", "direct-frontend-rime-data")
+            page(org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.GlobalConfig, "SettingsGroupFragment", "direct-frontend-legacy-settings")
             val entries = org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs.find("input")!!.entries(context)
             assertFalse(entries.any { it.title == R.string.global_options })
             page(org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.About, "AboutFragment", "direct-frontend-about")

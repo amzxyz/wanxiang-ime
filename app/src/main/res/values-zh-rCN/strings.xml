@@ -1118,7 +1118,7 @@
     <string name="settings_home_category_daily">日常调整</string>
     <string name="settings_home_category_more">按需进入</string>
     <string name="settings_group_input">输入与候选</string>
-    <string name="settings_group_input_summary">候选栏、候选窗口、编码筛选器与语音输入</string>
+    <string name="settings_group_input_summary">候选显示、预编辑与输入方式</string>
     <string name="settings_group_keyboard">键盘</string>
     <string name="settings_group_keyboard_summary">键盘尺寸、按键行为、反馈和工具栏</string>
     <string name="settings_group_keyboard_layout_summary">键盘库、布局编辑和数字键盘</string>

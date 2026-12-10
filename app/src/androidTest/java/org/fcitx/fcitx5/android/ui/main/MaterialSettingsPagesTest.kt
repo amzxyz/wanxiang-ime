@@ -507,30 +507,40 @@ class MaterialSettingsPagesTest {
         }
     }
 
-    @Test fun rimeEngineVariantsAreFirstInsideEngineSettings() {
+    @Test fun rimeEngineVariantsAreLastOnHomeAndDataManagementIsSeparate() {
         page(MainActivity::class.java, ready = { activity ->
             descendants(activity.window.decorView).filterIsInstance<TextView>().any {
-                it.isShown && it.text == activity.getString(R.string.rime_settings)
+                it.isShown && it.text == activity.getString(R.string.rime_schema_selector_title)
             }
         }) { activity ->
-            assertFalse(descendants(activity.window.decorView).filterIsInstance<TextView>().any {
-                it.isShown && it.text == activity.getString(R.string.rime_engine_variants_title)
-            })
+            val navHost = (activity as MainActivity).supportFragmentManager
+                .findFragmentById(R.id.nav_host_fragment) as androidx.navigation.fragment.NavHostFragment
+            val home = navHost.childFragmentManager.primaryNavigationFragment as MainFragment
+            val screen = home.preferenceScreen
+            val engine = (0 until screen.preferenceCount).map(screen::getPreference)
+                .filterIsInstance<androidx.preference.PreferenceGroup>()
+                .single { it.title == activity.getString(R.string.settings_home_category_rime_engine) }
+            assertEquals(listOf(
+                R.string.rime_schema_selector_title, R.string.rime_resource_imports,
+                R.string.settings_rime_section_data, R.string.wanxiang_group,
+                R.string.rime_engine_variants_title,
+            ).map { activity.getString(it) }, (0 until engine.preferenceCount).map { engine.getPreference(it).title })
         }
         page(MainActivity::class.java, extras = {
             action = Intent.ACTION_RUN
             putExtra(MainActivity.EXTRA_SETTINGS_ROUTE,
-                SettingsRoute.InputMethodConfig(context.getString(R.string.rime_settings), "rime"))
+                SettingsRoute.InputMethodConfig(context.getString(R.string.settings_rime_section_data), "rime"))
         }, ready = { activity ->
             descendants(activity.window.decorView).filterIsInstance<TextView>().any {
-                it.isShown && it.text == activity.getString(R.string.rime_engine_variants_title)
+                it.isShown && it.text == activity.getString(R.string.rime_data_directory)
             }
         }) { activity ->
             val navHost = (activity as MainActivity).supportFragmentManager
                 .findFragmentById(R.id.nav_host_fragment) as androidx.navigation.fragment.NavHostFragment
             val fragment = navHost.childFragmentManager.primaryNavigationFragment
                 as org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
-            assertEquals("rime_engine_variants", fragment.preferenceScreen.getPreference(0).key)
+            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile"),
+                (0 until fragment.preferenceScreen.preferenceCount).map { fragment.preferenceScreen.getPreference(it).key })
         }
     }
 

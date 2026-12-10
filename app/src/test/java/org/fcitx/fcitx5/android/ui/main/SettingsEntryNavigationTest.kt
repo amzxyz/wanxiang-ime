@@ -20,6 +20,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
+import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,8 @@ import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxAPI
+import org.fcitx.fcitx5.android.core.DirectRimeConfig
+import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.keyboard.CodeChoiceDisplay
@@ -43,6 +46,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
 import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
 import org.fcitx.fcitx5.android.ui.main.settings.im.RimeResourceImportsActivity
+import org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
@@ -54,6 +58,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -178,9 +183,10 @@ class SettingsEntryNavigationTest {
             val engineGroup = home.preferenceScreen.find(
                 activity.getString(R.string.settings_home_category_rime_engine),
             ) as PreferenceGroup
-            engineGroup.entries().single { it.title == activity.getString(R.string.rime_settings) }.performClick()
+            engineGroup.entries().single { it.title == activity.getString(R.string.settings_rime_section_data) }.performClick()
             val engineSettings = current() as InputMethodConfigFragment
             assertEquals("rime", engineSettings.args.uniqueName)
+            assertEquals(activity.getString(R.string.settings_rime_section_data), engineSettings.getPageTitle())
             assertNull(engineSettings.requireView().findViewById<View>(R.id.settings_home_rime_actions))
         }
     }
@@ -252,6 +258,52 @@ class SettingsEntryNavigationTest {
         assertEquals(activity.getString(R.string.code_choice_display_converted), display.entry)
     }
 
+    @Test fun preeditAndPasswordOptionsLiveInInputGroupAndRetainTheirStorage() {
+        val daemon = SettingsNavigationDaemonDelegate(preeditMode = "ComposingText")
+        FcitxDaemonTestShadow.install(daemon)
+        page { activity, current ->
+            current().preferenceScreen.find(activity.getString(R.string.settings_group_input)).performClick()
+            val input = current() as SettingsGroupFragment
+            shadowOf(Looper.getMainLooper()).idle()
+            val preedit = requireNotNull(input.findPreference<ListPreference>("PreeditMode"))
+            assertEquals(activity.getString(R.string.rime_preedit_display), preedit.title)
+            assertEquals(listOf("No", "ComposingText", "CommitPreview"), preedit.entryValues.map { it.toString() })
+            assertEquals("ComposingText", preedit.value)
+            assertFalse(preedit.isPersistent)
+            assertTrue(preedit.isEnabled)
+            preedit.callChangeListener("CommitPreview")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("CommitPreview", daemon.preeditMode)
+            assertEquals("CommitPreview", preedit.value)
+            val pref = AppPrefs.getInstance().keyboard.allowImeInPasswordFields
+            val password = requireNotNull(input.findPreference<SwitchPreferenceCompat>(pref.key))
+            assertEquals(pref.getValue(), password.isChecked)
+            assertEquals(activity.getString(R.string.allow_ime_in_password_fields), password.title)
+            val index = SettingsSearchIndex.entries(activity)
+            for ((title, key) in listOf(R.string.rime_preedit_display to "PreeditMode",
+                R.string.allow_ime_in_password_fields to pref.key)) {
+                val entry = index.single { it.titleRes == title }
+                assertEquals(SettingsRoute.SettingsGroup(SettingsGroupSpecs.ID_INPUT), entry.route)
+                assertEquals(listOf(R.string.settings_search_group_android, R.string.settings_group_input), entry.pathRes)
+                assertEquals(key, entry.preferenceKey)
+            }
+        }
+    }
+
+    @Test fun dataManagementContainsOnlyTheExistingDataEntries() {
+        FcitxDaemonTestShadow.install(SettingsNavigationDaemonDelegate(preeditMode = "No"))
+        page { activity, current ->
+            current().preferenceScreen.find(activity.getString(R.string.settings_rime_section_data)).performClick()
+            val data = current() as InputMethodConfigFragment
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile"),
+                data.preferenceScreen.entries().map { it.key })
+            assertEquals(activity.getString(R.string.settings_rime_section_data), data.getPageTitle())
+            assertNull(data.findPreference<Preference>("PreeditMode"))
+            assertNull(data.findPreference<Preference>("allow_ime_in_password_fields"))
+        }
+    }
+
     @Test fun developerOpensFromAdvanced() = page { activity, current ->
         current().preferenceScreen.find(activity.getString(R.string.settings_group_advanced)).performClick()
         val advanced = current() as AdvancedSettingsFragment
@@ -263,10 +315,11 @@ class SettingsEntryNavigationTest {
         val rimeEngine = current().preferenceScreen.find(activity.getString(R.string.settings_home_category_rime_engine)) as PreferenceGroup
         assertEquals(
             listOf(
-                activity.getString(R.string.rime_settings),
                 activity.getString(R.string.rime_schema_selector_title),
                 activity.getString(R.string.rime_resource_imports),
-                activity.getString(R.string.wanxiang_group)
+                activity.getString(R.string.settings_rime_section_data),
+                activity.getString(R.string.wanxiang_group),
+                activity.getString(R.string.rime_engine_variants_title)
             ),
             rimeEngine.entries().map { it.title }
         )
@@ -288,6 +341,19 @@ class SettingsEntryNavigationTest {
         assertEquals(indexedSchemes.pathRes, indexedDictionaries.pathRes)
         dictionaries.performClick()
         assertEquals(RimeResourceImportsActivity::class.java.name,
+            shadowOf(activity).nextStartedActivity.component?.className)
+        val data = rimeEngine.find(activity.getString(R.string.settings_rime_section_data))
+        assertNotNull(data.icon)
+        val search = SettingsSearchIndex.entries(activity)
+        val indexedData = search.single { it.titleRes == R.string.settings_rime_section_data }
+        assertEquals(SettingsRoute.InputMethodConfig(activity.getString(R.string.settings_rime_section_data), "rime"), indexedData.route)
+        assertEquals(indexedSchemes.pathRes, indexedData.pathRes)
+        assertFalse(search.any { it.titleRes == R.string.rime_settings })
+        val variants = search.single { it.titleRes == R.string.rime_engine_variants_title }
+        assertEquals(indexedSchemes.pathRes, variants.pathRes)
+        assertEquals(RimeEngineManagerActivity::class.java, variants.activityClass)
+        rimeEngine.find(activity.getString(R.string.rime_engine_variants_title)).performClick()
+        assertEquals(RimeEngineManagerActivity::class.java.name,
             shadowOf(activity).nextStartedActivity.component?.className)
         rimeEngine.find(activity.getString(R.string.wanxiang_group)).performClick()
         val group = current() as RimeSchemeUpdatesFragment
@@ -347,6 +413,7 @@ class SettingsEntryNavigationTest {
 /** Navigation and entry placement do not require starting a native input engine. */
 private class SettingsNavigationDaemonDelegate(
     private val maintenanceCompletion: CompletableDeferred<Unit>? = null,
+    var preeditMode: String? = null,
 ) : FcitxDaemonTestDelegate {
     val maintenanceCalls = mutableListOf<Pair<String, String>>()
     private val maintenanceApi = Proxy.newProxyInstance(
@@ -357,10 +424,28 @@ private class SettingsNavigationDaemonDelegate(
         Unit
     } as FcitxAPI
 
+    private val settingsApi = Proxy.newProxyInstance(
+        FcitxAPI::class.java.classLoader, arrayOf(FcitxAPI::class.java)
+    ) { _, method, args ->
+        when (method.name) {
+            "getImConfig" -> DirectRimeConfig(RuntimeEnvironment.getApplication()).describe().apply {
+                this["cfg"]["PreeditMode"].value = requireNotNull(preeditMode)
+            }
+            "setImConfig" -> {
+                preeditMode = (args[1] as RawConfig)["PreeditMode"].value
+                Unit
+            }
+            else -> error("Unexpected settings call: ${method.name}")
+        }
+    } as FcitxAPI
+
     override fun connect(name: String): FcitxConnection = object : FcitxConnection {
         override fun <T> runImmediately(block: suspend FcitxAPI.() -> T): T = error("Unexpected engine read")
         override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T {
-            if (!name.startsWith("settings-addon-action-")) awaitCancellation()
+            if (!name.startsWith("settings-addon-action-")) {
+                if (preeditMode == null) awaitCancellation()
+                return block(settingsApi)
+            }
             val result = block(maintenanceApi)
             maintenanceCompletion?.await()
             return result

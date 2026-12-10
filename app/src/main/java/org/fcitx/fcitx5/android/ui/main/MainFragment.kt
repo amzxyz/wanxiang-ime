@@ -271,7 +271,6 @@ class MainFragment : PaddingPreferenceFragment() {
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        val rimeSettingsTitle = getString(R.string.rime_settings)
         searchEntries = SettingsSearchIndex.entries(requireContext())
 
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
@@ -306,12 +305,6 @@ class MainFragment : PaddingPreferenceFragment() {
             // 放在「日常调整」之后容易被当成日常项。
             addCategory(getString(R.string.settings_home_category_rime_engine)) {
                 addDestinationPreference(
-                    R.string.rime_settings,
-                    R.drawable.ic_settings_line_engine,
-                    SettingsRoute.InputMethodConfig(rimeSettingsTitle, "rime"),
-                    R.string.settings_home_rime_engine_summary
-                )
-                addDestinationPreference(
                     R.string.rime_schema_selector_title,
                     R.drawable.ic_settings_line_keyboard,
                     SettingsRoute.MultiSelect(getString(R.string.rime_schema_selector_title),
@@ -328,11 +321,27 @@ class MainFragment : PaddingPreferenceFragment() {
                     widgetLayoutResource = R.layout.preference_settings_navigation
                 })
                 addDestinationPreference(
+                    R.string.settings_rime_section_data,
+                    R.drawable.ic_settings_folder_manage,
+                    SettingsRoute.InputMethodConfig(getString(R.string.settings_rime_section_data), "rime"),
+                    R.string.rime_data_management_summary
+                )
+                addDestinationPreference(
                     R.string.wanxiang_group,
                     R.drawable.ic_baseline_sync_24,
                     SettingsRoute.RimeSchemeUpdates,
                     R.string.settings_home_rime_scheme_updates_summary
                 )
+                addPreference(Preference(context).apply {
+                    key = "rime_engine_variants"
+                    isPersistent = false
+                    setup(getString(R.string.rime_engine_variants_title),
+                        getString(R.string.rime_engine_variants_summary),
+                        R.drawable.ic_baseline_code_24) {
+                        startActivity(Intent(requireContext(), org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity::class.java))
+                    }
+                    widgetLayoutResource = R.layout.preference_settings_navigation
+                })
             }
 
             addCategory(getString(R.string.settings_home_category_daily)) {

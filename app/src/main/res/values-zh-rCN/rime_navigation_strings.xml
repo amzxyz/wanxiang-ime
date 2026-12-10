@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_preedit_display">显示预编辑文本</string>
+    <string name="rime_preedit_none">不显示</string>
+    <string name="rime_preedit_code">编码</string>
+    <string name="rime_preedit_candidate_preview">候选预览</string>
+    <string name="rime_data_management_summary">用户数据目录、目录管理与方案导入</string>
+    <string name="rime_data_directory">用户数据目录</string>
+    <string name="rime_data_directory_manager">数据目录管理</string>
+    <string name="rime_import_profile_zip">导入 Rime 方案 ZIP</string>
+</resources>

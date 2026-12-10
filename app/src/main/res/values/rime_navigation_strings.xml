@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_preedit_display">Show preedit text</string>
+    <string name="rime_preedit_none">Do not show</string>
+    <string name="rime_preedit_code">Input code</string>
+    <string name="rime_preedit_candidate_preview">Candidate preview</string>
+    <string name="rime_data_management_summary">User data directories and scheme import</string>
+    <string name="rime_data_directory">User data directory</string>
+    <string name="rime_data_directory_manager">Data directory management</string>
+    <string name="rime_import_profile_zip">Import Rime scheme ZIP</string>
+</resources>

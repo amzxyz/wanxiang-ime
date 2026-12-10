@@ -13,6 +13,9 @@ import android.view.View
 import android.widget.TextView
 import androidx.fragment.app.activityViewModels
 import androidx.preference.Preference
+import androidx.preference.ListPreference
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.ui.main.modified.MySwitchPreference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
@@ -23,6 +26,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.search.scrollToPendingPreferenc
 import org.fcitx.fcitx5.android.utils.lazyRoute
 import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import org.fcitx.fcitx5.android.utils.setup
+import org.fcitx.fcitx5.android.utils.setSettingsIcon
 
 /**
  * 通用分组页：按 [SettingsGroupSpec] 渲染一组带图标的跳转入口。
@@ -70,6 +74,37 @@ class SettingsGroupFragment : PaddingPreferenceFragment() {
                     widgetLayoutResource = R.layout.preference_settings_navigation
                 })
             }
+            if (spec.id == SettingsGroupSpecs.ID_INPUT) {
+                addPreference(ListPreference(context).apply {
+                    key = "PreeditMode"
+                    isPersistent = false
+                    setTitle(R.string.rime_preedit_display)
+                    dialogTitle = title
+                    entries = arrayOf(getString(R.string.rime_preedit_none),
+                        getString(R.string.rime_preedit_code), getString(R.string.rime_preedit_candidate_preview))
+                    entryValues = MainViewModel.PREEDIT_MODES.toTypedArray()
+                    setDefaultValue("No")
+                    setSettingsIcon(R.drawable.ic_baseline_text_format_24)
+                    isSingleLineTitle = false
+                    isEnabled = false
+                    setSummary(R.string.loading)
+                    setOnPreferenceChangeListener { _, value ->
+                        (value as? String)?.takeIf { it in MainViewModel.PREEDIT_MODES }
+                            ?.let { viewModel.requestPreeditMode(it) }
+                        // Publish the value only after the existing engine API saves it.
+                        false
+                    }
+                })
+                val pref = AppPrefs.getInstance().keyboard.allowImeInPasswordFields
+                addPreference(MySwitchPreference(context).apply {
+                    key = pref.key
+                    setTitle(R.string.allow_ime_in_password_fields)
+                    setSummary(R.string.allow_ime_in_password_fields_summary)
+                    setDefaultValue(pref.defaultValue)
+                    setSettingsIcon(R.drawable.ic_settings_password)
+                    isSingleLineTitle = false
+                })
+            }
         }
     }
 
@@ -83,6 +118,20 @@ class SettingsGroupFragment : PaddingPreferenceFragment() {
      */
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        findPreference<ListPreference>("PreeditMode")?.let { preference ->
+            viewModel.preeditState.observe(viewLifecycleOwner) { state ->
+                state.value?.let { preference.value = it }
+                preference.isEnabled = !state.busy && state.value != null
+                preference.summary = when {
+                    state.busy && state.value == null -> getString(R.string.loading)
+                    state.failed -> getString(R.string.direct_rime_config_unavailable)
+                    else -> preference.entry
+                }
+            }
+            if (viewModel.preeditState.value?.let { it.value != null && !it.failed } != true) {
+                viewModel.requestPreeditMode()
+            }
+        }
         scrollToPendingPreference(viewModel)
     }
 

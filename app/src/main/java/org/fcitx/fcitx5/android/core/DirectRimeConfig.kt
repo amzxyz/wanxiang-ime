@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.core
 
 import android.content.Context
+import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.RimeDataDirectoryState
 import org.fcitx.fcitx5.android.data.RimeProfileRestorePlan
 import org.fcitx.fcitx5.android.data.WanxiangUpdateTransaction
@@ -236,9 +237,11 @@ internal class DirectRimeConfig(private val context: Context) {
         fun external(name: String, title: String, path: String) = field(name, "External", title, RawConfig("External", path))
         val options = arrayOf(
             external("SchemaSelector", "启用的输入方案", "fcitx://multiselect/addon/rime/schema-selector?option=Items&min=1&app_proto=2"),
-            field("PreeditMode", "Enum", "编辑器内预编辑", RawConfig("DefaultValue", "No"),
+            field("PreeditMode", "Enum", context.getString(R.string.rime_preedit_display), RawConfig("DefaultValue", "No"),
                 RawConfig("Enum", arrayOf(RawConfig("0", "No"), RawConfig("1", "ComposingText"), RawConfig("2", "CommitPreview"))),
-                RawConfig("EnumI18n", arrayOf(RawConfig("0", "不显示"), RawConfig("1", "编码"), RawConfig("2", "候选预览")))),
+                RawConfig("EnumI18n", arrayOf(RawConfig("0", context.getString(R.string.rime_preedit_none)),
+                    RawConfig("1", context.getString(R.string.rime_preedit_code)),
+                    RawConfig("2", context.getString(R.string.rime_preedit_candidate_preview))))),
             external("UserDataDir", "用户数据目录", "xdg-open"),
             external("DataDirManager", "数据目录管理", "fcitx://addon-dir-profile/addon/rime/profile-manager?app_proto=2"),
             external("ImportProfile", "导入 Rime 方案 ZIP", "fcitx://direct-rime/import"),

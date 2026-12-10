@@ -1122,7 +1122,7 @@
     <string name="settings_home_category_daily">Everyday</string>
     <string name="settings_home_category_more">Occasional</string>
     <string name="settings_group_input">Input &amp; candidates</string>
-    <string name="settings_group_input_summary">Candidates, code selection and voice input</string>
+    <string name="settings_group_input_summary">Candidates, preedit and input options</string>
     <string name="settings_group_keyboard">Keyboard</string>
     <string name="settings_group_keyboard_summary">Keyboard size, key behavior, feedback and toolbar</string>
     <string name="settings_group_keyboard_layout_summary">Keyboard library, layout editor and numeric keyboard</string>

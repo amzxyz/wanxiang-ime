@@ -112,13 +112,13 @@ object SettingsSearchIndex {
         listOf(R.string.settings_search_group_android, R.string.settings_home_category_more)
     private val P_CONVENIENCE =
         listOf(R.string.settings_search_group_android, R.string.settings_group_convenience)
-    /** 「输入与候选」：只剩候选栏、候选窗口与语音输入（中州韵设置已移到首页「中州韵引擎」分栏）。 */
+    /** 「输入与候选」：候选、语音输入、预编辑显示及密码框输入。 */
     private val P_INPUT =
         listOf(R.string.settings_search_group_android, R.string.settings_group_input)
     /** 「中州韵引擎」：首页分栏及其子页面。 */
     private val P_RIME =
         listOf(R.string.settings_search_group_android, R.string.settings_home_category_rime_engine)
-    private val P_ENGINE = P_RIME + R.string.rime_settings
+    private val P_RIME_DATA = P_RIME + R.string.settings_rime_section_data
     private val P_SCHEME = P_RIME + R.string.wanxiang_group
     private val P_CANDIDATES =
         listOf(R.string.settings_search_group_android, R.string.candidates_window)
@@ -128,8 +128,8 @@ object SettingsSearchIndex {
 
     private fun keyboard(group: Int) = SettingsRoute.KeyboardGroup(group)
 
-    private fun rimeRoute(context: Context): SettingsRoute.InputMethodConfig =
-        SettingsRoute.InputMethodConfig(context.getString(R.string.rime_settings), "rime")
+    private fun rimeDataRoute(context: Context): SettingsRoute.InputMethodConfig =
+        SettingsRoute.InputMethodConfig(context.getString(R.string.settings_rime_section_data), "rime")
 
     /**
      * 标题 → 目标页内的偏好键，用于搜索跳转后的「滚动定位」。
@@ -307,12 +307,6 @@ object SettingsSearchIndex {
             activityClass = org.fcitx.fcitx5.android.ui.main.stats.InputStatsActivity::class.java
         ),
 
-        // The single Rime engine settings entry.
-        SettingsSearchEntry(
-            R.string.rime_settings, P_RIME,
-            listOf("rime", "zhongzhouyun", "中州韵", "方案", "schema", "预编辑", "preedit"),
-            route = rimeRoute(context)
-        ),
         SettingsSearchEntry(
             R.string.reload_config, P_RIME, listOf("部署", "deploy", "redeploy"),
             homeActionId = R.id.settings_rime_redeploy
@@ -322,19 +316,23 @@ object SettingsSearchIndex {
             homeActionId = R.id.settings_rime_sync
         ),
         SettingsSearchEntry(
-            R.string.rime_engine_variants_title, P_ENGINE,
+            R.string.rime_engine_variants_title, P_RIME,
             listOf("rime engine", "引擎变体", "引擎切换", "librime", "evo", "so", "插件引擎"),
             activityClass = org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity::class.java
         ),
-        // 2026-11-23 从「键盘 · 按键行为」移入「中州韵」页：该开关决定密码框是否交给
-        // Rime，只对 Rime 生效。关键词保留改版前用户会搜的说法。
         SettingsSearchEntry(
-            R.string.allow_ime_in_password_fields, P_ENGINE,
+            R.string.rime_preedit_display, P_INPUT,
+            listOf("preedit", "预编辑", "编辑器内预编辑", "显示预编辑文本", "编码", "候选预览"),
+            route = groupRoute(SettingsGroupSpecs.ID_INPUT),
+            preferenceKey = "PreeditMode"
+        ),
+        SettingsSearchEntry(
+            R.string.allow_ime_in_password_fields, P_INPUT,
             listOf(
                 "password", "密码", "mima", "输入法", "中文",
                 "方案", "schema", "rime", "中州韵"
             ),
-            route = rimeRoute(context)
+            route = groupRoute(SettingsGroupSpecs.ID_INPUT)
         ),
         SettingsSearchEntry(
             R.string.rime_schema_selector_title, P_RIME,
@@ -348,6 +346,26 @@ object SettingsSearchIndex {
             R.string.rime_resource_imports, P_RIME,
             listOf("dictionary", "packs", "词库", "导入词库", "置顶短语", "滤镜数据", "辅助码数据"),
             activityClass = org.fcitx.fcitx5.android.ui.main.settings.im.RimeResourceImportsActivity::class.java
+        ),
+        SettingsSearchEntry(
+            R.string.settings_rime_section_data, P_RIME,
+            listOf("data management", "用户数据目录", "目录管理", "工作目录", "导入方案", "rime", "中州韵"),
+            route = rimeDataRoute(context)
+        ),
+        SettingsSearchEntry(
+            R.string.rime_data_directory, P_RIME_DATA,
+            listOf("user data", "文件", "用户数据目录"),
+            route = rimeDataRoute(context), preferenceKey = "UserDataDir"
+        ),
+        SettingsSearchEntry(
+            R.string.rime_data_directory_manager, P_RIME_DATA,
+            listOf("profile", "工作目录", "数据目录管理"),
+            route = rimeDataRoute(context), preferenceKey = "DataDirManager"
+        ),
+        SettingsSearchEntry(
+            R.string.rime_import_profile_zip, P_RIME_DATA,
+            listOf("import", "zip", "导入方案", "方案压缩包"),
+            route = rimeDataRoute(context), preferenceKey = "ImportProfile"
         ),
         SettingsSearchEntry(
             R.string.wanxiang_group, P_RIME,

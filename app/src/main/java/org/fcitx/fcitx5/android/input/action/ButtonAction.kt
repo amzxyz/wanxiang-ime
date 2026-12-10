@@ -23,6 +23,7 @@ import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
 import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.ButtonsCustomizerActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.TextKeyboardLayoutProfileManagerActivity
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
@@ -726,7 +727,7 @@ data object BrowseUserDataDirAction : ButtonAction() {
 data object SettingsGlobalOptionsAction : ButtonAction() {
     override val id = "settings_global_options"
     override val defaultIcon = R.drawable.ic_baseline_tune_24
-    override val defaultLabelRes = R.string.rime_settings
+    override val defaultLabelRes = R.string.settings_group_input
     override val iconSlot = "toolbar.settings_global"
 
     override fun execute(
@@ -737,14 +738,14 @@ data object SettingsGlobalOptionsAction : ButtonAction() {
         view: View?,
         onActionComplete: (() -> Unit)?
     ) {
-        AppUtil.launchMainToRoute(context, SettingsRoute.InputMethodConfig(context.getString(R.string.rime_settings), "rime"))
+        AppUtil.launchMainToRoute(context, SettingsRoute.SettingsGroup(SettingsGroupSpecs.ID_INPUT))
     }
 }
 
 data object SettingsInputMethodsAction : ButtonAction() {
     override val id = "settings_input_methods"
     override val defaultIcon = R.drawable.ic_baseline_language_24
-    override val defaultLabelRes = R.string.rime_settings
+    override val defaultLabelRes = R.string.rime_schema_selector_title
     override val iconSlot = "toolbar.settings_ime"
 
     override fun execute(
@@ -755,7 +756,8 @@ data object SettingsInputMethodsAction : ButtonAction() {
         view: View?,
         onActionComplete: (() -> Unit)?
     ) {
-        AppUtil.launchMainToRoute(context, SettingsRoute.InputMethodConfig(context.getString(R.string.rime_settings), "rime"))
+        AppUtil.launchMainToAddonMultiSelect(context, context.getString(R.string.rime_schema_selector_title),
+            "rime", "schema-selector", "Items", 1)
     }
 }
 

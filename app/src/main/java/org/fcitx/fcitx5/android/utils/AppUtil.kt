@@ -14,6 +14,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.main.ClipboardEditActivity
 import org.fcitx.fcitx5.android.ui.main.MainActivity
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
 import kotlin.system.exitProcess
 
 object AppUtil {
@@ -51,7 +52,8 @@ object AppUtil {
             org.fcitx.fcitx5.android.ui.main.settings.theme.KeyboardFontSettings.FIRST_KEY)
 
     fun launchMainToInputMethodConfig(context: Context, uniqueName: String, displayName: String) =
-        launchMainToDest(context, SettingsRoute.InputMethodConfig(displayName, uniqueName))
+        launchMainToDest(context, if (uniqueName == "rime") SettingsRoute.SettingsGroup(SettingsGroupSpecs.ID_INPUT)
+            else SettingsRoute.InputMethodConfig(displayName, uniqueName))
 
     fun launchMainToAddonMultiSelect(
         context: Context,

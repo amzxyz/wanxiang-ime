@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import org.fcitx.fcitx5.android.core.FcitxLifecycle
+import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.ui.main.settings.PreferenceScreenFactory
@@ -25,6 +26,32 @@ class MainViewModel : ViewModel() {
 
     val fcitx: FcitxConnection = FcitxDaemon.connect(javaClass.name)
 
+    internal data class PreeditState(val value: String? = null, val busy: Boolean = false, val failed: Boolean = false)
+    private val mutablePreedit = MutableLiveData(PreeditState())
+    internal val preeditState: LiveData<PreeditState> get() = mutablePreedit
+
+    /** Retain the existing rime.conf storage and native presentation update. */
+    internal fun requestPreeditMode(value: String? = null) {
+        val previous = mutablePreedit.value ?: PreeditState()
+        if (previous.busy) return
+        require(value == null || value in PREEDIT_MODES)
+        mutablePreedit.value = previous.copy(busy = true, failed = false)
+        viewModelScope.launch {
+            try {
+                val actual = fcitx.runOnReady {
+                    if (value != null) setImConfig("rime", RawConfig(arrayOf(RawConfig("PreeditMode", value))))
+                    getImConfig("rime").findByName("cfg")?.findByName("PreeditMode")?.value
+                }
+                require(actual in PREEDIT_MODES) { "Missing or invalid PreeditMode" }
+                mutablePreedit.value = PreeditState(actual)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                Timber.w(error, "Unable to read or update preedit mode")
+                mutablePreedit.value = previous.copy(busy = false, failed = true)
+            }
+        }
+    }
+
     init {
         // Settings already owns an engine connection. Warm the catalog in the background,
         // after native startup, and reuse the same revision-keyed result on navigation.
@@ -32,6 +59,7 @@ class MainViewModel : ViewModel() {
             viewModelScope.launch {
                 states.collectLatest { state ->
                     if (state != FcitxLifecycle.State.READY) return@collectLatest
+                    requestPreeditMode()
                     try {
                         val revisions = fcitx.runOnReady { schemeConfigurationRevision }
                         if (revisions == null) prewarmResourceCatalog()
@@ -104,5 +132,9 @@ class MainViewModel : ViewModel() {
 
     override fun onCleared() {
         FcitxDaemon.disconnect(javaClass.name)
+    }
+
+    internal companion object {
+        val PREEDIT_MODES = listOf("No", "ComposingText", "CommitPreview")
     }
 }
