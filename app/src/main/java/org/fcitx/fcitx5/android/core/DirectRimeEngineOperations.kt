@@ -38,6 +38,7 @@ internal class DirectRimeEngineOperations(
         fun clearStartupError()
         fun refreshSchemas()
         fun resetSlotPresentationCaches()
+        fun onWorkspaceChanging() = Unit
     }
 
     var activeSelection = RimeEngineSelection.Builtin
@@ -151,6 +152,7 @@ internal class DirectRimeEngineOperations(
         val requested = repository().state()
         if (requested.active == activeSelection && requested.activation == null) return
         val requestedSelection = requested.active
+        owner.onWorkspaceChanging()
 
         // Keep this outside the recoverable target-load block. If the current engine cannot
         // finalize cleanly, starting any other slot in the contaminated process is unsafe; an

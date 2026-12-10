@@ -83,7 +83,7 @@ struct Fake {
     std::map<std::string, std::string> schemaValues;
     std::string initialSchema;
     bool hasDeploymentResult = false, otherTaskFailed = false;
-    std::vector<std::string> deployed, failed;
+    std::vector<std::string> deployed, failed, configChecks;
     int warmCalls = 0, freedWarm = 0, releasedWarm = 0;
     bool warmedCodeChoices = false;
     std::vector<std::string> warmPaths;
@@ -115,6 +115,10 @@ RimeApi api() {
     };
     a.is_maintenance_mode = []() -> Bool { return f.maintenance; };
     a.join_maintenance_thread = [] {};
+    a.deploy_config_file = [](const char* file, const char*) -> Bool {
+        f.configChecks.emplace_back(file);
+        return true;
+    };
     a.create_session = []() -> RimeSessionId {
         ++f.created; f.preedit.clear(); f.inputTypeOptions.clear();
         return 7;
@@ -1140,6 +1144,31 @@ void testDeploymentPreservesGeneratedConfig() {
     CHECK(fs::exists(user / "user.yaml") && fs::exists(user / "test.userdb/CURRENT"));
     engine.stop(); CHECK(engine.deploy()); engine.stop();
 }
+void testSupplementaryConfigsSkipSuccessfulDeployment() {
+    namespace fs = std::filesystem;
+    const TemporaryDirectory temporary;
+    const auto user = temporary.path() / "user", shared = temporary.path() / "shared";
+    fs::create_directories(user); fs::create_directories(shared);
+    for (const auto& name : {"enabled.schema.yaml", "inactive.schema.yaml"})
+        std::ofstream(user / name) << "schema: {}";
+    std::ofstream(shared / "enabled.schema.yaml") << "schema: {}";
+    f = {}; auto a = api();
+    f.hasDeploymentResult = true; f.deployed = {"enabled"};
+    Engine engine(&a);
+    CHECK(engine.start(shared.string(), user.string()));
+    CHECK(f.configChecks.empty());
+    CHECK(engine.deploy());
+#ifdef RIME_SCHEMA_PREWARM
+    CHECK((f.configChecks == std::vector<std::string>{"inactive.schema.yaml"}));
+#else
+    CHECK((f.configChecks == std::vector<std::string>{"enabled.schema.yaml", "inactive.schema.yaml"}));
+#endif
+    f.configChecks.clear();
+    f.hasDeploymentResult = false;
+    CHECK(engine.deploy());
+    CHECK((f.configChecks == std::vector<std::string>{"enabled.schema.yaml", "inactive.schema.yaml"}));
+    engine.stop();
+}
 void testUsableDeploymentWarning() {
 #if defined(RIME_SCHEMA_PREWARM) && defined(RIME_DEPLOYMENT_FAILURE_SCOPE)
     f = {}; auto a = api(); Engine engine(&a);
@@ -1324,7 +1353,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testDeploymentPreservesGeneratedConfig(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testDeploymentPreservesGeneratedConfig(); testSupplementaryConfigsSkipSuccessfulDeployment(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

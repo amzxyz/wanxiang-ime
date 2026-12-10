@@ -100,11 +100,16 @@ internal object RimeResourceImports {
 
     /** Resource declarations come exclusively from Rime's compiled configurations.
      * Source/custom files are read only to edit literal patch nodes and protect user files. */
-    private fun documents(user: File, shared: File, yaml: WanxiangYaml, strict: Boolean = true): List<Document> {
+    private fun documents(
+        user: File, shared: File, yaml: WanxiangYaml, strict: Boolean = true,
+        checkCancelled: () -> Unit = {},
+    ): List<Document> {
+        checkCancelled()
         val names = (user.listFiles().orEmpty().asList() + shared.listFiles().orEmpty().asList())
             .filter { it.isFile && it.name.endsWith(".schema.yaml") && !it.name.startsWith('.') }
             .map { it.name }.distinct().sorted()
         return names.map { name ->
+            checkCancelled()
             val id = name.removeSuffix(".schema.yaml")
             try {
                 val source = WanxiangPayload.child(user, name).takeIf(File::isFile)
@@ -121,6 +126,7 @@ internal object RimeResourceImports {
                     customFile.takeIf(File::isFile)?.let(WanxiangAdvancedFiles::read).orEmpty() else ""
                 val sourceNode = if (strict) yaml.rimeDocument(WanxiangAdvancedFiles.read(source)) else yaml.mapping()
                 val effective = yaml.rimeDocument(WanxiangAdvancedFiles.read(built))
+                checkCancelled()
                 val build = yaml.member(effective, "build")
                 val map = build as? MappingNode
                 val incomplete = map?.value?.any {
@@ -131,6 +137,7 @@ internal object RimeResourceImports {
                 } == true
                 require(!incomplete) { "方案 $id 的 build 包含尚未解析的引用，请先部署方案" }
                 val resources = map?.value.orEmpty().mapNotNull { entry ->
+                    checkCancelled()
                     val symbol = yaml.key(entry.keyNode)
                     val node = entry.valueNode as? MappingNode ?: return@mapNotNull null
                     val kind = Kind.entries.firstOrNull { it.type == text(yaml.member(node, "type")) }
@@ -148,6 +155,8 @@ internal object RimeResourceImports {
                 }
                 val display = text(yaml.get(effective, "schema/name")).ifBlank { id }
                 Document(Scheme(id, display, resources), customText, effective, sourceNode)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 val reason = "$id：${error.message ?: "无法读取构建资源"}"
                 if (strict) throw IllegalStateException(reason, error)
@@ -207,14 +216,20 @@ internal object RimeResourceImports {
         }
     }
 
-    fun catalog(profile: String, user: File, shared: File): Catalog {
+    fun catalog(
+        profile: String, user: File, shared: File, checkCancelled: () -> Unit = {},
+    ): Catalog {
+        checkCancelled()
         val root = user.canonicalFile
         val data = manifest(root)
+        checkCancelled()
         val yaml = WanxiangYaml()
         val missing = data.assets.filterNot { WanxiangPayload.child(root, assetPath(it)).isFile }
         val byGroup = data.bindings.groupBy { it.kind to it.symbol }
-        val schemes = documents(root, shared.canonicalFile, yaml, strict = false).map { doc ->
+        val schemes = documents(root, shared.canonicalFile, yaml, strict = false, checkCancelled = checkCancelled).map { doc ->
+            checkCancelled()
             doc.scheme.copy(resources = doc.scheme.resources.map { resource ->
+                checkCancelled()
                 val bound = byGroup[resource.kind to resource.symbol].orEmpty()
                 val warning = when {
                     resource.kind == Kind.AUXILIARY && bound.any { it.enabled && it.originalLocal } &&
@@ -231,6 +246,7 @@ internal object RimeResourceImports {
                 resource.copy(warning = warning)
             })
         }
+        checkCancelled()
         return Catalog(profile, root.path, schemes, data, missing)
     }
 

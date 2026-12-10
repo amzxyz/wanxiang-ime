@@ -266,6 +266,7 @@ void Engine::initialize(bool fullCheck) {
     // selecting those schemas or building their dictionaries. Never do this on a
     // no-work startup, a settings page visit or a user dictionary sync.
     if (result == MaintenanceResult::Succeeded && RIME_API_AVAILABLE(api_, deploy_config_file)) {
+        Trace supplementary("rime.direct.inactive_schema_configs");
         namespace fs = std::filesystem;
         std::set<std::string> files;
         for (const auto& directory : {shared_, user_}) {
@@ -281,6 +282,24 @@ void Engine::initialize(bool fullCheck) {
                     files.insert(name);
             }
         }
+        // The joined workspace deployment has already checked these configs.
+        // Only its actual successful schema IDs are authoritative; never guess
+        // from enabled IDs, output mtimes or existing compiled files.
+#ifdef RIME_SCHEMA_PREWARM
+        if (RIME_API_AVAILABLE(api_, get_deployment_result) &&
+            RIME_API_AVAILABLE(api_, free_deployment_result)) {
+            RimeDeploymentResult deployment{};
+            if (api_->get_deployment_result(&deployment)) {
+                ScopeExit cleanup([&] { api_->free_deployment_result(&deployment); });
+                if (deployment.success) {
+                    for (size_t i = 0; i < deployment.successful_schemas.size; ++i)
+                        files.erase(safe(deployment.successful_schemas.list[i]) + ".schema.yaml");
+                }
+            }
+        }
+#endif
+        // Older engines without a deployment result retain the previous
+        // incremental configuration-check path for all candidates.
         for (const auto& name : files)
             api_->deploy_config_file(name.c_str(), "schema/version");
     }

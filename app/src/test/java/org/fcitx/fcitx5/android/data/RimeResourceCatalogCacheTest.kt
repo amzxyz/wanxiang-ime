@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -58,4 +60,31 @@ class RimeResourceCatalogCacheTest {
         job.cancelAndJoin()
         assertEquals("recovered", cache.read(key) { "recovered" })
     }
+
+    @Test fun cancelledSynchronousResultCannotOverwriteTheCatalog() = runBlocking<Unit> {
+        val cache = RimeResourceCatalogCache()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val old = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.read(key) {
+                entered.complete(Unit)
+                // Model a blocking parser that returns a value despite cancellation.
+                withContext(NonCancellable) { release.await() }
+                "obsolete"
+            }
+        }
+        entered.await()
+        old.cancel()
+        val next = async(start = CoroutineStart.UNDISPATCHED) {
+            // Even a read of the old key must not receive the cancelled value.
+            cache.read(key) { "current" }
+        }
+        release.complete(Unit)
+        old.join()
+        assertTrue(old.isCancelled)
+        assertEquals("current", next.await())
+        assertEquals("current", cache.read(key) { error("Duplicate load") })
+        assertEquals("next generation", cache.read(key.copy(revision = 2)) { "next generation" })
+    }
+
 }

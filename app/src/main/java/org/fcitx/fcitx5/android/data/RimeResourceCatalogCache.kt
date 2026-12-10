@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.data
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -15,8 +17,13 @@ internal class RimeResourceCatalogCache {
 
     suspend fun read(key: Key, refresh: Boolean = false, load: suspend () -> String): String =
         mutex.withLock {
+            currentCoroutineContext().ensureActive()
             if (!refresh) entry?.takeIf { it.first == key }?.let { return@withLock it.second }
-            // No failed or cancelled load can publish a partial result.
-            load().also { entry = key to it }
+            // A synchronous parser can return normally after its job was cancelled.
+            // Do not publish that obsolete result; release the mutex for the new generation.
+            val result = load()
+            currentCoroutineContext().ensureActive()
+            entry = key to result
+            result
         }
 }

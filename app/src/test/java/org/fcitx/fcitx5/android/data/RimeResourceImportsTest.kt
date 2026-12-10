@@ -324,6 +324,22 @@ class RimeResourceImportsTest {
         assertTrue(catalog.schemes.last().error.isNotBlank())
     }
 
+    @Test fun cancellingCatalogTraversalDoesNotBecomeASchemaLoadWarning() {
+        val user = temp.newFolder()
+        val shared = temp.newFolder()
+        schema(user, "alpha", "\$lexicon")
+        schema(user, "beta", "\$lexicon")
+        val cancelled = kotlinx.coroutines.CancellationException("superseded")
+        var checks = 0
+        val failure = runCatching {
+            RimeResourceImports.catalog("test", user, shared) {
+                if (++checks == 5) throw cancelled
+            }
+        }.exceptionOrNull()
+        assertSame(cancelled, failure)
+        assertEquals(5, checks)
+    }
+
     @Test fun sourceInspectionUsesRimeLastValueWithoutRelaxingPatchValidation() {
         val user = temp.newFolder()
         val shared = temp.newFolder()
