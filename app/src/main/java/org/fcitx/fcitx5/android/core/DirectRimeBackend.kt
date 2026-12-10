@@ -98,6 +98,11 @@ class DirectRimeBackend(context: Context) : InputEngine {
     private val epoch = AtomicLong()
     private val resourceRevision = AtomicLong()
     private val resourceCatalog = RimeResourceCatalogCache()
+    // Owned by rime-main. One snapshot per deployed workspace, never by page lifetime.
+    private var deployedSchemaSelection = ""
+    private var deployedRuntimeSettings = emptyMap<String, Result<List<RimeRuntimeSetting>>>()
+    private var deployedCatalog: Pair<RimeResourceCatalogCache.Key, Deferred<String>>? = null
+    private var configurationChanged = false
     private val schemeRevision = MutableStateFlow(0L)
     override val schemeConfigurationRevision = schemeRevision.asStateFlow()
     private val deploymentFallback = MutableStateFlow(false)
@@ -204,7 +209,6 @@ class DirectRimeBackend(context: Context) : InputEngine {
             override val inputSession get() = this@DirectRimeBackend.inputSession
             override fun enterMaintenance(): Pair<Long, Binding?> {
                 maintenance = true
-                resourceRevision.incrementAndGet()
                 assetPrewarmer.invalidate()
                 keyGate.block()
                 return synchronized(bindingLock) {
@@ -217,11 +221,16 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 }
             }
             override fun leaveMaintenance() {
-                maintenance = false
-                schemeRevision.value = resourceRevision.get()
-                keyGate.running(started)
-                finishDeploymentFallback()
-                engineScope.launch { requestAssetPrewarm() }
+                try {
+                    if (configurationChanged) refreshDeploymentSettings()
+                } finally {
+                    configurationChanged = false
+                    maintenance = false
+                    schemeRevision.value = resourceRevision.get()
+                    keyGate.running(started)
+                    finishDeploymentFallback()
+                    engineScope.launch { requestAssetPrewarm() }
+                }
             }
             override suspend fun <T> onOwner(operation: () -> T) = this@DirectRimeBackend.onOwner(operation)
             override fun clearBinding(generation: Long) = this@DirectRimeBackend.clearBinding(generation)
@@ -295,7 +304,6 @@ class DirectRimeBackend(context: Context) : InputEngine {
             engineOperations.resetStartupState()
             assetPrewarmer.invalidate()
             try {
-                resourceRevision.incrementAndGet()
                 startupStage("assets") { DataManager.sync() }
                 showUnavailable("正在准备方案文件…")
                 val bundledInstalled = startupStage("config") { config.load(installBundled = !directBootMode) }
@@ -325,6 +333,8 @@ class DirectRimeBackend(context: Context) : InputEngine {
             keyGate.running(started)
         },
         afterReady = {
+            refreshDeploymentSettings()
+            configurationChanged = false
             schemeRevision.value = resourceRevision.get()
             // A successful native start must retire the preparation panel even without an editor.
             if (started && startupError.isEmpty()) showUnavailable("")
@@ -836,6 +846,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
             val deployed = if (started && engineOperations.activeSelection.kind ==
                 org.fcitx.fcitx5.android.core.engine.RimeEngineKind.BUILTIN
             ) {
+                configurationChanged = true
                 Native.deploy()
             } else {
                 restartNative()
@@ -881,6 +892,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
 
     /** Native option revisions are local to an Engine slot and can collide across identities. */
     private fun resetEngineSlotPresentationCaches() {
+        configurationChanged = true
         optionRows = emptyList()
         optionsRevision = Long.MIN_VALUE
         inputMethodEntryCache.clear()
@@ -889,6 +901,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     private fun stopNativeForRestart() = engineOperations.stopForRestart()
     private fun restartNative() {
         engineOperations.restart()
+        configurationChanged = true
         startupError = ""
     }
 
@@ -909,17 +922,46 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override suspend fun setImConfig(key: String, config: RawConfig) { onOwner { this.config.setOptions(config); refreshPresentation() } }
     override suspend fun addons() = arrayOf(AddonInfo("rime", "Rime", "librime 直连引擎", AddonCategory.InputMethod, true, true, true, false))
     override suspend fun setAddonState(name: Array<String>, state: BooleanArray) { require(state.all { it }) { "Rime 引擎不可关闭" } }
+    /** Rebuild only at startup or the end of actual deployment/workspace activation.
+     * Native descriptors are read on the owner; YAML catalog I/O starts here on IO.
+     * Opening either settings page only consumes this generation's snapshot. */
+    private fun refreshDeploymentSettings() {
+        val revision = resourceRevision.incrementAndGet()
+        deployedSchemaSelection = ""
+        deployedRuntimeSettings = emptyMap()
+        deployedCatalog = null
+        if (!started || directBootMode) return
+        runCatching {
+            val path = config.user.canonicalPath
+            deployedSchemaSelection = runCatching { Native.schemaSelection() }
+                .onFailure { Timber.w(it, "Failed to cache deployed scheme selection") }.getOrDefault("")
+            deployedRuntimeSettings = schemas.associate { schema ->
+                schema.id to runCatching { loadRuntimeSettings(schema.id, path, revision) }
+                    .onFailure { Timber.w(it, "Failed to cache runtime settings for %s", schema.id) }
+            }
+            val target = RimeResourceCatalogCache.Key(config.current, config.user.canonicalFile,
+                shared.canonicalFile, revision)
+            deployedCatalog = target to engineScope.async(Dispatchers.IO) {
+                resourceCatalog.read(target) {
+                    val data = RimeResourceImports.catalog(target.profile, target.user, target.shared)
+                    kotlinx.serialization.json.Json.encodeToString(RimeResourceImports.Catalog.serializer(), data)
+                }
+            }
+        }.onFailure { Timber.w(it, "Failed to prepare deployed settings snapshot") }
+    }
+
     override suspend fun readRimeRuntimeSettings(schemaId: String): List<RimeRuntimeSetting> = onOwner {
         check(started && !directBootMode && !maintenance) { "输入引擎正在准备或不可用" }
-        val path = config.user.canonicalPath
-        val revision = resourceRevision.get()
+        deployedRuntimeSettings[schemaId]?.getOrThrow().orEmpty()
+    }
+
+    private fun loadRuntimeSettings(schemaId: String, path: String, revision: Long): List<RimeRuntimeSetting> =
         Native.runtimeSettings(schemaId).map { row ->
             val group = row.firstOrNull()?.takeIf { it.isNotEmpty() }
                 ?: error("Invalid runtime setting group for $schemaId")
             decodeRuntimeSetting(RimeRuntimeSettingTarget(schemaId, group, path, revision),
                 row.asList().subList(1, row.size))
         }
-    }
 
     override suspend fun saveRimeRuntimeSetting(
         target: RimeRuntimeSettingTarget,
@@ -929,11 +971,19 @@ class DirectRimeBackend(context: Context) : InputEngine {
         check(config.user.canonicalPath == target.workspacePath &&
             resourceRevision.get() == target.configurationRevision
         ) { "输入方案配置已改变" }
+        val settings = deployedRuntimeSettings[target.schemaId]?.getOrThrow().orEmpty()
+        val previous = settings.firstOrNull { it.target == target }
+            ?: error("输入方案设置已改变")
         check(Native.selectRuntimeSetting(target.schemaId, target.group, values.toTypedArray())) {
             "引擎拒绝设置变更"
         }
+        // Read back the runtime selection only; descriptors and labels belong to the deployment.
+        val actual = readRimeRuntimeSetting(target).selected.toSet()
+        val updated = previous.copy(values = previous.values.map { it.copy(selected = it.value in actual) })
+        deployedRuntimeSettings = deployedRuntimeSettings + (target.schemaId to
+            Result.success(settings.map { if (it.target == target) updated else it }))
         refreshPresentation()
-        readRimeRuntimeSetting(target)
+        updated
     }
 
     private fun readRimeRuntimeSetting(target: RimeRuntimeSettingTarget): RimeRuntimeSetting =
@@ -975,18 +1025,13 @@ class DirectRimeBackend(context: Context) : InputEngine {
             }
         }
         if (path == "resource-imports" || path == "resource-imports-refresh") {
-            val target = onOwner {
+            val (target, pending) = onOwner {
                 org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
                 check(!maintenance && started) { "引擎正在准备或部署" }
-                RimeResourceCatalogCache.Key(config.current, config.user.canonicalFile,
-                    shared.canonicalFile, resourceRevision.get())
+                checkNotNull(deployedCatalog) { "已部署的词库配置不可用，请重新部署" }
             }
-            val catalog = resourceCatalog.read(target, refresh = path == "resource-imports-refresh") {
-                withContext(Dispatchers.IO) {
-                    val data = RimeResourceImports.catalog(target.profile, target.user, target.shared)
-                    kotlinx.serialization.json.Json.encodeToString(RimeResourceImports.Catalog.serializer(), data)
-                }
-            }
+            // Both the ordinary read and the legacy refresh command use the same snapshot.
+            val catalog = pending.await()
             return onOwner {
                 check(!maintenance && started && resourceRevision.get() == target.revision) {
                     "方案配置已改变，请重新加载"
@@ -1011,7 +1056,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 RawConfig("Profile", config.current),
                 RawConfig("Path", config.user.canonicalPath),
             ))
-            "schema-selector" -> RawConfig(arrayOf(RawConfig("Items", if (started) Native.schemaSelection() else "")))
+            "schema-selector" -> RawConfig(arrayOf(RawConfig("Items", if (started) deployedSchemaSelection else "")))
             // The schema a new session would use; settings pages must read the scheme files
             // belonging to it instead of assuming the fixed Wanxiang file names.
             "current-schema" -> RawConfig(arrayOf(RawConfig("Schema", if (started) Native.currentSchema() else "")))
@@ -1071,6 +1116,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
             "schema-selector" -> maintain {
                 val command = DirectRimeManagementCommands.schemaSelection(config)
                 check(Native.selectSchemas(command.ids.toTypedArray())) { "无法保存输入方案选择" }
+                configurationChanged = true
                 val ok = Native.deploy()
                 refreshSchemas()
                 check(ok) { "部署失败，请查看实时日志，修正方案后重新部署" }

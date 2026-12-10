@@ -97,8 +97,10 @@ internal object RimeResourceImports {
                 require(id.isNotBlank() && id.none { it.isISOControl() || it == ':' || it == '/' || it == '\\' })
                 val customFile = WanxiangPayload.child(user, "$id.custom.yaml")
                 val built = WanxiangPayload.child(user, "build/$name")
-                val fresh = built.isFile && built.lastModified() >= source.lastModified() &&
-                    (!customFile.isFile || built.lastModified() >= customFile.lastModified())
+                // Display the deployed resource declaration even if source/custom files have
+                // subsequently been edited. Mutations still require the original freshness checks.
+                val fresh = built.isFile && (!strict || (built.lastModified() >= source.lastModified() &&
+                    (!customFile.isFile || built.lastModified() >= customFile.lastModified())))
                 // Display uses the compiled config whenever available, just as Rime does.
                 // Read source/custom files only for a fallback or for an actual mutation.
                 val readSource = strict || !fresh

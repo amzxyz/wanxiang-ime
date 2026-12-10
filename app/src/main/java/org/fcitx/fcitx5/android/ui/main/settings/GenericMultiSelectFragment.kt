@@ -158,8 +158,19 @@ class GenericMultiSelectFragment : Fragment() {
                 cfg.subItems?.joinToString(",") { it.name },
                 payload.length
             )
-            if (isSchemaSelector) items.map { it.copy(current = !it.failed && it.id == current,
-                keyboardBindingAvailable = true) } else items
+            if (isSchemaSelector) items.map { item ->
+                val settings = if (item.selected && !item.failed) {
+                    try { readRimeRuntimeSettings(item.id) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) {
+                        Timber.w(error, "Failed to read cached settings for %s", item.id)
+                        null
+                    }
+                } else emptyList()
+                item.copy(current = !item.failed && item.id == current,
+                    keyboardBindingAvailable = true,
+                    runtimeSettings = settings.orEmpty(), runtimeSettingsLoaded = settings != null)
+            } else items
         }
 
     private fun renderSchemes(root: FrameLayout, items: List<MultiItem>,
@@ -195,8 +206,8 @@ class GenericMultiSelectFragment : Fragment() {
         }
     }
 
-    // All invalidation comes from explicit engine maintenance. The row models
-    // own their settings for the life of this view; no timer or file scan.
+    // The owner publishes a new deployment snapshot. Preserve expansion and scroll
+    // while replacing all rows from that snapshot; neither page entry nor expansion scans files.
     private suspend fun refreshSchemes(root: FrameLayout) {
         val previous = schemes ?: return
         previous.setDeploying(true)

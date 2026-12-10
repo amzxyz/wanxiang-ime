@@ -21,6 +21,7 @@ internal interface NativeTestDelegate {
     fun options(): Array<String> = error("Unexpected native options")
     fun schemaEntries(): Array<String> = error("Unexpected native schemaEntries")
     fun schemaSwitchSelectionAvailable(): Boolean = false
+    fun schemaSelection(): String = ""
     fun runtimeSettings(schema: String): Array<Array<String>> = error("Unexpected native runtimeSettings")
     fun runtimeSetting(schema: String, group: String): Array<String> = error("Unexpected native runtimeSetting")
     fun selectRuntimeSetting(schema: String, group: String, values: Array<String>): Boolean =
@@ -54,6 +55,7 @@ internal class NativeTestShadow {
     @Implementation fun options() = delegate.options()
     @Implementation fun schemaEntries() = delegate.schemaEntries()
     @Implementation fun schemaSwitchSelectionAvailable() = delegate.schemaSwitchSelectionAvailable()
+    @Implementation fun schemaSelection() = delegate.schemaSelection()
     @Implementation fun runtimeSettings(schema: String) = delegate.runtimeSettings(schema)
     @Implementation fun runtimeSetting(schema: String, group: String) = delegate.runtimeSetting(schema, group)
     @Implementation fun selectRuntimeSetting(schema: String, group: String, values: Array<String>) =

@@ -70,6 +70,7 @@ class MaintenanceSaveTest {
                 return false
             }
         }
+        val configurationRevision = backend.schemeConfigurationRevision.value
         val ticket = requireNotNull(backend.captureInputKey())
         val saving = async(Dispatchers.Default) { runCatching { backend.save() } }
         try {
@@ -81,6 +82,7 @@ class MaintenanceSaveTest {
             val error = withTimeout(5_000) { saving.await() }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
             assertEquals(syncFailureMessage, error?.message)
+            assertEquals(configurationRevision, backend.schemeConfigurationRevision.value)
             assertFalse(backend.acceptsInput)
         } finally { release.countDown(); saving.cancelAndJoin(); backend.releaseInputKey(ticket) }
     }

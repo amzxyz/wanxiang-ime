@@ -20,7 +20,7 @@ interface FcitxAPI {
      */
     val eventFlow: SharedFlow<FcitxEvent<*>>
 
-    /** Published only after workspace maintenance or startup, not on input events. */
+    /** Published only after deployment, workspace activation or startup, not sync or input events. */
     val schemeConfigurationRevision: StateFlow<Long>? get() = null
 
     /** True during startup or maintenance until the editor can use a Rime binding again. */

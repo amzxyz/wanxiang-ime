@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -47,11 +48,23 @@ internal class RimeResourceImportsViewModel(
     val state = mutable.asStateFlow()
     private var loadJob: Job? = null
 
-    init { reload(refresh = false) }
+    init {
+        viewModelScope.launch {
+            try {
+                val revisions = connection.runOnReady { schemeConfigurationRevision }
+                if (revisions == null) reload()
+                else revisions.collect { reload() }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                Logx.e(LogTag.Settings, "resource_revision_observation_failed", error)
+                mutable.value = mutable.value.copy(busy = false, error = Failure.LOAD)
+            }
+        }
+    }
 
-    private suspend fun readCatalog(refresh: Boolean = false): RimeResourceImports.Catalog {
+    private suspend fun readCatalog(): RimeResourceImports.Catalog {
         val response = connection.runOnReady {
-            getAddonSubConfig("rime", if (refresh) "resource-imports-refresh" else "resource-imports")
+            getAddonSubConfig("rime", "resource-imports")
         }
         return withContext(Dispatchers.IO) {
             Json.decodeFromString<RimeResourceImports.Catalog>(
@@ -60,11 +73,13 @@ internal class RimeResourceImportsViewModel(
         }
     }
 
-    fun reload(refresh: Boolean = true) {
-        if (mutable.value.applying || loadJob?.isActive == true) return
+    fun reload() {
+        if (mutable.value.applying) return
+        // A newer deployment supersedes any outstanding read of the prior generation.
+        loadJob?.cancel()
         mutable.value = mutable.value.copy(busy = true, error = null)
         loadJob = viewModelScope.launch {
-            try { mutable.value = State(readCatalog(refresh), busy = false) }
+            try { mutable.value = State(readCatalog(), busy = false) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 Logx.e(LogTag.Settings, "resource_catalog_load_failed", error)

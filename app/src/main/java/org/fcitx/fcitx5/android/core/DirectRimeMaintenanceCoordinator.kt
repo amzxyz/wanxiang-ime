@@ -70,7 +70,9 @@ internal class DirectRimeMaintenanceCoordinator<B>(private val owner: Owner<B>) 
             }
             throw error
         } finally {
-            owner.leaveMaintenance()
+            // Configuration publication reads native descriptors on the same owner as deployment.
+            // Keep the maintenance mutex and input gate until the new generation is installed.
+            withContext(NonCancellable) { owner.onOwner { owner.leaveMaintenance() } }
         }
     }
 

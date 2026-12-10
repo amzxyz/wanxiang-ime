@@ -53,28 +53,14 @@ class MainViewModel : ViewModel() {
     }
 
     init {
-        // Settings already owns an engine connection. Warm the catalog in the background,
-        // after native startup, and reuse the same revision-keyed result on navigation.
+        // Deployment settings are prepared by the engine owner, not by a settings Activity.
         fcitx.lifecycleState?.let { states ->
             viewModelScope.launch {
                 states.collectLatest { state ->
-                    if (state != FcitxLifecycle.State.READY) return@collectLatest
-                    requestPreeditMode()
-                    try {
-                        val revisions = fcitx.runOnReady { schemeConfigurationRevision }
-                        if (revisions == null) prewarmResourceCatalog()
-                        else revisions.collectLatest { prewarmResourceCatalog() }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { Timber.d(error, "Resource catalog prewarm unavailable") }
+                    if (state == FcitxLifecycle.State.READY) requestPreeditMode()
                 }
             }
         }
-    }
-
-    private suspend fun prewarmResourceCatalog() {
-        try { fcitx.runOnReady { getAddonSubConfig("rime", "resource-imports") } }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { Timber.d(error, "Resource catalog prewarm skipped") }
     }
 
     internal enum class RimeMaintenance(val path: String) {

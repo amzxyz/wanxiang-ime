@@ -22,7 +22,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
-import java.util.concurrent.atomic.AtomicLong
 
 /** Real owner queue, binding, ticket and delivery code; only the JNI boundary is simulated. */
 @RunWith(RobolectricTestRunner::class)
@@ -154,7 +153,11 @@ class InputBindingStartupTest {
             config.user.canonicalPath
         }
         val native = NativeTestShadow.delegate as BindingNativeShadow
+        withContext(owner) {
+            ReflectionHelpers.callInstanceMethod<Unit>(backend, "refreshDeploymentSettings")
+        }
         val setting = backend.readRimeRuntimeSettings("initial").single()
+        assertEquals(setting, backend.readRimeRuntimeSettings("initial").single())
         assertEquals(workspacePath, setting.target.workspacePath)
         assertEquals(RimeRuntimeSettingMode.Single, setting.mode)
         assertEquals(listOf("off"), setting.selected)
@@ -162,9 +165,17 @@ class InputBindingStartupTest {
         val updated = backend.saveRimeRuntimeSetting(setting.target, listOf("on"))
         assertEquals(listOf("on"), updated.selected)
         assertEquals(setting.target, updated.target)
-        assertEquals(listOf("list:initial", "write:initial/feature", "read:initial/feature"), native.settingCalls)
+        assertEquals(updated, backend.readRimeRuntimeSettings("initial").single())
+        assertEquals(listOf("list:initial", "list:preferred", "write:initial/feature", "read:initial/feature"), native.settingCalls)
 
-        ReflectionHelpers.getField<AtomicLong>(backend, "resourceRevision").incrementAndGet()
+        // A new deployment replaces the snapshot, invalidates targets, and reads each schema once.
+        withContext(owner) {
+            ReflectionHelpers.callInstanceMethod<Unit>(backend, "refreshDeploymentSettings")
+        }
+        val redeployed = backend.readRimeRuntimeSettings("initial").single()
+        assertTrue(redeployed.target.configurationRevision > updated.target.configurationRevision)
+        assertEquals(updated.selected, redeployed.selected)
+        assertEquals(2, native.settingCalls.count { it == "list:initial" })
         assertTrue(runCatching {
             backend.saveRimeRuntimeSetting(setting.target, listOf("off"))
         }.exceptionOrNull() is IllegalStateException)
