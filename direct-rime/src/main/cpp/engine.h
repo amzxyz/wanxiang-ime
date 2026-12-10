@@ -124,7 +124,7 @@ private:
 #endif
     void clearSession();
     void initialize(bool fullCheck);
-    std::vector<std::string> runtimeSettingGroups(const std::string& schema);
+    bool hasDeployedSchema(const std::string& schema);
     std::vector<std::string> readRuntimeSetting(const std::string& schema, const std::string& group);
     void acceptPartialDeployment();
     bool fixSchemaListOrder();
@@ -159,6 +159,9 @@ private:
     std::optional<SelectedCode> selectedCode_;
     bool codeChoiceSecondLayer_ = true;
     std::optional<StatusCache> statusCache_;
+    // Value-only list of the deployed workspace, invalidated before native finalize
+    // and initialize. Never retain a RimeConfig or a core-owned pointer here.
+    std::optional<std::vector<std::string>> deployedSchemaEntries_;
     bool saveOptionsLoaded_ = false;
     std::set<std::string> saveOptions_;
     std::array<int64_t, 16> timing_{};

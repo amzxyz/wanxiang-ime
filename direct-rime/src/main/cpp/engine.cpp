@@ -231,6 +231,7 @@ bool Engine::start(const std::string& shared, const std::string& user,
     return !deployFailed_.load();
 }
 void Engine::initialize(bool fullCheck) {
+    deployedSchemaEntries_.reset();
     invalidateStatusCache();
     deployFailed_.store(false);
     deployDegraded_.store(false);
@@ -286,6 +287,7 @@ void Engine::initialize(bool fullCheck) {
 }
 void Engine::stop() {
     owner();
+    deployedSchemaEntries_.reset();
     invalidateStatusCache();
     if (!started_) return;
     api_->join_maintenance_thread();
@@ -720,30 +722,39 @@ void Engine::acceptPartialDeployment() {
 #endif
 }
 std::vector<std::string> Engine::schemas() {
-    owner();
+    const auto entries = schemaEntries();
     std::vector<std::string> result;
-    if (!started_ || api_->is_maintenance_mode()) return result;
-    RimeSchemaList list{};
-    if (api_->get_schema_list(&list)) {
-        ScopeExit cleanup([&] { api_->free_schema_list(&list); });
-        for (size_t i = 0; i < list.size; ++i) result.push_back(safe(list.list[i].schema_id));
-    }
+    result.reserve(entries.size() / 2);
+    for (size_t i = 0; i < entries.size(); i += 2) result.push_back(entries[i]);
     return result;
 }
 
 std::vector<std::string> Engine::schemaEntries() {
     owner();
-    std::vector<std::string> result;
-    if (!started_ || api_->is_maintenance_mode()) return result;
+    if (!started_ || api_->is_maintenance_mode()) return {};
+    if (deployedSchemaEntries_) return *deployedSchemaEntries_;
     RimeSchemaList list{};
-    if (api_->get_schema_list(&list)) {
-        ScopeExit cleanup([&] { api_->free_schema_list(&list); });
-        for (size_t i = 0; i < list.size; ++i) {
-            result.push_back(safe(list.list[i].schema_id));
-            result.push_back(safe(list.list[i].name));
-        }
+    if (!api_->get_schema_list(&list)) return {};  // failed reads are retryable
+    ScopeExit cleanup([&] { api_->free_schema_list(&list); });
+    std::vector<std::string> result;
+    result.reserve(list.size * 2);
+    for (size_t i = 0; i < list.size; ++i) {
+        result.push_back(safe(list.list[i].schema_id));
+        result.push_back(safe(list.list[i].name));
     }
+    deployedSchemaEntries_ = result;
     return result;
+}
+
+bool Engine::hasDeployedSchema(const std::string& schema) {
+    // The Kotlin backend already called schemaEntries() at the end of deployment.
+    // Also support standalone callers that haven't enumerated the list yet.
+    if (!deployedSchemaEntries_) schemaEntries();
+    if (!deployedSchemaEntries_) return false;
+    const auto& entries = *deployedSchemaEntries_;
+    for (size_t i = 0; i < entries.size(); i += 2)
+        if (entries[i] == schema) return true;
+    return false;
 }
 std::vector<std::string> Engine::prewarmAssets([[maybe_unused]] bool codeChoices,
                                                Bool (*cancelled)(void*),
@@ -827,19 +838,7 @@ std::vector<std::string> Engine::options() {
 }
 std::vector<std::vector<std::string>> Engine::runtimeSettings(const std::string& schema) {
     owner();
-    const auto groups = runtimeSettingGroups(schema);
     std::vector<std::vector<std::string>> result;
-    result.reserve(groups.size());
-    for (const auto& group : groups) {
-        auto row = readRuntimeSetting(schema, group);
-        row.insert(row.begin(), group);
-        result.push_back(std::move(row));
-    }
-    return result;
-}
-
-std::vector<std::string> Engine::runtimeSettingGroups(const std::string& schema) {
-    std::vector<std::string> result;
 #ifdef RIME_EVO_SETTINGS
     if (!started_ || api_->is_maintenance_mode() || deployFailed_.load())
         throw std::runtime_error("Rime runtime settings are unavailable");
@@ -847,14 +846,38 @@ std::vector<std::string> Engine::runtimeSettingGroups(const std::string& schema)
         !RIME_API_AVAILABLE(api_, get_setting) || !RIME_API_AVAILABLE(api_, free_setting_values) ||
         !RIME_API_AVAILABLE(api_, get_setting_info) || !RIME_API_AVAILABLE(api_, select_setting))
         return result;
-    const auto deployed = schemas();
-    if (std::find(deployed.begin(), deployed.end(), schema) == deployed.end())
+    if (!hasDeployedSchema(schema))
         throw std::runtime_error("Rime scheme is unavailable: " + schema);
+
+    // EVO's ConfigComponent caches weak references. Hold a schema Config for the
+    // entire enumeration so get_settings/get_setting_info/get_setting reuse its
+    // ConfigData instead of repeatedly parsing the compiled YAML. The public API
+    // still resolves every descriptor and value; do not duplicate its semantics.
+    const bool canClose = RIME_API_AVAILABLE(api_, config_close);
+    RimeConfig schemaConfig{};
+    const bool schemaPinned = canClose && RIME_API_AVAILABLE(api_, schema_open) &&
+        api_->schema_open(schema.c_str(), &schemaConfig);
+    ScopeExit closeSchema([&] { if (schemaPinned) api_->config_close(&schemaConfig); });
+
     RimeStringList groups{};
     if (!api_->get_settings(schema.c_str(), &groups))
         throw std::runtime_error("Cannot read runtime settings for " + schema);
-    ScopeExit cleanup([&] { api_->free_string_list(&groups); });
-    for (size_t i = 0; i < groups.size; ++i) result.emplace_back(safe(groups.list[i]));
+    ScopeExit freeGroups([&] { api_->free_string_list(&groups); });
+    if (!groups.size) return result;
+
+    // Inactive schemas resolve each group's saved values through user_config.
+    // Pin it once for this schema's batch, and release both handles on every exit.
+    RimeConfig userConfig{};
+    const bool userPinned = canClose && RIME_API_AVAILABLE(api_, user_config_open) &&
+        api_->user_config_open("user", &userConfig);
+    ScopeExit closeUser([&] { if (userPinned) api_->config_close(&userConfig); });
+    result.reserve(groups.size);
+    for (size_t i = 0; i < groups.size; ++i) {
+        const auto group = safe(groups.list[i]);
+        auto row = readRuntimeSetting(schema, group);
+        row.insert(row.begin(), group);
+        result.push_back(std::move(row));
+    }
 #else
     (void)schema;
 #endif
@@ -868,8 +891,7 @@ std::vector<std::string> Engine::runtimeSetting(const std::string& schema, const
         !RIME_API_AVAILABLE(api_, get_setting) || !RIME_API_AVAILABLE(api_, free_setting_values) ||
         !RIME_API_AVAILABLE(api_, get_setting_info))
         throw std::runtime_error("Rime runtime settings are unavailable");
-    const auto deployed = schemas();
-    if (std::find(deployed.begin(), deployed.end(), schema) == deployed.end())
+    if (!hasDeployedSchema(schema))
         throw std::runtime_error("Rime scheme is unavailable: " + schema);
 #endif
     return readRuntimeSetting(schema, group);
@@ -909,8 +931,7 @@ bool Engine::selectRuntimeSetting(const std::string& schema, const std::string& 
 #ifdef RIME_EVO_SETTINGS
     if (!started_ || api_->is_maintenance_mode() || deployFailed_.load() ||
         !RIME_API_AVAILABLE(api_, select_setting)) return false;
-    const auto deployed = schemas();
-    if (std::find(deployed.begin(), deployed.end(), schema) == deployed.end()) return false;
+    if (!hasDeployedSchema(schema)) return false;
     std::vector<const char*> selected;
     selected.reserve(values.size());
     for (const auto& value : values) selected.push_back(value.c_str());
@@ -1085,6 +1106,7 @@ bool Engine::selectSchemas(const std::vector<std::string>& ids) {
     std::vector<const char*> values;
     for (const auto& id : ids) values.push_back(id.c_str());
     const bool ok = api->select_schemas(settings, values.data(), values.size()) && api->save_settings(custom);
+    if (ok) deployedSchemaEntries_.reset();
     return ok;
 }
 bool Engine::sync() {

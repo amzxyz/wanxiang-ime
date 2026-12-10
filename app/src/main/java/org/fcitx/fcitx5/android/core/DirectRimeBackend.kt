@@ -968,10 +968,12 @@ class DirectRimeBackend(context: Context) : InputEngine {
             val path = config.user.canonicalPath
             deployedSchemaSelection = runCatching { Native.schemaSelection() }
                 .onFailure { Timber.w(it, "Failed to cache deployed scheme selection") }.getOrDefault("")
+            val settingsStartedAt = SystemClock.elapsedRealtime()
             deployedRuntimeSettings = schemas.associate { schema ->
                 schema.id to runCatching { loadRuntimeSettings(schema.id, path, revision) }
                     .onFailure { Timber.w(it, "Failed to cache runtime settings for %s", schema.id) }
             }
+            Logx.i(LogTag.RimeLifecycle, "runtime_settings_cache revision=$revision schemas=${schemas.size} duration_ms=${SystemClock.elapsedRealtime() - settingsStartedAt}")
             val target = RimeResourceCatalogCache.Key(config.current, config.user.canonicalFile,
                 shared.canonicalFile, revision)
             deployedCatalog = target to engineScope.async(Dispatchers.IO) {

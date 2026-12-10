@@ -49,7 +49,7 @@ struct Fake {
     std::vector<std::string> saveOptions{"ascii_punct", "s2t"};
     std::map<std::string, bool> savedOptions;
     std::map<std::string, bool> inputTypeOptions;
-    int userConfigOpens = 0, schemaListReads = 0;
+    int userConfigOpens = 0, schemaConfigOpens = 0, configCloses = 0, schemaListReads = 0;
     int keys = 0, mask = 0, created = 0, destroyed = 0, freedCommit = 0;
     int setups = 0, initialized = 0, finalized = 0, selected = -1, freedTabs = 0, freedCodes = 0;
     int logLevel = -1;
@@ -184,8 +184,10 @@ RimeApi api() {
         if (std::strcmp(config_id, "user")) return false;
         ++f.userConfigOpens; config->ptr = &f; return true;
     };
-    a.config_close = [](RimeConfig*) -> Bool { return true; };
-    a.schema_open = [](const char*, RimeConfig* config) -> Bool { config->ptr = &f; return true; };
+    a.config_close = [](RimeConfig*) -> Bool { ++f.configCloses; return true; };
+    a.schema_open = [](const char*, RimeConfig* config) -> Bool {
+        ++f.schemaConfigOpens; config->ptr = &f; return true;
+    };
     a.config_get_bool = [](RimeConfig*, const char* key, Bool* value) -> Bool {
         if (std::strcmp(key, "switcher/fix_schema_list_order")) return false;
         *value = f.fixSchemaListOrder; return true;
@@ -260,7 +262,8 @@ RimeApi api() {
 #endif
 #ifdef RIME_EVO_SETTINGS
     a.get_settings = [](const char* schema, RimeStringList* groups) -> Bool {
-        if (std::strcmp(schema, "test")) return false;
+        if (std::none_of(f.schemas.begin(), f.schemas.end(),
+            [&](const auto& entry) { return entry.first == schema; })) return false;
         static char* names[] = {const_cast<char*>("input_types"), const_cast<char*>("fuzzy")};
         *groups = {2, names};
         return true;
@@ -275,7 +278,8 @@ RimeApi api() {
     };
     a.get_setting = [](RimeSessionId, const char* schema, const char* group, RimeSettingMode* mode,
                        RimeSettingValue** items, size_t* count) -> Bool {
-        if (std::strcmp(schema, "test")) return false;
+        if (std::none_of(f.schemas.begin(), f.schemas.end(),
+            [&](const auto& entry) { return entry.first == schema; })) return false;
         static std::vector<RimeSettingValue> values;
         values.clear();
         if (!std::strcmp(group, "input_types")) {
@@ -1213,10 +1217,14 @@ void testRuntimeSettings() {
 #ifdef RIME_EVO_SETTINGS
     f = {};
     f.inputOptions = {{"zrm", ""}, {"pinyin", ""}};
+    f.schemas.emplace_back("other", "Other");
     auto a = api(); Engine engine(&a); engine.start("shared", "user");
+    CHECK((engine.schemaEntries() == std::vector<std::string>{"test", "Test", "other", "Other"}));
     const int schemaReads = f.schemaListReads;
     const auto settings = engine.runtimeSettings("test");
-    CHECK(f.schemaListReads == schemaReads + 1);
+    CHECK(engine.runtimeSettings("other") == settings);
+    CHECK(f.schemaListReads == schemaReads);
+    CHECK(f.schemaConfigOpens == 2 && f.userConfigOpens == 2 && f.configCloses == 4);
     CHECK(settings.size() == 2);
     CHECK((settings[0] == std::vector<std::string>{
         "input_types", "input_types", "1", "0", "zrm", "zrm", "1", "pinyin", "pinyin", "0"}));
@@ -1233,7 +1241,8 @@ void testRuntimeSettings() {
     CHECK(engine.runtimeSetting("test", "fuzzy")[5] == "0");
     CHECK(engine.runtimeSetting("test", "fuzzy").back() == "0");
     CHECK(f.created == 0);
-    CHECK(f.userConfigOpens == 0);
+    CHECK(f.schemaListReads == schemaReads);
+    CHECK(f.userConfigOpens == 2);
 
     // A successful list with no settings is different from a failed read.
     const auto getSettings = a.get_settings;
@@ -1242,22 +1251,44 @@ void testRuntimeSettings() {
         return true;
     };
     CHECK(engine.runtimeSettings("test").empty());
+    CHECK(f.schemaConfigOpens == 3 && f.userConfigOpens == 2 && f.configCloses == 5);
     a.get_settings = [](const char*, RimeStringList*) -> Bool { return false; };
     bool listFailed = false;
     try { engine.runtimeSettings("test"); }
     catch (const std::runtime_error&) { listFailed = true; }
     CHECK(listFailed);
+    CHECK(f.schemaConfigOpens == 4 && f.userConfigOpens == 2 && f.configCloses == 6);
     a.get_settings = getSettings;
     CHECK(engine.runtimeSettings("test").size() == 2);
 
     f.inputOptions.clear();
+    const int closedBeforeFailure = f.configCloses;
+    bool batchFailed = false;
+    try { engine.runtimeSettings("test"); }
+    catch (const std::runtime_error&) { batchFailed = true; }
+    CHECK(batchFailed && f.configCloses == closedBeforeFailure + 2);
     bool valuesFailed = false;
     try { engine.runtimeSetting("test", "input_types"); }
     catch (const std::runtime_error&) { valuesFailed = true; }
     CHECK(valuesFailed);
     f.inputOptions = {{"pinyin", ""}};
     CHECK(engine.runtimeSetting("test", "input_types").back() == "1");
+
+    // The next deployment invalidates the copied list; a removed scheme can no
+    // longer read or mutate runtime settings, and an added scheme is recognized.
+    f.schemas = {{"new", "New"}};
+    CHECK(engine.deploy());
+    CHECK((engine.schemaEntries() == std::vector<std::string>{"new", "New"}));
+    CHECK(f.schemaListReads == schemaReads + 1);
+    bool removedRejected = false;
+    try { engine.runtimeSettings("test"); }
+    catch (const std::runtime_error&) { removedRejected = true; }
+    CHECK(removedRejected);
+    CHECK(!engine.selectRuntimeSetting("test", "input_types", {"pinyin"}));
+    CHECK(engine.runtimeSettings("new").size() == 2);
+    CHECK(f.schemaListReads == schemaReads + 1);
     engine.stop();
+    CHECK(engine.schemaEntries().empty());
 #endif
 }
 void testCurrentSchemaPreference() {
