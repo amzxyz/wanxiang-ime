@@ -105,8 +105,16 @@ class WanxiangCommonSettingsTest {
         return WanxiangAdvancedSession(session.target, session.direct).apply {
             session.documents.values.forEach { doc ->
                 val old = doc.snapshot
-                add(old.copy(source = updates[old.file] ?: old.source,
-                    custom = WanxiangAdvancedFiles.patchFile(old.file)?.let(updates::get) ?: old.custom, effective = null))
+                val source = updates[old.file] ?: old.source
+                // Unit fixture: these tests edit literal dictionary references only.
+                // Supply the compiled result instead of asking production code to apply patches.
+                val compiled = y.document(if (session.direct) source else old.effective ?: old.source)
+                if (!session.direct) session.edits.values.filter { it.file == old.file }.forEach { edit ->
+                    y.set(compiled, edit.path, session.value(old.file, edit.path)?.let(y::clone))
+                }
+                add(old.copy(source = source,
+                    custom = WanxiangAdvancedFiles.patchFile(old.file)?.let(updates::get) ?: old.custom,
+                    effective = y.dump(compiled)))
             }
         }
     }
@@ -182,14 +190,7 @@ class WanxiangCommonSettingsTest {
                 common.set(key, y.sequence(emptyList()))
                 assertTrue((common.get(key) as SequenceNode).value.isEmpty())
             }
-            val updates = s.changes()
-            val restored = WanxiangAdvancedSession(s.target, direct).apply {
-                s.documents.values.forEach { doc ->
-                    val old = doc.snapshot
-                    add(old.copy(source = updates[old.file] ?: old.source,
-                        custom = WanxiangAdvancedFiles.patchFile(old.file)?.let(updates::get) ?: old.custom, effective = null))
-                }
-            }
+            val restored = reopen(s)
             val reopened = WanxiangCommonSettings(restored)
             for (key in listOf(WanxiangCommonSettings.Key.PHRASE_SCHEMAS, WanxiangCommonSettings.Key.ABBREV_SCHEMAS)) {
                 assertTrue((reopened.get(key) as SequenceNode).value.isEmpty())
