@@ -14,9 +14,45 @@ import org.fcitx.fcitx5.android.ui.main.rimeupdate.RimeSchemeUpdates
 import org.fcitx.fcitx5.android.ui.main.wanxiang.WanxiangUpdates
 import java.util.UUID
 import java.io.File
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.io.IOException
+import org.fcitx.fcitx5.android.data.RimeProfileRestorePlan
 
 /** Synchronous update preparation performed on the native owner before it is stopped. */
 internal object DirectRimeMaintenanceFiles {
+    /** The only destructive deployment path. The caller must hold maintenance and stop Rime.
+     * No user-supplied relative path and no traversal through symlinks into source/user data. */
+    fun clearCompiledResources(user: File, shared: File) {
+        val root = user.canonicalFile
+        require(root.isDirectory) { "Rime 工作目录不存在" }
+        val build = File(root, "build").toPath()
+        if (Files.notExists(build, LinkOption.NOFOLLOW_LINKS)) return
+        require(Files.isDirectory(build, LinkOption.NOFOLLOW_LINKS)) {
+            "build 不是普通目录，已取消清理"
+        }
+        require(!RimeProfileRestorePlan.overlap(build.toFile(), shared.canonicalFile)) {
+            "编译目录与共享数据目录重叠，已取消清理"
+        }
+        // walkFileTree does not follow symbolic links by default, including dangling links.
+        Files.walkFileTree(build, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.delete(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, error: IOException?): FileVisitResult {
+                if (error != null) throw error
+                Files.delete(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
     fun prepareSettings(
         context: Context,
         directConfig: DirectRimeConfig,

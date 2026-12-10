@@ -65,6 +65,7 @@ class MainViewModel : ViewModel() {
 
     internal enum class RimeMaintenance(val path: String) {
         Deploy("deploy"),
+        CleanDeploy("clean-deploy"),
         Sync("sync"),
     }
 

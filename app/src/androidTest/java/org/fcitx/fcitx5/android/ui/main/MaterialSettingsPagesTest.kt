@@ -527,7 +527,7 @@ class MaterialSettingsPagesTest {
                 .findFragmentById(R.id.nav_host_fragment) as androidx.navigation.fragment.NavHostFragment
             val fragment = navHost.childFragmentManager.primaryNavigationFragment
                 as org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
-            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile"),
+            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile", "CleanDeployAction"),
                 (0 until fragment.preferenceScreen.preferenceCount).map { fragment.preferenceScreen.getPreference(it).key })
         }
     }

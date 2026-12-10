@@ -245,6 +245,8 @@ internal class DirectRimeConfig(private val context: Context) {
             external("UserDataDir", "用户数据目录", "xdg-open"),
             external("DataDirManager", "数据目录管理", "fcitx://addon-dir-profile/addon/rime/profile-manager?app_proto=2"),
             external("ImportProfile", "导入 Rime 方案 ZIP", "fcitx://direct-rime/import"),
+            external("CleanDeployAction", context.getString(R.string.rime_clean_deploy),
+                "fcitx://addon-action/addon/rime/clean-deploy?app_proto=2"),
             external("DeployAction", "重新部署", "fcitx://addon-action/addon/rime/deploy?app_proto=2"),
             external("SynchronizeAction", "同步用户词典", "fcitx://addon-action/addon/rime/sync?app_proto=2")
         )

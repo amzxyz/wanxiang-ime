@@ -368,6 +368,11 @@ object SettingsSearchIndex {
             route = rimeDataRoute(context), preferenceKey = "ImportProfile"
         ),
         SettingsSearchEntry(
+            R.string.rime_clean_deploy, P_RIME_DATA,
+            listOf("clean deploy", "干净部署", "清空编译产物", "重建", "build"),
+            route = rimeDataRoute(context), preferenceKey = "CleanDeployAction"
+        ),
+        SettingsSearchEntry(
             R.string.wanxiang_group, P_RIME,
             listOf("rime scheme updates", "方案更新", "万象更新", "模型下载"),
             route = SettingsRoute.RimeSchemeUpdates

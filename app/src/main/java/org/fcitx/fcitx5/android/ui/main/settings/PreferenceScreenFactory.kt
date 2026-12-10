@@ -371,7 +371,7 @@ object PreferenceScreenFactory {
                     setAddonSubConfig(addon, path, RawConfig())
                 }
                 // The engine reports completion of these manual actions, including partial deployment.
-                if (addon != "rime" || (path != "deploy" && path != "sync")) appContext.toast(R.string.done)
+                if (addon != "rime" || path !in setOf("deploy", "clean-deploy", "sync")) appContext.toast(R.string.done)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

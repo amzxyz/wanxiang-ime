@@ -296,7 +296,7 @@ class SettingsEntryNavigationTest {
             current().preferenceScreen.find(activity.getString(R.string.settings_rime_section_data)).performClick()
             val data = current() as InputMethodConfigFragment
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile"),
+            assertEquals(listOf("UserDataDir", "DataDirManager", "ImportProfile", "CleanDeployAction"),
                 data.preferenceScreen.entries().map { it.key })
             assertEquals(activity.getString(R.string.settings_rime_section_data), data.getPageTitle())
             assertNull(data.findPreference<Preference>("PreeditMode"))

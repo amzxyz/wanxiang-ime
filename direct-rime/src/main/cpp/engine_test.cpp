@@ -1113,7 +1113,7 @@ void testSessionReuseAndEditorIsolation() {
     CHECK(engine.begin(12, "editor.two").gate == Ready && f.created == 9);
     engine.stop();
 }
-void testGeneratedConfigInvalidation() {
+void testDeploymentPreservesGeneratedConfig() {
     namespace fs = std::filesystem;
     const TemporaryDirectory temporary;
     const auto root = temporary.path();
@@ -1129,8 +1129,9 @@ void testGeneratedConfigInvalidation() {
     f = {}; auto a = api(); Engine engine(&a); engine.start(shared.string(), user.string());
     CHECK(fs::exists(build / "default.yaml")); // Ordinary startup keeps warm caches.
     CHECK(engine.deploy());
-    CHECK(!fs::exists(build / "default.yaml") && !fs::exists(build / "test.schema.yaml"));
-    CHECK(!fs::exists(build / "linked.yaml") && fs::exists(root / "target.yaml"));
+    // The bridge leaves even source-backed YAML and symlinks to the native compiler.
+    CHECK(fs::exists(build / "default.yaml") && fs::exists(build / "test.schema.yaml"));
+    CHECK(fs::is_symlink(build / "linked.yaml") && fs::exists(root / "target.yaml"));
     CHECK(fs::exists(build / "compiled-only.schema.yaml") && fs::exists(build / "test.table.bin"));
     CHECK(fs::exists(user / "user.yaml") && fs::exists(user / "test.userdb/CURRENT"));
     engine.stop(); CHECK(engine.deploy()); engine.stop();
@@ -1292,7 +1293,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testCodeChoiceDetails(); testCodeChoiceSecondLayer(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testDeploymentPreservesGeneratedConfig(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

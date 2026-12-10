@@ -149,7 +149,8 @@ class MainFragment : PaddingPreferenceFragment() {
         val actions = rimeActions ?: return
         val running = viewModel.rimeMaintenanceInProgress.value
         val enabled = viewModel.canRunRimeMaintenance
-        val deploying = running == MainViewModel.RimeMaintenance.Deploy
+        val deploying = running == MainViewModel.RimeMaintenance.Deploy ||
+            running == MainViewModel.RimeMaintenance.CleanDeploy
         val syncing = running == MainViewModel.RimeMaintenance.Sync
         val deployLabel = getString(
             if (deploying) R.string.settings_home_action_deploying else R.string.settings_home_action_deploy

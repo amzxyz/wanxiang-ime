@@ -840,10 +840,15 @@ class DirectRimeBackend(context: Context) : InputEngine {
 
     private suspend fun maintain(refreshAfterOperation: Boolean = true, operation: () -> Unit) =
         maintenanceCoordinator.run(refreshAfterOperation, operation = operation)
-    override suspend fun redeployRime() {
+    override suspend fun redeployRime() = redeployRime(clean = false)
+
+    private suspend fun redeployRime(clean: Boolean) {
         val degraded = maintenanceCoordinator.run(refreshAfterOperation = false) {
             // External targets retain their existing guarded restart and profile binding.
-            val deployed = if (started && engineOperations.activeSelection.kind ==
+            val deployed = if (clean) {
+                cleanCompiledAndRestart()
+                true
+            } else if (started && engineOperations.activeSelection.kind ==
                 org.fcitx.fcitx5.android.core.engine.RimeEngineKind.BUILTIN
             ) {
                 configurationChanged = true
@@ -859,6 +864,34 @@ class DirectRimeBackend(context: Context) : InputEngine {
         }
         if (degraded) reportMaintenanceResult(R.string.rime_deployment_partial, Toast.LENGTH_LONG)
         else reportMaintenanceResult(R.string.rime_deployment_succeeded)
+    }
+
+    /** Explicit clean deployment, never used by ordinary deploy/start/update. */
+    private fun cleanCompiledAndRestart() {
+        org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
+        require(!directBootMode) { "首次解锁前不能清空编译产物" }
+        val profile = config.current
+        val path = config.user.canonicalPath
+        engineRepository.profileMutationLease().use {
+            config.requireUpdateTarget(profile, path)
+            stopNativeForRestart()
+            configurationChanged = true
+            try {
+                // External engine restart may rebind its profile; never clear a different one.
+                config.requireUpdateTarget(profile, path)
+                DirectRimeMaintenanceFiles.clearCompiledResources(config.user, shared)
+            } catch (error: Exception) {
+                // A partially completed clear must not strand the stopped engine.
+                try {
+                    restartNative()
+                    refreshSchemas()
+                } catch (recovery: Exception) {
+                    if (recovery !== error) error.addSuppressed(recovery)
+                }
+                throw error
+            }
+            restartNative()
+        }
     }
 
     private suspend fun synchronize() = maintenanceCoordinator.run(synchronizing = true) {
@@ -1115,6 +1148,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 } }
             } }
             "deploy" -> redeployRime()
+            "clean-deploy" -> withContext(NonCancellable) { redeployRime(clean = true) }
             "sync" -> synchronizeAndReport()
             "schema-selector" -> maintain {
                 val command = DirectRimeManagementCommands.schemaSelection(config)

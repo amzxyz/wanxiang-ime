@@ -155,4 +155,42 @@ class DirectRimeMaintenanceFilesTest {
         }
     }
 
+
+    @Test fun cleanDeploymentRemovesOnlyBuildWithoutFollowingLinks() {
+        val user = temporary.newFolder("workspace")
+        val shared = temporary.newFolder("shared")
+        val source = File(user, "wanxiang.schema.yaml").apply { writeText("schema: {}") }
+        val database = File(user, "wanxiang.userdb/CURRENT").apply {
+            parentFile!!.mkdirs(); writeText("user data")
+        }
+        val sync = File(user, "sync/user.yaml").apply {
+            parentFile!!.mkdirs(); writeText("sync data")
+        }
+        val prebuilt = File(shared, "prebuilt.bin").apply { writeText("shared data") }
+        val build = File(user, "build").apply { mkdirs() }
+        File(build, "wanxiang.schema.yaml").writeText("compiled config")
+        File(build, "wanxiang.table.bin").writeText("compiled dictionary")
+        java.nio.file.Files.createSymbolicLink(File(build, "linked").toPath(), shared.toPath())
+        java.nio.file.Files.createSymbolicLink(File(build, "missing").toPath(), File(shared, "missing").toPath())
+        DirectRimeMaintenanceFiles.clearCompiledResources(user, shared)
+        assertEquals(false, build.exists())
+        assertEquals("schema: {}", source.readText())
+        assertEquals("user data", database.readText())
+        assertEquals("sync data", sync.readText())
+        assertEquals("shared data", prebuilt.readText())
+        // Clearing an absent build directory is harmless.
+        DirectRimeMaintenanceFiles.clearCompiledResources(user, shared)
+    }
+
+    @Test fun cleanDeploymentRejectsRedirectedBuildDirectory() {
+        val user = temporary.newFolder("workspace")
+        val shared = temporary.newFolder("shared")
+        val protected = File(shared, "protected.bin").apply { writeText("keep") }
+        java.nio.file.Files.createSymbolicLink(File(user, "build").toPath(), shared.toPath())
+        assertEquals(true, runCatching {
+            DirectRimeMaintenanceFiles.clearCompiledResources(user, shared)
+        }.isFailure)
+        assertEquals("keep", protected.readText())
+    }
+
 }

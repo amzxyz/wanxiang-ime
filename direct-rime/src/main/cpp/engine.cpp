@@ -234,20 +234,8 @@ void Engine::initialize(bool fullCheck) {
     invalidateStatusCache();
     deployFailed_.store(false);
     deployDegraded_.store(false);
-    if (fullCheck) {
-        // Rime's compiler compares source mtimes with one-second resolution.
-        // Explicit redeploy must also rebuild edits copied with unchanged times.
-        // Invalidate only generated YAML with a corresponding source; retain
-        // compiled-only schemes, dictionary/model binaries and all user DBs.
-        namespace fs = std::filesystem;
-        const auto build = fs::path(user_) / "build";
-        if (fs::is_directory(build)) for (const auto& entry : fs::directory_iterator(build)) {
-            if (entry.path().extension() != ".yaml" || !entry.is_regular_file()) continue;
-            const auto name = entry.path().filename();
-            if (fs::is_regular_file(fs::path(user_) / name) || fs::is_regular_file(fs::path(shared_) / name))
-                fs::remove(entry.path()); // Unlink a symlink, never follow it to delete its target.
-        }
-    }
+    // fullCheck requests a complete native maintenance check, not a clean build.
+    // Keep compiled artifacts so Rime can decide which dependencies need rebuilding.
     RimeTraits traits{}; RIME_STRUCT_INIT(RimeTraits, traits);
     traits.shared_data_dir = shared_.c_str(); traits.user_data_dir = user_.c_str();
     traits.app_name = "rime.wanxiang.pinyin.ime"; traits.distribution_name = "万象拼音";
