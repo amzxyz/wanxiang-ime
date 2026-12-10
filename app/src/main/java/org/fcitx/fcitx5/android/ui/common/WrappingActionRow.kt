@@ -14,6 +14,9 @@ open class WrappingActionRow @JvmOverloads constructor(
     private data class Row(val children: List<View>, val width: Int, val height: Int)
     private val rows = mutableListOf<Row>()
     private val gap = (8 * resources.displayMetrics.density).toInt()
+    /** Keep selection controls at the leading edge; existing action rows remain trailing aligned. */
+    var startAligned = false
+        set(value) { if (field != value) { field = value; requestLayout() } }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE / 2
@@ -48,7 +51,9 @@ open class WrappingActionRow @JvmOverloads constructor(
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         var y = paddingTop
         for (row in rows) {
-            var x = if (rtl) paddingLeft + row.width else width - paddingRight - row.width
+            var x = if (startAligned) {
+                if (rtl) width - paddingRight else paddingLeft
+            } else if (rtl) paddingLeft + row.width else width - paddingRight - row.width
             for (child in row.children) {
                 val params = child.layoutParams as MarginLayoutParams
                 val childLeft = if (rtl) x - params.rightMargin - child.measuredWidth else x + params.leftMargin

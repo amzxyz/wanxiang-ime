@@ -4,9 +4,9 @@
     <string name="scheme_update_title">Custom update</string>
     <string name="scheme_update_summary">Saved tasks to update the current Rime directory from remote or local resources</string>
     <string name="scheme_update_current">Current Rime directory</string>
-    <string name="scheme_update_show_path">Show full path</string>
+    <string name="scheme_update_show_path">Show path</string>
     <string name="scheme_update_hide_path">Hide full path</string>
-    <string name="scheme_update_hint">All tasks update this directory. Relative subdirectories are supported. Deployment starts after the entire batch is ready.</string>
+    <string name="scheme_update_hint">Tasks update this directory and deploy together when ready.</string>
     <string name="scheme_update_empty">No tasks yet. Add a source to get started.</string>
     <string name="scheme_update_add">Add task</string>
     <string name="scheme_update_edit">Edit update task</string>

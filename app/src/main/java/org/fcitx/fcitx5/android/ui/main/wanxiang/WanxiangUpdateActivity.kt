@@ -49,6 +49,7 @@ class WanxiangUpdateActivity : SettingsUiActivity() {
             runCatching { Json.decodeFromString<WanxiangSelection>(it).also { selection -> selection.packages() } }.getOrNull()
         } ?: WanxiangUpdates.selection(this)
         form = WanxiangUpdateForm(this, initial)
+        form.showPath(savedInstanceState?.getBoolean("showPath") ?: false)
         form.onSelectionChanged = { selection ->
             WanxiangUpdates.preferences(this).edit().putString("selection", Json.encodeToString(selection)).apply()
         }
@@ -227,17 +228,18 @@ class WanxiangUpdateActivity : SettingsUiActivity() {
         }
     }
 
-    private fun chooseExtras(refresh: Boolean) {
+    private fun chooseExtras(refresh: Boolean, draft: Set<String>? = null) {
         configure(R.string.wanxiang_extra_loading) {
             val catalog = withContext(Dispatchers.IO) {
                 val cached = WanxiangExtraDictionaries.cached(applicationContext)
                 if (refresh || cached.isEmpty()) WanxiangExtraDictionaries.refresh(applicationContext) else cached
             }
-            val selected = form.selection().extraDictionaries.toMutableSet()
+            val selected = (draft ?: form.selection().extraDictionaries.toSet()).toMutableSet()
             MaterialAlertDialogBuilder(this).setTitle(R.string.wanxiang_extra)
                 .setMultiChoiceItems(catalog.map { it.name }.toTypedArray(), catalog.map { it.id in selected }.toBooleanArray()) { _, index, checked ->
                     if (checked) selected += catalog[index].id else selected -= catalog[index].id
                 }.setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.wanxiang_extra_refresh) { _, _ -> chooseExtras(true, selected.toSet()) }
                 .setPositiveButton(android.R.string.ok) { _, _ -> form.setExtras(catalog.filter { it.id in selected }.map { it.id }) }.show()
         }
     }
@@ -277,13 +279,14 @@ class WanxiangUpdateActivity : SettingsUiActivity() {
         val workTarget = data?.getString(WanxiangUpdateWorker.TARGET)?.let {
             runCatching { Json.decodeFromString<WanxiangTarget>(it) }.getOrNull()
         }
-        form.target.text = (if (active != null) workTarget else target)?.let { "${it.profile}\n${it.path}" }
-            ?: getString(if (active != null) R.string.wanxiang_waiting_directory else R.string.wanxiang_loading_directory)
+        form.setTarget(if (active != null) workTarget else target, waiting = active != null)
         form.setBusy(submitting || readingTarget || active != null, target != null,
             canCancel = active != null && !submitting && !installing)
         val skipped = fullResult?.skippedSummary(this)
             ?: work?.outputData?.getString(WanxiangUpdateWorker.SKIPPED).orEmpty()
         fun withSkipped(message: String) = listOf(skipped, message).filter { it.isNotEmpty() }.joinToString("\n\n")
+        form.status.visibility = if (localError != null || submitting || active != null || localMessage != null ||
+            readingTarget || work != null) android.view.View.VISIBLE else android.view.View.GONE
         when {
             localError != null -> form.status.show(getString(R.string.wanxiang_failed), localError!!, State.ERROR)
             submitting -> form.status.show(getString(configurationTitle ?: R.string.wanxiang_preparing), state = State.WORKING)
@@ -330,6 +333,7 @@ class WanxiangUpdateActivity : SettingsUiActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("selection", Json.encodeToString(form.selection()))
+        outState.putBoolean("showPath", form.pathExpanded)
         super.onSaveInstanceState(outState)
     }
 

@@ -9,7 +9,7 @@
     <string name="wanxiang_scope_scheme_hint">更新所选方案，不下载词库和语法模型。</string>
     <string name="wanxiang_scope_dictionary_hint">更新词库与已选附加词库，不下载方案和语法模型。</string>
     <string name="wanxiang_scope_model_hint">下载 EVO 专用 DLM 模型，可能消耗较多流量。</string>
-    <string name="wanxiang_scope_extra_hint">请在下方至少选择一个词库。文件来自官方 GitHub 仓库；Pro 转换使用当前工作目录中的字表。</string>
+    <string name="wanxiang_scope_extra_hint">选择需要的附加词库，原样下载至 dicts。</string>
     <string name="wanxiang_expanded">已展开</string>
     <string name="wanxiang_collapsed">已收起</string>
     <string name="wanxiang_current_target">更新到：%1$s</string>
@@ -29,7 +29,7 @@
     <string name="wanxiang_channel">方案更新通道</string>
     <string name="wanxiang_source">下载源</string>
     <string name="wanxiang_channel_hint">词库使用滚动更新版，语法模型使用 LTS 版；方案更新通道只影响方案包。</string>
-    <string name="wanxiang_preserve_hint">更新完成后自动部署。防覆盖规则保留已有配置；用户词典、同步及运行数据始终保护。</string>
+    <string name="wanxiang_preserve_hint">更新后自动部署，用户词典及运行数据始终保护。</string>
     <string name="wanxiang_start">下载/更新</string>
     <string name="wanxiang_ready">准备好更新当前工作目录</string>
     <string name="wanxiang_preparing">正在准备更新…</string>
@@ -54,8 +54,8 @@
     <string name="wanxiang_github_check">检查 GitHub 连接</string>
     <string name="wanxiang_github_ok">GitHub 连接成功：%1$s</string>
     <string name="wanxiang_extra">附加词库</string>
-    <string name="wanxiang_extra_hint">选择附加词库，原样下载到 dicts，不转换读音或辅助码。启用时在 EVO 方案的 build 词库资源 packs 中引用对应文件。</string>
-    <string name="wanxiang_extra_choose">选择附加词库</string>
+    <string name="wanxiang_extra_hint">原样下载到 dicts，可在方案的 packs 中引用。</string>
+    <string name="wanxiang_extra_choose">选择词库</string>
     <string name="wanxiang_extra_refresh">刷新词库目录</string>
     <string name="wanxiang_extra_loading">正在加载附加词库目录…</string>
     <string name="wanxiang_extra_selected">已选择 %1$d 个词库</string>
@@ -75,5 +75,5 @@
     <string-array name="wanxiang_sources"><item>CNB</item><item>GitHub</item></string-array>
     <string-array name="wanxiang_auxiliaries"><item>自然码</item><item>万象</item><item>小鹤</item><item>墨奇</item><item>汉心</item><item>首右</item><item>首右+</item><item>虎码</item><item>五笔</item></string-array>
     <string name="wanxiang_model_download">模型下载</string>
-    <string name="wanxiang_evo_components_hint">仅更新 EVO 专用方案。勾选需要的项目，可单独或同时下载。</string>
+    <string name="wanxiang_evo_components_hint">仅适用于万象 EVO，按需勾选更新内容。</string>
 </resources>

@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.ui.main.wanxiang
 
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -20,9 +21,10 @@ import org.fcitx.fcitx5.android.utils.settingsColor
 
 /** Options scroll independently; the current operation stays within reach. */
 internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) : LinearLayout(context) {
-    val content = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
+    val content = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
     val scroll = ScrollView(context).apply { isFillViewport = true; addView(content) }
     val target = text(R.string.wanxiang_loading_directory).apply { setTextIsSelectable(true) }
+    private val profile = text(R.string.wanxiang_loading_directory, title = true).apply { textSize = 14f }
     val status = OperationStatusView(context)
     val update = MaterialButton(context).apply {
         setText(R.string.wanxiang_start)
@@ -33,8 +35,17 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
     val cancel: MaterialButton = EditorUi.button(context, android.R.string.cancel, tonal = true) {}
     val retryDirectory = EditorUi.button(context, R.string.wanxiang_retry_directory, tonal = true) {}
     val advanced = EditorUi.button(context, R.string.wanxiang_advanced_open, tonal = true) { onAdvanced() }
-    private val footer = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
+    private val footer = column().apply { setPadding(dp(16), dp(4), dp(16), dp(8)) }
     private val controls = box()
+    private val actions = WrappingActionRow(context).apply { addView(update); addView(cancel); addView(retryDirectory) }
+    private val pathBody = column().apply {
+        addView(target)
+        addView(text(R.string.wanxiang_directory_hint), gap())
+    }
+    private val directoryToggle = EditorUi.settingRow(context, R.string.wanxiang_directory,
+        R.drawable.ic_baseline_expand_more_24) { showPath(!pathExpanded) }
+    var pathExpanded = false
+        private set
     private val initialSelection = initial.asEvo()
     private val components = linkedMapOf(
         WanxiangPackage.Kind.MODEL to R.string.wanxiang_scope_model,
@@ -56,7 +67,7 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
     private val tokenButton = EditorUi.button(context, R.string.wanxiang_token, tonal = true) { onToken() }
     private val checkButton = EditorUi.button(context, R.string.wanxiang_github_check, tonal = true) { onGithubCheck() }
     private val extraButton = EditorUi.button(context, R.string.wanxiang_extra_choose, tonal = true) { onExtra() }
-    private val extraSummary = text(R.string.wanxiang_extra)
+    private val extraSummary = text(R.string.wanxiang_extra_selected)
     private val tokenSummary = text(R.string.wanxiang_token_unset)
     private var busy = false
     private var targetAvailable = false
@@ -66,46 +77,57 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
         orientation = VERTICAL
         addView(scroll, LayoutParams(-1, 0, 1f))
         addView(footer, LayoutParams(-1, -2))
-        content.addView(EditorUi.card(context, box().apply {
-            addView(text(R.string.wanxiang_only_title, title = true).apply {
-                setTextColor(context.settingsColor(com.google.android.material.R.attr.colorOnSecondaryContainer))
+        // The target is visible even while its long filesystem path is collapsed.
+        content.addView(column().apply {
+            addView(LinearLayout(context).apply {
+                orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(profile, LayoutParams(0, -2, 1f))
+                addView(directoryToggle, LayoutParams(-2, -2))
             })
-            addView(text(R.string.wanxiang_only_hint).apply {
-                setTextColor(context.settingsColor(com.google.android.material.R.attr.colorOnSecondaryContainer))
-            }, gap())
-        }).apply { setCardBackgroundColor(context.settingsColor(com.google.android.material.R.attr.colorSecondaryContainer)) }, block())
-        content.addView(disclosure(R.string.wanxiang_directory, column().apply {
-            addView(target)
-            addView(text(R.string.wanxiang_directory_hint), gap())
-        }), block())
-        controls.addView(text(R.string.wanxiang_update_options, title = true), block(12))
-        components.values.forEach { controls.addView(it, LayoutParams(-1, -2)) }
+            addView(pathBody, LayoutParams(-1, -2))
+        }, block(8))
+        showPath(false)
+
+        controls.addView(text(R.string.wanxiang_update_options, title = true))
         controls.addView(text(R.string.wanxiang_evo_components_hint), gap())
-        content.addView(EditorUi.card(context, controls), block())
+        controls.addView(WrappingActionRow(context).apply {
+            startAligned = true
+            components.values.forEach { checkbox ->
+                checkbox.minimumHeight = dp(48)
+                addView(checkbox)
+            }
+        }, LayoutParams(-1, -2))
+        controls.addView(rule())
         extraSummary.text = context.getString(R.string.wanxiang_extra_selected, extras.size)
-        val extrasCard = EditorUi.card(context, box().apply {
-            addView(text(R.string.wanxiang_extra, title = true))
-            addView(extraSummary, gap())
-            addView(text(R.string.wanxiang_extra_hint), gap())
-            addView(WrappingActionRow(context).apply { addView(extraButton) }, gap())
+        controls.addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(column().apply {
+                addView(text(R.string.wanxiang_extra, title = true))
+                addView(extraSummary)
+            }, LayoutParams(0, -2, 1f))
+            addView(extraButton, LayoutParams(-2, -2))
         })
-        content.addView(extrasCard, block())
-        content.addView(disclosure(R.string.wanxiang_protection, column().apply {
-            addView(text(R.string.wanxiang_protection_hint))
-            addView(WrappingActionRow(context).apply { addView(protectionButton) }, gap())
-        }), block())
-        content.addView(disclosure(R.string.wanxiang_network_options, column().apply {
-            addView(text(R.string.wanxiang_token_hint))
-            addView(tokenSummary, gap())
-            addView(WrappingActionRow(context).apply { addView(tokenButton); addView(checkButton) }, gap())
-        }), block())
+        controls.addView(text(R.string.wanxiang_extra_hint), gap())
+        content.addView(EditorUi.card(context, controls), block())
+
+        // Less frequently used controls share one compact card.
         content.addView(EditorUi.card(context, box().apply {
-            addView(text(R.string.wanxiang_advanced_entry_hint))
-            addView(WrappingActionRow(context).apply { addView(advanced) }, gap())
+            addView(disclosure(R.string.wanxiang_protection, column().apply {
+                addView(text(R.string.wanxiang_protection_hint))
+                addView(WrappingActionRow(context).apply { addView(protectionButton) }, gap())
+            }))
+            addView(rule())
+            addView(disclosure(R.string.wanxiang_network_options, column().apply {
+                addView(tokenSummary)
+                addView(text(R.string.wanxiang_token_hint), gap())
+                addView(WrappingActionRow(context).apply { addView(tokenButton); addView(checkButton) }, gap())
+            }))
+            addView(rule())
+            addView(advanced, LayoutParams(-1, -2))
         }), block())
-        content.addView(text(R.string.wanxiang_preserve_hint), block(8))
+        content.addView(text(R.string.wanxiang_preserve_hint), block(4))
         footer.addView(status, block(4))
-        footer.addView(WrappingActionRow(context).apply { addView(update); addView(cancel); addView(retryDirectory) }, LayoutParams(-1, -2))
+        footer.addView(actions, LayoutParams(-1, -2))
         components.values.forEach { checkbox ->
             checkbox.setOnCheckedChangeListener { _, _ ->
                 refreshControls()
@@ -113,6 +135,20 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
             }
         }
         setBusy(false, canUpdate = false)
+    }
+
+    fun setTarget(value: WanxiangTarget?, waiting: Boolean) {
+        val fallback = if (waiting) R.string.wanxiang_waiting_directory else R.string.wanxiang_loading_directory
+        target.text = value?.let { "${it.profile}\n${it.path}" } ?: context.getString(fallback)
+        profile.text = value?.let { context.getString(R.string.wanxiang_current_target, it.profile) }
+            ?: context.getString(if (waiting) R.string.wanxiang_preparing else R.string.wanxiang_loading_directory)
+    }
+
+    fun showPath(expanded: Boolean) {
+        pathExpanded = expanded
+        pathBody.visibility = if (expanded) VISIBLE else GONE
+        directoryToggle.setIconResource(if (expanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24)
+        ViewCompat.setStateDescription(directoryToggle, context.getString(if (expanded) R.string.wanxiang_expanded else R.string.wanxiang_collapsed))
     }
 
     fun selection() = initialSelection.copy(
@@ -142,6 +178,9 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
         cancel.isEnabled = value && canCancel
         retryDirectory.visibility = if (!value && !canUpdate) View.VISIBLE else View.GONE
         retryDirectory.isEnabled = !value
+        val fullWidth = cancel.visibility == GONE && retryDirectory.visibility == GONE
+        val width = if (fullWidth) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT
+        if (update.layoutParams.width != width) update.layoutParams = ViewGroup.MarginLayoutParams(width, LayoutParams.WRAP_CONTENT)
     }
 
     private fun refreshControls() {
@@ -164,8 +203,8 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun disclosure(label: Int, body: View): View = EditorUi.card(context, box().apply {
-        val toggle = EditorUi.button(context, label, tonal = true) {}.apply {
+    private fun disclosure(label: Int, body: View): View = column().apply {
+        val toggle = EditorUi.settingRow(context, label, R.drawable.ic_baseline_expand_more_24) {}.apply {
             setIconResource(R.drawable.ic_baseline_expand_more_24)
             iconGravity = MaterialButton.ICON_GRAVITY_END
             setOnClickListener {
@@ -179,16 +218,21 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
         body.visibility = View.GONE
         addView(toggle, LayoutParams(-1, -2))
         addView(body, gap())
-    })
+    }
+    private fun rule() = View(context).apply {
+        setBackgroundColor(context.settingsColor(com.google.android.material.R.attr.colorOutlineVariant))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LayoutParams(-1, dp(1))
+    }
     private fun column() = LinearLayout(context).apply { orientation = VERTICAL }
-    private fun box() = column().apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }
+    private fun box() = column().apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }
     private fun text(label: Int, title: Boolean = false): TextView = MaterialTextView(context).apply {
         setText(label)
         setTextAppearance(if (title) com.google.android.material.R.style.TextAppearance_Material3_TitleMedium
             else com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
         setTextColor(context.settingsColor(if (title) com.google.android.material.R.attr.colorOnSurface else com.google.android.material.R.attr.colorOnSurfaceVariant))
     }
-    private fun gap() = LayoutParams(-1, -2).apply { topMargin = dp(8) }
-    private fun block(bottom: Int = 16) = LayoutParams(-1, -2).apply { bottomMargin = dp(bottom) }
+    private fun gap() = LayoutParams(-1, -2).apply { topMargin = dp(4) }
+    private fun block(bottom: Int = 8) = LayoutParams(-1, -2).apply { bottomMargin = dp(bottom) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

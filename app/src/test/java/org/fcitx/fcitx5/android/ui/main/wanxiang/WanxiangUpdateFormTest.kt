@@ -138,6 +138,10 @@ class WanxiangUpdateFormTest {
             model.isChecked = false
             dict.isChecked = false
             assertFalse(form.update.isEnabled)
+            var opened = false
+            form.onExtra = { opened = true }
+            assertTrue(button(form, R.string.wanxiang_extra_choose).performClick())
+            assertTrue(opened)
             form.setExtras(listOf("medical"))
             assertTrue(form.update.isEnabled)
             assertEquals(listOf("medical"), form.selection().extraDictionaries)
