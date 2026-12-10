@@ -4,7 +4,6 @@ package org.fcitx.fcitx5.android.ui.main.wanxiang
 import android.app.Application
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
-import org.fcitx.fcitx5.android.data.WanxiangProtection
 import org.fcitx.fcitx5.android.utils.FileUtil
 import org.junit.Assert.*
 import org.junit.Rule
@@ -28,37 +27,29 @@ class WanxiangExtraDictionariesTest {
         for (data in listOf("[{\"id\":\"../secret\",\"name\":\"bad\"}]", "[]", "[{\"id\":\"a\",\"name\":\"A\"},{\"id\":\"a\",\"name\":\"B\"}]"))
             assertTrue(runCatching { WanxiangExtraDictionaries.parse(data) }.isFailure)
     }
-    @Test fun aProtectedCharacterTableControlsProConversionAndChangesAreDetectedBeforeInstallation() {
-        val user = temp.newFolder("user"); val payload = temp.newFolder("payload"); val job = temp.newFolder("job")
-        put(user, "dicts/zi.pro.dict.yaml", "中\tzhong;old\n")
-        put(payload, "dicts/zi.pro.dict.yaml", "中\tzhong;new\n")
-        WanxiangProtection("^dicts/zi\\.pro\\.dict\\.yaml$").filter(payload, user)
-        val aux = WanxiangExtraDictionaries.prepareAuxiliary(job, payload, user)
-        assertEquals("old", aux["中"])
-        val download = put(job, "medical.dict.yaml", "---\nname: medical\nversion: '1'\n...\n中\tzhong\t100\n")
-        WanxiangExtraDictionaries.stage(download, payload, WanxiangPackage(WanxiangPackage.Kind.EXTRA, "medical.dict.yaml", "https://example.invalid/file"), WanxiangSelection.Scheme.PRO, aux)
-        assertTrue(File(payload, "dicts/medical.pro.dict.yaml").readText().contains("中\tzhong;old\t100"))
-        WanxiangExtraDictionaries.verifyAuxiliary(job, payload, user)
-        put(user, "dicts/zi.pro.dict.yaml", "中\tzhong;changed\n")
-        assertTrue(runCatching { WanxiangExtraDictionaries.verifyAuxiliary(job, payload, user) }.isFailure)
-    }
-    @Test fun newlyProtectedStagedAuxiliaryCannotBeRemovedAfterItsCodesHaveBeenUsed() {
-        val user = temp.newFolder("race-user"); val payload = temp.newFolder("race-payload"); val job = temp.newFolder("race-job")
-        put(payload, "dicts/zi.pro.dict.yaml", "中\tzhong;new\n")
-        WanxiangExtraDictionaries.prepareAuxiliary(job, payload, user)
-        put(user, "dicts/zi.pro.dict.yaml", "中\tzhong;personal\n")
-        WanxiangProtection("^dicts/zi\\.pro\\.dict\\.yaml$").filter(payload, user)
-        assertTrue(runCatching { WanxiangExtraDictionaries.verifyAuxiliary(job, payload, user) }.isFailure)
-    }
-    @Test fun cancellingAuxiliaryPreparationDoesNotPublishMetadataOrStageAnExtra() {
-        val user = temp.newFolder("cancel-user"); val payload = temp.newFolder("cancel-payload"); val job = temp.newFolder("cancel-job")
-        put(user, "dicts/zi.pro.dict.yaml", "中\tzhong;ab\n")
-        val result = runCatching {
-            WanxiangExtraDictionaries.prepareAuxiliary(job, payload, user) { throw CancellationException("cancelled") }
+    @Test fun extraDictionaryIsCopiedByteForByteWithoutAnyCharacterTable() {
+        val payload = temp.newFolder("payload")
+        val download = temp.newFile().apply {
+            writeBytes("\uFEFF---\r\nname: original\r\nversion: '1'\r\n...\r\n女儿\tnǚ ér\t100\r\n".toByteArray())
         }
-        assertTrue(result.exceptionOrNull() is CancellationException)
-        assertFalse(File(job, "auxiliary.json").exists())
-        assertTrue(payload.list().isNullOrEmpty())
+        val asset = WanxiangPackage(WanxiangPackage.Kind.EXTRA, "medical.dict.yaml", "https://example.invalid/file")
+        WanxiangExtraDictionaries.stage(download, payload, asset)
+        assertArrayEquals(download.readBytes(), File(payload, "dicts/medical.dict.yaml").readBytes())
+        assertFalse(File(payload, "dicts/medical.pro.dict.yaml").exists())
+        assertFalse(File(payload, "dicts/medical.lite.dict.yaml").exists())
+    }
+
+    @Test fun invalidResponseOrCancellationCannotPublishAnExtra() {
+        val payload = temp.newFolder("cancel-payload")
+        val download = temp.newFile().apply { writeText("<html>error</html>") }
+        val asset = WanxiangPackage(WanxiangPackage.Kind.EXTRA, "medical.dict.yaml", "https://example.invalid/file")
+        assertTrue(runCatching { WanxiangExtraDictionaries.stage(download, payload, asset) }.isFailure)
+        download.writeText("---\nname: medical\n...\n中\tzhōng\t1\n")
+        val cancelled = runCatching {
+            WanxiangExtraDictionaries.stage(download, payload, asset) { throw CancellationException("cancelled") }
+        }
+        assertTrue(cancelled.exceptionOrNull() is CancellationException)
+        assertFalse(File(payload, "dicts/medical.dict.yaml").exists())
     }
     @Test fun largeProtectionConfigurationsUsePrivateJobStorageAndLegacyJobsStillLoad() {
         val context = RuntimeEnvironment.getApplication()

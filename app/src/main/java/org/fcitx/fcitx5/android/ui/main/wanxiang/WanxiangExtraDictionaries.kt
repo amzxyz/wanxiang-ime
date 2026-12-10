@@ -6,9 +6,7 @@ import okhttp3.Request
 import org.fcitx.fcitx5.android.data.WanxiangPayload
 import org.fcitx.fcitx5.android.utils.FileUtil
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 
 internal object WanxiangExtraDictionaries {
     data class Entry(val id: String, val name: String)
@@ -38,39 +36,46 @@ internal object WanxiangExtraDictionaries {
         }
         return parse(text).also { FileUtil.writeAtomically(cache(context), text) }
     }
-    private fun hash(file: File, checkActive: () -> Unit): String = file.inputStream().use { input ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(32 * 1024)
-        while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
-        digest.digest().joinToString("") { "%02x".format(it) }
-    }
-    fun prepareAuxiliary(job: File, payload: File, user: File, checkActive: () -> Unit = {}): Map<String, String> {
-        val staged = WanxiangPayload.child(payload.canonicalFile, "dicts/zi.pro.dict.yaml")
-        val source = if (staged.isFile) staged else WanxiangPayload.child(user.canonicalFile, "dicts/zi.pro.dict.yaml")
-        require(source.isFile && source.length() <= 128L * 1024 * 1024) { "请先下载当前 Pro 辅助码的词库（缺少 dicts/zi.pro.dict.yaml）" }
-        val digest = hash(source, checkActive)
-        val map = WanxiangDictionaryConverter.auxiliary(source, checkActive)
-        require(digest == hash(source, checkActive)) { "辅助码字表在读取时已变化，请重新更新" }
-        FileUtil.writeAtomically(WanxiangPayload.child(job.canonicalFile, "auxiliary.json"), JSONObject().put("staged", staged.isFile).put("sha256", digest).toString())
-        return map
-    }
-    fun verifyAuxiliary(job: File, payload: File, user: File, checkActive: () -> Unit = {}) {
-        val metadata = WanxiangPayload.child(job.canonicalFile, "auxiliary.json")
-        if (!metadata.exists()) return
-        require(metadata.isFile && metadata.length() <= 4096)
-        val data = JSONObject(metadata.readText())
-        val base = if (data.getBoolean("staged")) payload else user
-        val file = WanxiangPayload.child(base.canonicalFile, "dicts/zi.pro.dict.yaml")
-        require(file.isFile && file.length() <= 128L * 1024 * 1024 && hash(file, checkActive) == data.getString("sha256")) {
-            "辅助码字表已变化或受保护，请重新更新附加词库"
+    /** EVO dictionaries are already encoded upstream. Preserve the header, readings,
+     * weights, line endings and all other bytes; never synthesize a legacy variant. */
+    fun stage(download: File, payload: File, asset: WanxiangPackage, checkActive: () -> Unit = {}) {
+        require(asset.kind == WanxiangPackage.Kind.EXTRA &&
+            asset.name.matches(Regex("[a-z0-9][a-z0-9_-]{0,63}\\.dict\\.yaml")))
+        require(download.isFile && download.length() in 1..(128L * 1024 * 1024)) {
+            "附加词库缺失或超过 128 MiB"
         }
-    }
-    fun stage(download: File, payload: File, asset: WanxiangPackage, scheme: WanxiangSelection.Scheme,
-              auxiliary: Map<String, String> = emptyMap(), checkActive: () -> Unit = {}) {
-        val suffix = when (scheme) { WanxiangSelection.Scheme.PRO -> ".pro"; WanxiangSelection.Scheme.LITE -> ".lite"; else -> "" }
-        val name = asset.name.removeSuffix(".dict.yaml") + suffix
-        val target = WanxiangPayload.child(payload.canonicalFile, "dicts/$name.dict.yaml")
-        WanxiangDictionaryConverter.convert(download, target, name, scheme, auxiliary, checkActive)
-        require(payload.walkTopDown().filter { it.isFile }.sumOf { it.length() } <= WanxiangPayload.MAX_BYTES)
+        checkActive()
+        // Reject an HTML/error response or truncated header without interpreting any readings.
+        val header = ByteArray(64 * 1024)
+        val count = download.inputStream().use { input ->
+            var length = 0
+            while (length < header.size) {
+                checkActive()
+                val n = input.read(header, length, header.size - length)
+                if (n <= 0) break
+                length += n
+            }
+            length
+        }
+        val lines = String(header, 0, count, Charsets.UTF_8).removePrefix("\uFEFF").lines()
+        val end = lines.indexOfFirst { it.trim() == "..." }
+        require(end > 0 && lines.take(end).any { it.startsWith("name:") && it.substringAfter(':').isNotBlank() }) {
+            "附加词库缺少有效的 YAML 头"
+        }
+        val target = WanxiangPayload.child(payload.canonicalFile, "dicts/${asset.name}")
+        val existingBytes = payload.walkTopDown().filter { it.isFile && it != target }.sumOf { it.length() }
+        require(existingBytes + download.length() <= WanxiangPayload.MAX_BYTES)
+        FileUtil.writeAtomically(target) { output ->
+            download.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                }
+            }
+            checkActive()
+        }
     }
 }

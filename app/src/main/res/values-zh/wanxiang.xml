@@ -54,7 +54,7 @@
     <string name="wanxiang_github_check">检查 GitHub 连接</string>
     <string name="wanxiang_github_ok">GitHub 连接成功：%1$s</string>
     <string name="wanxiang_extra">附加词库</string>
-    <string name="wanxiang_extra_hint">选择附加词库，直接保存带调词库至 dicts。启用时在主词库 import_tables 中引用对应文件。</string>
+    <string name="wanxiang_extra_hint">选择附加词库，原样下载到 dicts，不转换读音或辅助码。启用时在 EVO 方案的 build 词库资源 packs 中引用对应文件。</string>
     <string name="wanxiang_extra_choose">选择附加词库</string>
     <string name="wanxiang_extra_refresh">刷新词库目录</string>
     <string name="wanxiang_extra_loading">正在加载附加词库目录…</string>

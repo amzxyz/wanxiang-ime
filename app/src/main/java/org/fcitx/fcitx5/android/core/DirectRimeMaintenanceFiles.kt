@@ -11,7 +11,6 @@ import org.fcitx.fcitx5.android.data.WanxiangPayload
 import org.fcitx.fcitx5.android.data.WanxiangProtection
 import org.fcitx.fcitx5.android.data.WanxiangYaml
 import org.fcitx.fcitx5.android.ui.main.rimeupdate.RimeSchemeUpdates
-import org.fcitx.fcitx5.android.ui.main.wanxiang.WanxiangExtraDictionaries
 import org.fcitx.fcitx5.android.ui.main.wanxiang.WanxiangUpdates
 import java.util.UUID
 
@@ -73,7 +72,6 @@ internal object DirectRimeMaintenanceFiles {
         )
         val selection = WanxiangUpdates.jobSelection(context, id)
         WanxiangProtection(selection.protection).filter(payload, directConfig.user)
-        WanxiangExtraDictionaries.verifyAuxiliary(payload.parentFile!!, payload, directConfig.user)
         if (payload.walkTopDown().none { it.isFile }) return null
         return PreparedRimeInstall(directConfig.user, payload, RimeInstallPolicy.WANXIANG_UPDATE)
     }

@@ -115,8 +115,6 @@ class WanxiangUpdateWorker internal constructor(context: Context, parameters: Wo
             require(packages.isNotEmpty()) { "请先选择附加词库" }
             val client = runtime.client()
             val protection = WanxiangProtection(selection.protection)
-            var preparedExtras = false
-            var auxiliary = emptyMap<String, String>()
             for ((index, asset) in packages.withIndex()) {
                 ensureActive()
                 val downloadKey = if (asset.url == WanxiangSelection.EVO_ARCHIVE_URL) "evo-branch"
@@ -145,14 +143,8 @@ class WanxiangUpdateWorker internal constructor(context: Context, parameters: Wo
                         when (asset.kind) {
                             WanxiangPackage.Kind.MODEL -> if (selection.components != null)
                                 WanxiangPayload.evoModel(files.part, payload) else WanxiangPayload.model(files.part, payload)
-                            WanxiangPackage.Kind.EXTRA -> {
-                                if (!preparedExtras) {
-                                    protection.filter(payload, File(target.path))
-                                    if (selection.scheme == WanxiangSelection.Scheme.PRO) auxiliary = WanxiangExtraDictionaries.prepareAuxiliary(directory, payload, File(target.path)) { ensureActive() }
-                                    preparedExtras = true
-                                }
-                                WanxiangExtraDictionaries.stage(files.part, payload, asset, selection.scheme, auxiliary) { ensureActive() }
-                            }
+                            WanxiangPackage.Kind.EXTRA ->
+                                WanxiangExtraDictionaries.stage(files.part, payload, asset) { ensureActive() }
                             else -> if (selection.components != null)
                                 WanxiangPayload.extractEvo(files.part, payload, asset.kind == WanxiangPackage.Kind.DICTIONARY) { ensureActive() }
                             else WanxiangPayload.extract(files.part, payload, asset.kind == WanxiangPackage.Kind.DICTIONARY, allowOverrides = true) { ensureActive() }
@@ -168,7 +160,6 @@ class WanxiangUpdateWorker internal constructor(context: Context, parameters: Wo
             ensureActive()
             runtime.verify(target)
             protection.filter(payload, File(target.path))
-            WanxiangExtraDictionaries.verifyAuxiliary(directory, payload, File(target.path)) { ensureActive() }
             if (skipped.isNotEmpty() && payload.walkTopDown().none { it.isFile }) {
                 // Nothing installable is left; this is a failure with a readable reason,
                 // never "no files needed updating".

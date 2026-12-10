@@ -54,7 +54,7 @@
     <string name="wanxiang_github_check">Check GitHub connection</string>
     <string name="wanxiang_github_ok">GitHub connected: %1$s</string>
     <string name="wanxiang_extra">Extra dictionaries</string>
-    <string name="wanxiang_extra_hint">Choose extra dictionaries. Tone-marked dictionaries are saved to dicts; reference them in import_tables to enable them.</string>
+    <string name="wanxiang_extra_hint">Download extra dictionaries unchanged to dicts. Reference the downloaded file in the EVO build resource packs to enable it.</string>
     <string name="wanxiang_extra_choose">Choose dictionaries</string>
     <string name="wanxiang_extra_refresh">Refresh catalog</string>
     <string name="wanxiang_extra_loading">Loading dictionary catalog…</string>

@@ -48,7 +48,7 @@ internal object WanxiangUpdates {
                 val files = DownloadFiles(root(context), info.id)
                 if (files.tryLocked {
                     listOf("payload", "downloads", "completed", "completed.tmp", "failure.json", "failure.json.tmp",
-                        "selection.json", "selection.json.tmp", "auxiliary.json", "auxiliary.json.tmp").forEach {
+                        "selection.json", "selection.json.tmp").forEach {
                         FileUtil.removeFile(WanxiangPayload.child(files.directory, it)).getOrThrow()
                     }
                 }) files.removeEmptyDirectory()
