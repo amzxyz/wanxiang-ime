@@ -8,6 +8,11 @@ import android.content.Context
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import timber.log.Timber
 import org.fcitx.fcitx5.android.core.FcitxLifecycle
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
@@ -19,6 +24,30 @@ class MainViewModel : ViewModel() {
     val toolbarButton = MutableLiveData(ButtonMode.NONE)
 
     val fcitx: FcitxConnection = FcitxDaemon.connect(javaClass.name)
+
+    init {
+        // Settings already owns an engine connection. Warm the catalog in the background,
+        // after native startup, and reuse the same revision-keyed result on navigation.
+        fcitx.lifecycleState?.let { states ->
+            viewModelScope.launch {
+                states.collectLatest { state ->
+                    if (state != FcitxLifecycle.State.READY) return@collectLatest
+                    try {
+                        val revisions = fcitx.runOnReady { schemeConfigurationRevision }
+                        if (revisions == null) prewarmResourceCatalog()
+                        else revisions.collectLatest { prewarmResourceCatalog() }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) { Timber.d(error, "Resource catalog prewarm unavailable") }
+                }
+            }
+        }
+    }
+
+    private suspend fun prewarmResourceCatalog() {
+        try { fcitx.runOnReady { getAddonSubConfig("rime", "resource-imports") } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { Timber.d(error, "Resource catalog prewarm skipped") }
+    }
 
     internal enum class RimeMaintenance(val path: String) {
         Deploy("deploy"),

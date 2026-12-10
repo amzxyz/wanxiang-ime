@@ -12,7 +12,7 @@ import java.io.IOException
 internal object WanxiangUpdateTransaction {
     private const val DIRECTORY = ".wanxiang-update"
     internal const val OWNER = "zhongzhou-wanxiang-update-v1\n"
-    @Serializable internal data class Entry(val path: String, val existed: Boolean)
+    @Serializable internal data class Entry(val path: String, val existed: Boolean, val remove: Boolean = false)
     @Serializable internal data class Journal(val entries: List<Entry>, val committed: Boolean = false, val settings: Boolean = false, val overrides: Boolean = false, val generic: Boolean = false)
 
     private fun allowed(path: String, settings: Boolean, overrides: Boolean = false, generic: Boolean = false) =
@@ -77,7 +77,7 @@ internal object WanxiangUpdateTransaction {
         FileUtil.removeFile(tx).getOrThrow()
     }
 
-    fun install(user: File, payload: File, activate: () -> Unit, deactivate: () -> Unit, settings: Boolean = false, overrides: Boolean = false, generic: Boolean = false) {
+    fun install(user: File, payload: File, activate: () -> Unit, deactivate: () -> Unit, settings: Boolean = false, overrides: Boolean = false, generic: Boolean = false, deletions: List<String> = emptyList()) {
         val root = user.canonicalFile
         recover(root)
         // Android may return a cache path through /data/user/0 rather than its
@@ -102,8 +102,12 @@ internal object WanxiangUpdateTransaction {
             }
             path to file
         }.toList()
-        require(files.size in 1..WanxiangPayload.MAX_ENTRIES) { "No update files" }
-        val entries = files.map { (path, _) ->
+        val removals = deletions.distinct()
+        require(removals.isEmpty() || generic) { "Only validated generic resource transactions may delete files" }
+        require(removals.size == deletions.size && removals.none { path -> files.any { it.first == path } } &&
+            files.size + removals.size in 1..WanxiangPayload.MAX_ENTRIES) { "Invalid update file list" }
+        val entries = (files.map { it.first } + removals).map { path ->
+            require(allowed(path, settings, overrides, generic)) { "Invalid update resource: $path" }
             val target = WanxiangPayload.child(root, path)
             require(!target.exists() || target.isFile) { "Update destination is not a file: $path" }
             // Reject parent file conflicts before touching the profile.
@@ -112,7 +116,7 @@ internal object WanxiangUpdateTransaction {
                 require(!parent.exists() || parent.isDirectory) { "Update parent is not a directory: $parent" }
                 parent = parent.parentFile!!
             }
-            Entry(path, target.exists())
+            Entry(path, target.exists(), path in removals)
         }
         val needed = files.sumOf { it.second.length() } + entries.filter { it.existed }.sumOf { File(root, it.path).length() }
         require(root.usableSpace - needed >= 32L * 1024 * 1024) { "Insufficient storage to update and retain recovery files" }
@@ -121,16 +125,20 @@ internal object WanxiangUpdateTransaction {
         var committed = false
         try {
             FileUtil.writeAtomically(WanxiangPayload.child(tx, "owner"), OWNER)
-            files.zip(entries).forEach { (item, entry) ->
+            entries.forEach { entry ->
                 if (entry.existed) copy(WanxiangPayload.child(root, entry.path), WanxiangPayload.child(tx, "old/${entry.path}"))
-                copy(item.second, WanxiangPayload.child(tx, "new/${entry.path}"))
+                if (!entry.remove) copy(WanxiangPayload.child(payloadRoot, entry.path), WanxiangPayload.child(tx, "new/${entry.path}"))
             }
             val manifest = WanxiangPayload.child(tx, "journal.json")
             FileUtil.writeAtomically(manifest, Json.encodeToString(Journal(entries, settings = settings, overrides = overrides, generic = generic)))
             entries.forEach { entry ->
                 val target = WanxiangPayload.child(root, entry.path)
-                check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
-                FileUtil.replaceAtomically(WanxiangPayload.child(tx, "new/${entry.path}"), target)
+                if (entry.remove) {
+                    if (target.exists() && !target.delete()) throw IOException("Cannot remove resource: ${entry.path}")
+                } else {
+                    check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
+                    FileUtil.replaceAtomically(WanxiangPayload.child(tx, "new/${entry.path}"), target)
+                }
             }
             activate()
             FileUtil.writeAtomically(manifest, Json.encodeToString(Journal(entries, committed = true, settings = settings, overrides = overrides, generic = generic)))

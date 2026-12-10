@@ -345,6 +345,11 @@ object SettingsSearchIndex {
             )
         ),
         SettingsSearchEntry(
+            R.string.rime_resource_imports, P_RIME,
+            listOf("dictionary", "packs", "词库", "导入词库", "置顶短语", "滤镜数据", "辅助码数据"),
+            activityClass = org.fcitx.fcitx5.android.ui.main.settings.im.RimeResourceImportsActivity::class.java
+        ),
+        SettingsSearchEntry(
             R.string.wanxiang_group, P_RIME,
             listOf("rime scheme updates", "方案更新", "万象更新", "模型下载"),
             route = SettingsRoute.RimeSchemeUpdates

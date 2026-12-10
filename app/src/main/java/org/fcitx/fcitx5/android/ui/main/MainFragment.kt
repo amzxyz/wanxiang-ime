@@ -318,6 +318,15 @@ class MainFragment : PaddingPreferenceFragment() {
                         "rime", "schema-selector", "Items", 1),
                     R.string.settings_home_input_schemes_summary
                 )
+                addPreference(Preference(context).apply {
+                    key = "rime_resource_imports"
+                    isPersistent = false
+                    setup(getString(R.string.rime_resource_imports), getString(R.string.rime_resource_imports_summary),
+                        R.drawable.ic_settings_line_database) {
+                        startActivity(Intent(requireContext(), org.fcitx.fcitx5.android.ui.main.settings.im.RimeResourceImportsActivity::class.java))
+                    }
+                    widgetLayoutResource = R.layout.preference_settings_navigation
+                })
                 addDestinationPreference(
                     R.string.wanxiang_group,
                     R.drawable.ic_baseline_sync_24,

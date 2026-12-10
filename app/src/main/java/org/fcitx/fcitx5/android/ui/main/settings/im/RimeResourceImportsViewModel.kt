@@ -1,0 +1,166 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.ui.main.settings.im
+
+import android.app.Application
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import org.fcitx.fcitx5.android.core.RawConfig
+import org.fcitx.fcitx5.android.daemon.FcitxDaemon
+import org.fcitx.fcitx5.android.data.RimeResourceImports
+import org.fcitx.fcitx5.android.data.RimeResourceImports.Action
+import org.fcitx.fcitx5.android.data.RimeResourceImports.Target
+import org.fcitx.fcitx5.android.data.RimeResourceImports.Request
+import org.fcitx.fcitx5.android.data.WanxiangPayload
+import org.fcitx.fcitx5.android.utils.FileUtil
+import org.fcitx.fcitx5.android.utils.LogTag
+import org.fcitx.fcitx5.android.utils.Logx
+import java.io.File
+import java.util.UUID
+
+internal class RimeResourceImportsViewModel(
+    application: Application, private val saved: SavedStateHandle,
+) : AndroidViewModel(application) {
+    enum class Failure { LOAD, APPLY }
+
+    data class State(
+        val catalog: RimeResourceImports.Catalog? = null,
+        val busy: Boolean = true, val applying: Boolean = false,
+        val error: Failure? = null,
+    )
+
+    private val context get() = getApplication<Application>()
+    private val connectionName = "RimeResourceImports-${UUID.randomUUID()}"
+    private val connection = FcitxDaemon.connect(connectionName)
+    private val mutable = MutableStateFlow(State())
+    val state = mutable.asStateFlow()
+    private var loadJob: Job? = null
+
+    init { reload(refresh = false) }
+
+    private suspend fun readCatalog(refresh: Boolean = false): RimeResourceImports.Catalog {
+        val response = connection.runOnReady {
+            getAddonSubConfig("rime", if (refresh) "resource-imports-refresh" else "resource-imports")
+        }
+        return withContext(Dispatchers.IO) {
+            Json.decodeFromString<RimeResourceImports.Catalog>(
+                requireNotNull(response.findByName("Catalog")) { "当前引擎不支持构建资源管理" }.value
+            )
+        }
+    }
+
+    fun reload(refresh: Boolean = true) {
+        if (mutable.value.applying || loadJob?.isActive == true) return
+        mutable.value = mutable.value.copy(busy = true, error = null)
+        loadJob = viewModelScope.launch {
+            try { mutable.value = State(readCatalog(refresh), busy = false) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Logx.e(LogTag.Settings, "resource_catalog_load_failed", error)
+                mutable.value = mutable.value.copy(busy = false, error = Failure.LOAD)
+            }
+        }
+    }
+
+    fun chooseFile(target: Target) {
+        saved["resourceImportTarget"] = Json.encodeToString(Target.serializer(), target)
+    }
+
+    fun picked(uri: Uri?) {
+        val encoded = saved.get<String>("resourceImportTarget")
+        saved.remove<String>("resourceImportTarget")
+        if (uri == null || encoded == null || mutable.value.applying) return
+        val target = Json.decodeFromString<Target>(encoded)
+        execute(target, Action.IMPORT, null, uri)
+    }
+
+    fun change(target: Target, action: Action, file: String) {
+        if (!mutable.value.busy) execute(target, action, file, null)
+    }
+
+    private fun displayName(uri: Uri): String =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: error("无法获取文件名，请使用系统文件选择器")
+
+    private fun execute(target: Target, action: Action, file: String?, uri: Uri?) {
+        if (mutable.value.applying) return
+        loadJob?.cancel()
+        loadJob = null
+        mutable.value = mutable.value.copy(busy = true, applying = true, error = null)
+        viewModelScope.launch {
+            try {
+                // File I/O and the engine transaction must not depend on an Activity instance.
+                // Once handed to the engine owner, closing the settings page cannot interrupt it.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val name = "RimeResourceImport-${UUID.randomUUID()}"
+                    val worker = FcitxDaemon.connect(name)
+                    val root = File(context.noBackupFilesDir, "resource-import-jobs")
+                    val id = UUID.randomUUID()
+                    val job = RimeResourceImports.job(root, id)
+                    try {
+                        check(job.mkdirs())
+                        val actualName = file ?: displayName(requireNotNull(uri))
+                        RimeResourceImports.validateFile(target.kind, actualName)
+                        if (action == Action.IMPORT) {
+                            FileUtil.writeAtomically(WanxiangPayload.child(job, "input")) { output ->
+                                requireNotNull(context.contentResolver.openInputStream(requireNotNull(uri))) {
+                                    "无法读取所选文件"
+                                }.use { input ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        total += n
+                                        require(total <= RimeResourceImports.MAX_IMPORT_BYTES) { "文件超过 512 MiB" }
+                                        output.write(buffer, 0, n)
+                                    }
+                                    require(total > 0) { "文件为空" }
+                                }
+                            }
+                        }
+                        val request = Request(target, action, actualName)
+                        FileUtil.writeAtomically(WanxiangPayload.child(job, "request.json"),
+                            Json.encodeToString(Request.serializer(), request))
+                        worker.runOnReady {
+                            setAddonSubConfig("rime", "resource-imports-apply",
+                                RawConfig(arrayOf(RawConfig("RequestId", id.toString()))))
+                        }
+                    } finally {
+                        FileUtil.removeFile(job)
+                        FcitxDaemon.disconnect(name)
+                    }
+                }
+                mutable.value = State(readCatalog(), busy = false)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Logx.e(LogTag.Settings,
+                    "resource_operation_failed action=$action scheme=${target.scheme} resource=${target.symbol}", error)
+                val latest = try { readCatalog() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (reloadError: Exception) {
+                    Logx.w(LogTag.Settings, "resource_catalog_reload_failed", reloadError)
+                    mutable.value.catalog
+                }
+                mutable.value = State(latest, busy = false, error = Failure.APPLY)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        FcitxDaemon.disconnect(connectionName)
+        super.onCleared()
+    }
+}

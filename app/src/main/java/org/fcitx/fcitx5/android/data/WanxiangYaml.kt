@@ -33,17 +33,35 @@ internal class WanxiangYaml {
     }
     private val yaml = Yaml(SafeConstructor(loader), Representer(dumper), dumper, loader)
 
-    fun parse(text: String): Node {
+    fun parse(text: String): Node = parse(text, readOnlyRime = false)
+
+    // Rime reads ordinary YAML mappings in order and assigns each key to its last
+    // value (ConfigData::ConvertFromYaml). Match that behavior only when inspecting
+    // scheme resources. Editable user patches must still pass strict validation.
+    fun rimeDocument(text: String): MappingNode =
+        parse(text, readOnlyRime = true).also { require(it is MappingNode) { "Configuration root must be a mapping" } } as MappingNode
+
+    private fun parse(text: String, readOnlyRime: Boolean): Node {
         require(text.length <= MAX_TEXT) { "YAML exceeds the editing limit" }
-        yaml.load<Any?>(text) // SafeConstructor checks duplicate keys and rejects object tags.
+        if (!readOnlyRime) yaml.load<Any?>(text) // Strict editor: duplicate keys and unsafe tags are errors.
+        // Compose only: source inspection never constructs application objects.
         val node = yaml.compose(StringReader(text)) ?: mapping()
         val ancestors = IdentityHashMap<Node, Boolean>()
         fun check(node: Node, depth: Int) {
             require(depth <= 40 && ancestors.put(node, true) == null) { "Recursive YAML aliases cannot be edited" }
             when (node) {
-                is MappingNode -> node.value.forEach { entry ->
-                    require(entry.keyNode is ScalarNode) { "Configuration keys must be scalars" }
-                    check(entry.valueNode, depth + 1)
+                is MappingNode -> {
+                    node.value.forEach { entry ->
+                        require(entry.keyNode is ScalarNode) { "Configuration keys must be scalars" }
+                        check(entry.valueNode, depth + 1)
+                    }
+                    if (readOnlyRime) {
+                        val entries = node.value.asReversed().distinctBy { key(it.keyNode) }.asReversed()
+                        if (entries.size != node.value.size) {
+                            node.value.clear()
+                            node.value.addAll(entries)
+                        }
+                    }
                 }
                 is SequenceNode -> node.value.forEach { check(it, depth + 1) }
             }

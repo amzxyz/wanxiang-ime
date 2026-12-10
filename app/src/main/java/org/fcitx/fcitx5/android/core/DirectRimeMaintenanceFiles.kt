@@ -5,6 +5,7 @@ import android.content.Context
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.data.PreparedRimeInstall
 import org.fcitx.fcitx5.android.data.RimeInstallPolicy
+import org.fcitx.fcitx5.android.data.RimeResourceImports
 import org.fcitx.fcitx5.android.data.WanxiangAdvancedFiles
 import org.fcitx.fcitx5.android.data.WanxiangPayload
 import org.fcitx.fcitx5.android.data.WanxiangProtection
@@ -51,6 +52,7 @@ internal object DirectRimeMaintenanceFiles {
         val job = RimeSchemeUpdates.directory(context, id)
         require(WanxiangPayload.child(job, "prepared").isFile) { "更新资源尚未准备完成" }
         val payload = WanxiangPayload.child(job, "payload")
+        RimeResourceImports.protectUpdate(payload, directConfig.user)
         if (payload.walkTopDown().none { it.isFile }) return null
         return PreparedRimeInstall(directConfig.user, payload, RimeInstallPolicy.CUSTOM_UPDATE)
     }

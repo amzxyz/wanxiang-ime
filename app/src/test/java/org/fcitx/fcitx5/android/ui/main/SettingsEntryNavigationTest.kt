@@ -42,6 +42,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupAction
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupSpecs
 import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
+import org.fcitx.fcitx5.android.ui.main.settings.im.RimeResourceImportsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.ui.main.settings.search.SettingsSearchIndex
@@ -264,6 +265,7 @@ class SettingsEntryNavigationTest {
             listOf(
                 activity.getString(R.string.rime_settings),
                 activity.getString(R.string.rime_schema_selector_title),
+                activity.getString(R.string.rime_resource_imports),
                 activity.getString(R.string.wanxiang_group)
             ),
             rimeEngine.entries().map { it.title }
@@ -276,6 +278,17 @@ class SettingsEntryNavigationTest {
         }
         assertEquals(SettingsRoute.MultiSelect(activity.getString(R.string.rime_schema_selector_title),
             "rime", "schema-selector", "Items", 1), indexedSchemes.route)
+        val dictionaries = rimeEngine.find(activity.getString(R.string.rime_resource_imports))
+        assertNotNull(dictionaries.icon)
+        assertEquals(activity.getString(R.string.rime_resource_imports_summary), dictionaries.summary)
+        val indexedDictionaries = SettingsSearchIndex.entries(activity).single {
+            it.titleRes == R.string.rime_resource_imports
+        }
+        assertEquals(RimeResourceImportsActivity::class.java, indexedDictionaries.activityClass)
+        assertEquals(indexedSchemes.pathRes, indexedDictionaries.pathRes)
+        dictionaries.performClick()
+        assertEquals(RimeResourceImportsActivity::class.java.name,
+            shadowOf(activity).nextStartedActivity.component?.className)
         rimeEngine.find(activity.getString(R.string.wanxiang_group)).performClick()
         val group = current() as RimeSchemeUpdatesFragment
         val bundledAvailable = org.fcitx.fcitx5.android.data.BundledWanxiang.available(activity)

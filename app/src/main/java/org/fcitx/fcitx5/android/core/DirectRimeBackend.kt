@@ -26,6 +26,8 @@ import org.fcitx.fcitx5.android.data.WanxiangAdvancedFiles
 import org.fcitx.fcitx5.android.data.BundledWanxiang
 import org.fcitx.fcitx5.android.data.RimeProfileImportTransaction
 import org.fcitx.fcitx5.android.data.RimeProfileUpdateInstaller
+import org.fcitx.fcitx5.android.data.RimeResourceImports
+import org.fcitx.fcitx5.android.data.RimeResourceCatalogCache
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.utils.LogTag
@@ -95,6 +97,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override val isReady get() = registry.currentState == FcitxLifecycle.State.READY && started
     private val epoch = AtomicLong()
     private val resourceRevision = AtomicLong()
+    private val resourceCatalog = RimeResourceCatalogCache()
     private val schemeRevision = MutableStateFlow(0L)
     override val schemeConfigurationRevision = schemeRevision.asStateFlow()
     private val deploymentFallback = MutableStateFlow(false)
@@ -971,6 +974,27 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 ))
             }
         }
+        if (path == "resource-imports" || path == "resource-imports-refresh") {
+            val target = onOwner {
+                org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
+                check(!maintenance && started) { "引擎正在准备或部署" }
+                RimeResourceCatalogCache.Key(config.current, config.user.canonicalFile,
+                    shared.canonicalFile, resourceRevision.get())
+            }
+            val catalog = resourceCatalog.read(target, refresh = path == "resource-imports-refresh") {
+                withContext(Dispatchers.IO) {
+                    val data = RimeResourceImports.catalog(target.profile, target.user, target.shared)
+                    kotlinx.serialization.json.Json.encodeToString(RimeResourceImports.Catalog.serializer(), data)
+                }
+            }
+            return onOwner {
+                check(!maintenance && started && resourceRevision.get() == target.revision) {
+                    "方案配置已改变，请重新加载"
+                }
+                config.requireUpdateTarget(target.profile, target.user.path)
+                RawConfig(arrayOf(RawConfig("Catalog", catalog)))
+            }
+        }
         if (path.startsWith("wanxiang-settings/")) {
             val file = path.removePrefix("wanxiang-settings/")
             return onOwner {
@@ -1001,6 +1025,17 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
                 this@DirectRimeBackend.config.requireUpdateTarget(config.findByName("Profile")!!.value, config.findByName("Path")!!.value)
                 restartNative()
+            } }
+            "resource-imports-apply" -> withContext(NonCancellable) { maintain {
+                org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
+                val id = java.util.UUID.fromString(config.findByName("RequestId")!!.value)
+                val job = RimeResourceImports.job(File(context.noBackupFilesDir, "resource-import-jobs"), id)
+                val request = RimeResourceImports.readRequest(job)
+                this@DirectRimeBackend.config.requireUpdateTarget(request.target.profile, request.target.path)
+                val plan = RimeResourceImports.prepare(this@DirectRimeBackend.config.user, shared, job, request)
+                if (plan != null) RimeProfileUpdateInstaller.install(plan, ::stopNativeForRestart, ::restartNative) {
+                    check(!Native.deploymentDegraded()) { "部分方案部署失败，导入操作已回滚，请查看实时日志" }
+                }
             } }
             "wanxiang-settings-save" -> withContext(NonCancellable) { maintain {
                 org.fcitx.fcitx5.android.daemon.FcitxDaemon.requireUserDataAvailable()
