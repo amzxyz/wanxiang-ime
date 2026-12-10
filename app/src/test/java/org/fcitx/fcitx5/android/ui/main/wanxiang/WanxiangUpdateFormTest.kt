@@ -13,6 +13,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.materialswitch.MaterialSwitch
 import org.fcitx.fcitx5.android.ui.common.OperationStatusView
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.utils.settingsColor
@@ -145,6 +146,12 @@ class WanxiangUpdateFormTest {
             form.setExtras(listOf("medical"))
             assertTrue(form.update.isEnabled)
             assertEquals(listOf("medical"), form.selection().extraDictionaries)
+            val mount = views(form).filterIsInstance<MaterialSwitch>().single()
+            assertTrue(mount.isChecked)
+            assertEquals(true, form.selection().autoMountExtras)
+            mount.isChecked = false
+            assertEquals(false, form.selection().autoMountExtras)
+            assertTrue(form.update.isEnabled)
             form.setExtras(emptyList())
             assertFalse(form.update.isEnabled)
             dict.isChecked = true
@@ -185,6 +192,7 @@ class WanxiangUpdateFormTest {
 
     private fun assertAllChangesDisabled(form: WanxiangUpdateForm) {
         views(form).filterIsInstance<MaterialCheckBox>().forEach { assertFalse(it.text.toString(), it.isEnabled) }
+        views(form).filterIsInstance<MaterialSwitch>().forEach { assertFalse(it.text.toString(), it.isEnabled) }
         for (label in listOf(R.string.wanxiang_protection_edit, R.string.wanxiang_token, R.string.wanxiang_github_check,
                 R.string.wanxiang_extra_choose)) {
             assertFalse(form.context.getString(label), button(form, label).isEnabled)

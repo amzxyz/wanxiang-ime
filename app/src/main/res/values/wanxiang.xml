@@ -54,7 +54,8 @@
     <string name="wanxiang_github_check">Check GitHub connection</string>
     <string name="wanxiang_github_ok">GitHub connected: %1$s</string>
     <string name="wanxiang_extra">Extra dictionaries</string>
-    <string name="wanxiang_extra_hint">Saved unchanged to dicts; enable via EVO resource packs.</string>
+    <string name="wanxiang_extra_auto_mount">Mount after download</string>
+    <string name="wanxiang_extra_hint">Saved unchanged to dicts. Auto-mount adds packs to the fixed dictionary; manage them in dictionary settings.</string>
     <string name="wanxiang_extra_choose">Choose dictionaries</string>
     <string name="wanxiang_extra_refresh">Refresh catalog</string>
     <string name="wanxiang_extra_loading">Loading dictionary catalog…</string>

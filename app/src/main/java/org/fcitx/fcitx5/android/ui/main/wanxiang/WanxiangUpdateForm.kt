@@ -14,6 +14,7 @@ import com.google.android.material.textview.MaterialTextView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.WanxiangProtection
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.materialswitch.MaterialSwitch
 import org.fcitx.fcitx5.android.ui.common.OperationStatusView
 import org.fcitx.fcitx5.android.ui.common.WrappingActionRow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
@@ -63,6 +64,12 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
     var onAdvanced: () -> Unit = {}
     private var protection = initial.protection
     private var extras = initial.extraDictionaries
+    private val autoMountExtras = MaterialSwitch(context).apply {
+        setText(R.string.wanxiang_extra_auto_mount)
+        isChecked = initialSelection.autoMountExtras == true
+        minimumHeight = dp(48)
+        setPaddingRelative(dp(2), 0, dp(2), 0)
+    }
     private val protectionButton = EditorUi.button(context, R.string.wanxiang_protection_edit, tonal = true) { onProtection() }
     private val tokenButton = EditorUi.button(context, R.string.wanxiang_token, tonal = true) { onToken() }
     private val checkButton = EditorUi.button(context, R.string.wanxiang_github_check, tonal = true) { onGithubCheck() }
@@ -107,6 +114,7 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
             }, LayoutParams(0, -2, 1f))
             addView(extraButton, LayoutParams(-2, -2))
         })
+        controls.addView(autoMountExtras, LayoutParams(-1, -2))
         controls.addView(text(R.string.wanxiang_extra_hint), gap())
         content.addView(EditorUi.card(context, controls), block())
 
@@ -134,6 +142,7 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
                 onSelectionChanged(selection())
             }
         }
+        autoMountExtras.setOnCheckedChangeListener { _, _ -> onSelectionChanged(selection()) }
         setBusy(false, canUpdate = false)
     }
 
@@ -154,6 +163,7 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
     fun selection() = initialSelection.copy(
         protection = protection,
         extraDictionaries = extras,
+        autoMountExtras = autoMountExtras.isChecked,
         components = components.filterValues { it.isChecked }.keys.toList()
     )
     fun protectionText() = protection
@@ -185,6 +195,7 @@ internal class WanxiangUpdateForm(context: Context, initial: WanxiangSelection) 
 
     private fun refreshControls() {
         components.values.forEach { it.isEnabled = !busy }
+        autoMountExtras.isEnabled = !busy
         listOf(protectionButton, tokenButton, checkButton, extraButton, advanced).forEach { it.isEnabled = !busy }
         update.isEnabled = !busy && targetAvailable &&
             (components.values.any { it.isChecked } || extras.isNotEmpty())

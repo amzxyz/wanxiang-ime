@@ -54,7 +54,8 @@
     <string name="wanxiang_github_check">检查 GitHub 连接</string>
     <string name="wanxiang_github_ok">GitHub 连接成功：%1$s</string>
     <string name="wanxiang_extra">附加词库</string>
-    <string name="wanxiang_extra_hint">原样下载到 dicts，可在方案的 packs 中引用。</string>
+    <string name="wanxiang_extra_auto_mount">下载后自动挂载</string>
+    <string name="wanxiang_extra_hint">原样保存到 dicts；开启后加入固定词库，可在词库管理中启停。</string>
     <string name="wanxiang_extra_choose">选择词库</string>
     <string name="wanxiang_extra_refresh">刷新词库目录</string>
     <string name="wanxiang_extra_loading">正在加载附加词库目录…</string>

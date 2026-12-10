@@ -13,6 +13,7 @@ import org.fcitx.fcitx5.android.data.WanxiangYaml
 import org.fcitx.fcitx5.android.ui.main.rimeupdate.RimeSchemeUpdates
 import org.fcitx.fcitx5.android.ui.main.wanxiang.WanxiangUpdates
 import java.util.UUID
+import java.io.File
 
 /** Synchronous update preparation performed on the native owner before it is stopped. */
 internal object DirectRimeMaintenanceFiles {
@@ -60,6 +61,7 @@ internal object DirectRimeMaintenanceFiles {
         context: Context,
         directConfig: DirectRimeConfig,
         raw: RawConfig,
+        shared: File = directConfig.user,
     ): PreparedRimeInstall? {
         directConfig.requireUpdateTarget(
             raw.findByName("Profile")!!.value,
@@ -73,6 +75,16 @@ internal object DirectRimeMaintenanceFiles {
         val selection = WanxiangUpdates.jobSelection(context, id)
         WanxiangProtection(selection.protection).filter(payload, directConfig.user)
         if (payload.walkTopDown().none { it.isFile }) return null
-        return PreparedRimeInstall(directConfig.user, payload, RimeInstallPolicy.WANXIANG_UPDATE)
+        // Validate remote payload with the original narrow allowlist before adding
+        // locally generated patch/manifest data. User protection still filters downloads.
+        payload.walkTopDown().filter(File::isFile).forEach {
+            require(WanxiangPayload.resource(it.relativeTo(payload).invariantSeparatorsPath, allowOverrides = true))
+        }
+        val mount = if (selection.autoMountExtras == true && selection.components != null)
+            RimeResourceImports.prepareWanxiangExtras(directConfig.user, shared, payload, selection.extraDictionaries)
+            else null
+        return PreparedRimeInstall(directConfig.user, payload,
+            if (mount == null) RimeInstallPolicy.WANXIANG_UPDATE else RimeInstallPolicy.CUSTOM_UPDATE,
+            extraMount = mount)
     }
 }

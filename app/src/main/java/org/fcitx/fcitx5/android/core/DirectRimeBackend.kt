@@ -1108,8 +1108,10 @@ class DirectRimeBackend(context: Context) : InputEngine {
                     context,
                     this@DirectRimeBackend.config,
                     config,
-                )?.let { RimeProfileUpdateInstaller.install(it, ::stopNativeForRestart, ::restartNative) {
+                    shared,
+                )?.let { plan -> RimeProfileUpdateInstaller.install(plan, ::stopNativeForRestart, ::restartNative) {
                     check(!Native.deploymentDegraded()) { "部分方案部署失败，请查看实时日志" }
+                    plan.extraMount?.let { RimeResourceImports.verifyWanxiangExtras(plan.user, shared, it) }
                 } }
             } }
             "deploy" -> redeployRime()

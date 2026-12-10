@@ -14,7 +14,9 @@ internal data class WanxiangSelection(
     val scope: Scope = Scope.ALL,
     val protection: String = WanxiangProtection.DEFAULT,
     val extraDictionaries: List<String> = emptyList(),
-    val components: List<WanxiangPackage.Kind>? = null
+    val components: List<WanxiangPackage.Kind>? = null,
+    // Null is a legacy queued job: never silently enable mounting for an existing job.
+    val autoMountExtras: Boolean? = null
 ) {
     enum class Scheme { BASE, PRO, LITE, PURE }
     enum class Channel { STABLE, PREVIEW }
@@ -25,6 +27,7 @@ internal data class WanxiangSelection(
     // uses the EVO branch and explicit component checkboxes.
     fun asEvo(): WanxiangSelection = WanxiangSelection(
         source = Source.GITHUB, protection = protection, extraDictionaries = extraDictionaries,
+        autoMountExtras = autoMountExtras ?: true,
         components = components ?: when (scope) {
             Scope.ALL -> listOf(WanxiangPackage.Kind.SCHEME, WanxiangPackage.Kind.DICTIONARY)
             Scope.SCHEME -> listOf(WanxiangPackage.Kind.SCHEME)
