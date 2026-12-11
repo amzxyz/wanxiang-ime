@@ -82,6 +82,7 @@ internal object BuiltinLayoutCatalog {
 
     // Upgrade saved built-in rows only when the user has left them as shipped.
     private val oldNumberLayouts = setOf(
+        "df721c2b6881e1ffdab38a0589097c4f4b5a2e9a152a2fd1125b7b8618e0d69b",
         "8e9fe1737d3d443bd300c23e0a87dd3485aeb3b2019ab6088161bf8147b22bf9",
         "bc6bd72fa3f01a6bc3b9b0ac04765d0ad4b01ffe15ac3b497c5854667e6719d6",
         "025aa7bc0225d959bf598229beb999dbdcf42ac833897a3eb36a66bc7d01a20e",

@@ -54,7 +54,10 @@ class BuiltinLayoutCatalogTest {
         assertTrue(column.symbolsOnly)
         assertTrue(column.reservesBottomRow(rows.size))
         val operators = requireNotNull(column.codeChoiceSymbols)
-        assertEquals(listOf("=", "/", "*", "%", "+", "-", "×", "÷"), operators.take(8))
+        assertEquals(
+            listOf("%", "+", "-", "/", "*", "=", "×", "÷", "(", ")", "^", "√", "±", "<", ">", "≈", ","),
+            operators,
+        )
         assertEquals(listOf(4, 4, 4, 5), rows.map { it.size })
         assertTrue(rows.all { it.first()["splitRowDisabled"] == JsonPrimitive(true) })
         assertEquals(JsonPrimitive("BackspaceKey"), rows[0].last()["type"])
@@ -83,6 +86,22 @@ class BuiltinLayoutCatalogTest {
                 assertEquals(preset.id, JsonPrimitive("Symbol"), key["subLabel"])
             }
         }
+    }
+
+    @Test fun untouchedNumberPadRefreshesThePreviousOperatorOrder() {
+        val preset = loadBuiltinLayouts().layouts.getValue(BuiltinLayoutCatalog.NUMBER_ID)
+        val content = preset.content.jsonObject
+        val meta = content.getValue("__meta__").jsonObject
+        val bar = meta.getValue("aux_bar").jsonObject
+        val choices = bar.getValue("code_choices").jsonObject
+        val symbols = choices.getValue("symbols").jsonArray
+        val oldPrefix = listOf("=", "/", "*", "%", "+", "-").map(::JsonPrimitive)
+        val oldChoices = JsonObject(choices + ("symbols" to JsonArray(oldPrefix + symbols.drop(6))))
+        val oldBar = JsonObject(bar + ("code_choices" to oldChoices))
+        val oldMeta = JsonObject(meta + ("aux_bar" to oldBar))
+        val saved = preset.copy(content = JsonObject(content + ("__meta__" to oldMeta)))
+
+        assertEquals(preset, BuiltinLayoutCatalog.refreshPresetRows(saved, preset))
     }
 
     @Test fun customizedNumberPadKeepsItsOwnRows() {

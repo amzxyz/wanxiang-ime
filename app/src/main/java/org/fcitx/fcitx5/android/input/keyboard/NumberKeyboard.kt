@@ -32,7 +32,7 @@ class NumberKeyboard(
             position = AuxBarPosition.Left,
             sizePercent = SIDE_WIDTH * 100f,
             codeChoiceSymbols = listOf(
-                "=", "/", "*", "%", "+", "-", "×", "÷", "(", ")", "^", "√", "±", "<", ">", "≈", ",",
+                "%", "+", "-", "/", "*", "=", "×", "÷", "(", ")", "^", "√", "±", "<", ">", "≈", ",",
             ),
             fullWidthBottomRow = true,
             symbolsOnly = true,

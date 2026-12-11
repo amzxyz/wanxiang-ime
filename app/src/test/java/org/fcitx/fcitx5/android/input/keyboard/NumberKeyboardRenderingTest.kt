@@ -81,7 +81,7 @@ class NumberKeyboardRenderingTest {
             (0 until 4).forEach(::tap)
             operators.scrollBy(0, operators.getChildAt(0).height * 4)
             (4 until 8).forEach(::tap)
-            val symbols = listOf("=", "/", "*", "%", "+", "-", "×", "÷")
+            val symbols = listOf("%", "+", "-", "/", "*", "=", "×", "÷")
             assertEquals(symbols.map { KeyAction.FcitxKeyAction(it) }, actions)
         } finally {
             keyboard.onDetach()
