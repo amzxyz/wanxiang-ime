@@ -164,7 +164,24 @@ internal object BuiltinLayoutCatalog {
         val presetRows = defaultRows(preset.content) ?: return refreshed
         val presetKeys = presetRows.flatMap { (it as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
             .associateWith { it }
-        val sharedKeys = buildMap {
+        val legacyKeys = buildMap {
+            if (preset.id == "builtin-zh-9") {
+                val separatorKey = presetKeys.keys.firstOrNull { key ->
+                    key["label"] == JsonPrimitive("1") && "composeOverride" in key
+                }
+                if (separatorKey != null) {
+                    val previousKey = JsonObject(mapOf(
+                        "type" to JsonPrimitive("MacroKey"),
+                        "displayText" to JsonPrimitive("分词"),
+                        "label" to JsonPrimitive("'"),
+                        "swipeDownLabel" to JsonPrimitive("1"),
+                        "weight" to JsonPrimitive(0),
+                        "tap" to legacyTap("apostrophe"),
+                        "swipeDown" to legacyTap("KP_1"),
+                    ))
+                    put(previousKey, separatorKey)
+                }
+            }
             val legacySeparator = if (preset.id == "builtin-zh-17") "" else " "
             for (key in presetKeys.keys) {
                 val members = key["sharedLetters"] as? JsonArray ?: continue
@@ -187,9 +204,9 @@ internal object BuiltinLayoutCatalog {
         // Replace only stock keys. Custom labels, actions and explicit shared-letter membership survive.
         fun refreshKey(key: JsonElement): JsonElement {
             if (key !is JsonObject || key in presetKeys) return key
-            sharedKeys[key]?.let { return it }
+            legacyKeys[key]?.let { return it }
             val letter = normalizeLegacyLetter(key, hadFixedLetterLabels) ?: return key
-            return presetKeys[letter] ?: sharedKeys[letter] ?: key
+            return presetKeys[letter] ?: legacyKeys[letter] ?: key
         }
         val updated = JsonArray(rows.map { row ->
             if (row is JsonArray) JsonArray(row.map(::refreshKey)) else row

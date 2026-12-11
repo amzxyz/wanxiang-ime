@@ -156,6 +156,32 @@ class BuiltinLayoutCatalogTest {
         assertSame(refreshed, BuiltinLayoutCatalog.refreshPresetRows(refreshed, preset))
     }
 
+    @Test fun bundledNineKeyOneSendsTheSameTapWhileComposingAndUpgradesAnUneditedKey() {
+        val preset = loadBuiltinLayouts().layouts.getValue("builtin-zh-9")
+        val key = preset.content.jsonObject.getValue("default").jsonArray.first().jsonArray.first().jsonObject
+        val composing = key.getValue("composeOverride").jsonObject
+        assertEquals(JsonPrimitive("1"), key["label"])
+        assertEquals(JsonPrimitive("分词"), composing["displayText"])
+        for (face in listOf(key, composing)) {
+            val tap = face.getValue("tap").jsonObject.getValue("macro").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("1"), tap.getValue("keys").jsonArray.single().jsonObject["fcitx"])
+            val swipe = face.getValue("swipeDown").jsonObject.getValue("macro").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("text"), swipe["type"])
+            assertEquals(JsonPrimitive("1"), swipe["text"])
+        }
+
+        val oldKey = Json.parseToJsonElement("""
+            {"type":"MacroKey","displayText":"分词","label":"'","swipeDownLabel":"1","weight":0,
+             "tap":{"macro":[{"type":"tap","keys":[{"fcitx":"apostrophe"}]}]},
+             "swipeDown":{"macro":[{"type":"tap","keys":[{"fcitx":"KP_1"}]}]}}
+        """.trimIndent()).jsonObject
+        val customKey = JsonObject(oldKey + ("displayText" to JsonPrimitive("我的分词键")))
+        val saved = preset.copy(content = JsonArray(listOf(JsonArray(listOf(oldKey, customKey)))))
+        val refreshed = BuiltinLayoutCatalog.refreshPresetRows(saved, preset)
+        assertEquals(listOf(key, customKey), refreshed.content.jsonArray.single().jsonArray)
+        assertSame(refreshed, BuiltinLayoutCatalog.refreshPresetRows(refreshed, preset))
+    }
+
     @Test fun sharedLettersAreAddedOnlyToMatchingKeysWithoutAnExplicitSetting() {
         val oldKey = JsonObject(mapOf(
             "type" to JsonPrimitive("AlphabetKey"),
