@@ -422,6 +422,7 @@
             "type": "MacroKey",
             "displayText": "ABC",
             "label": "2",
+            "sharedLetters": ["a", "b", "c"],
             "swipeDownLabel": "2",
             "weight": 0,
             "tap": {
@@ -453,6 +454,7 @@
             "type": "MacroKey",
             "displayText": "DEF",
             "label": "3",
+            "sharedLetters": ["d", "e", "f"],
             "swipeDownLabel": "3",
             "weight": 0,
             "tap": {
@@ -490,6 +492,7 @@
             "type": "MacroKey",
             "displayText": "GHI",
             "label": "4",
+            "sharedLetters": ["g", "h", "i"],
             "swipeDownLabel": "4",
             "weight": 0,
             "tap": {
@@ -521,6 +524,7 @@
             "type": "MacroKey",
             "displayText": "JKL",
             "label": "5",
+            "sharedLetters": ["j", "k", "l"],
             "swipeDownLabel": "5",
             "weight": 0,
             "tap": {
@@ -552,6 +556,7 @@
             "type": "MacroKey",
             "displayText": "MNO",
             "label": "6",
+            "sharedLetters": ["m", "n", "o"],
             "swipeDownLabel": "6",
             "weight": 0,
             "tap": {
@@ -635,6 +640,7 @@
             "type": "MacroKey",
             "displayText": "PQRS",
             "label": "7",
+            "sharedLetters": ["p", "q", "r", "s"],
             "swipeDownLabel": "7",
             "weight": 0,
             "tap": {
@@ -666,6 +672,7 @@
             "type": "MacroKey",
             "displayText": "TUV",
             "label": "8",
+            "sharedLetters": ["t", "u", "v"],
             "swipeDownLabel": "8",
             "weight": 0,
             "tap": {
@@ -697,6 +704,7 @@
             "type": "MacroKey",
             "displayText": "WXYZ",
             "label": "9",
+            "sharedLetters": ["w", "x", "y", "z"],
             "swipeDownLabel": "9",
             "weight": 0,
             "tap": {
