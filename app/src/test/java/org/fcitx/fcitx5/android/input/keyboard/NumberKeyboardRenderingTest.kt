@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.allViews
+import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
@@ -54,6 +55,34 @@ class NumberKeyboardRenderingTest {
                 assertTrue("${label.text} must draw visible pixels", pixels.any { it ushr 24 != 0 })
                 bitmap.recycle()
             }
+        } finally {
+            keyboard.onDetach()
+        }
+    }
+
+    @Test fun operatorColumnSendsTheDisplayedSymbolsAsKeys() {
+        val context = RuntimeEnvironment.getApplication()
+        SplitKeyboardStateManager.init(context)
+        val keyboard = NumberKeyboard(context, ThemePreset.PixelLight)
+        val actions = mutableListOf<KeyAction>()
+        keyboard.keyActionListener = KeyActionListener { action, _ -> actions += action }
+        try {
+            keyboard.measure(
+                View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+            )
+            keyboard.layout(0, 0, 360, 240)
+            val column = keyboard.allViews.filterIsInstance<PinyinSelectorView>().single()
+            val operators = column.getChildAt(0) as RecyclerView
+            fun tap(position: Int) {
+                val item = requireNotNull(operators.findViewHolderForAdapterPosition(position)).itemView
+                assertTrue(item.performClick())
+            }
+            (0 until 4).forEach(::tap)
+            operators.scrollBy(0, operators.getChildAt(0).height * 4)
+            (4 until 8).forEach(::tap)
+            val symbols = listOf("=", "/", "*", "%", "+", "-", "×", "÷")
+            assertEquals(symbols.map { KeyAction.FcitxKeyAction(it) }, actions)
         } finally {
             keyboard.onDetach()
         }

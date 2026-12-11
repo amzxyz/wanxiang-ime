@@ -70,6 +70,7 @@ import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListen
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.SwipeAxis
 import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
+import org.fcitx.fcitx5.android.input.popup.popupKeyAction
 import org.fcitx.fcitx5.android.utils.DeviceInfoCollector
 import org.fcitx.fcitx5.android.utils.LogTag
 import org.fcitx.fcitx5.android.utils.Logx
@@ -877,7 +878,7 @@ abstract class BaseKeyboard(
                     ) { item ->
                         if (item.inputSession == pinyinSelectorSession) {
                             val action = if (auxBarConfig.symbolsOnly) {
-                                KeyAction.CommitAction(item.label)
+                                popupKeyAction(item.label)
                             } else {
                                 item.target?.let { KeyAction.AuxBarTrigger(it) }
                                     ?: MacroAction(listOf(MacroStep.Text(item.label)))
