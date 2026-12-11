@@ -167,19 +167,20 @@ internal object BuiltinLayoutCatalog {
         val legacyKeys = buildMap {
             if (preset.id == "builtin-zh-9") {
                 val separatorKey = presetKeys.keys.firstOrNull { key ->
-                    key["label"] == JsonPrimitive("1") && "composeOverride" in key
+                    key["label"] == JsonPrimitive("1") && key["displayText"] == JsonPrimitive("分词")
                 }
                 if (separatorKey != null) {
-                    val previousKey = JsonObject(mapOf(
-                        "type" to JsonPrimitive("MacroKey"),
-                        "displayText" to JsonPrimitive("分词"),
+                    val previousSeparator = JsonObject(separatorKey + mapOf(
                         "label" to JsonPrimitive("'"),
-                        "swipeDownLabel" to JsonPrimitive("1"),
-                        "weight" to JsonPrimitive(0),
                         "tap" to legacyTap("apostrophe"),
                         "swipeDown" to legacyTap("KP_1"),
                     ))
-                    put(previousKey, separatorKey)
+                    put(previousSeparator, separatorKey)
+
+                    val composingFace = JsonObject(separatorKey - "weight")
+                    val previousNumberFace = JsonObject(separatorKey - "displayText" - "swipeDownLabel" +
+                        ("composeOverride" to composingFace))
+                    put(previousNumberFace, separatorKey)
                 }
             }
             val legacySeparator = if (preset.id == "builtin-zh-17") "" else " "
