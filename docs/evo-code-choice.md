@@ -7,7 +7,7 @@ Debug 与 Release CI 在运行开始时分别解析 EVO、EVO Lua 与 EVO Octagr
 当前核心、内嵌 LuaJIT 与 Octagram。旧 SDK 的 librime、Lua、OpenCC 静态库不参与 EVO 链接。
 OpenCC 数据仍作为原有资源保留。SDK manifest 记录核心 commit/tree、插件 commit、
 Android 构建适配及依赖来源。通过真实最终链接探针后，交给 Gradle localRimeSdkDir。
-正式 Release 在 prepare job 动态解析三个仓库的最新提交，并在每个隔离 job 中生成本次运行的 `native/evo-release.lock.json`；四 ABI 分别从同一组 SHA 源码编译并通过 `-PreleaseEvoSdkDir` 接入。CI 核对 SDK 来源、哈希、最终 APK 内的 EVO manifest 与实际链接输入，不允许旧内核回退。
+正式 Release 在 prepare job 动态解析三个仓库的最新提交，并在每个隔离 job 中生成本次运行的 `native/evo-release.lock.json`；各发布架构从同一组 SHA 源码编译并通过 `-PreleaseEvoSdkDir` 接入。CI 核对 SDK 来源、哈希、最终 APK 内的 EVO manifest 与实际链接输入，不允许旧内核回退。
 
 JNI 优先通过 `get_code_choice_graph` 查询指定原码位置的首组选项，一次取得原始字节区间、替换文本、显示别名和细分关系。
 空闲资源预热时，Android 显式请求 `prewarm_schema_interruptible`，以内核保存的方案和设置准备编码筛选缓存。输入开始时取消进行中的可选预热。

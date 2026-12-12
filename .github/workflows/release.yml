@@ -17,6 +17,8 @@ jobs:
   prepare:
     runs-on: ubuntu-22.04
     outputs:
+      # release_abis: '["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]'
+      release_abis: '["arm64-v8a", "x86_64"]'
       version: ${{ steps.version.outputs.value }}
       version_code: ${{ steps.version.outputs.code }}
       scheme_commit: ${{ steps.scheme.outputs.commit }}
@@ -63,7 +65,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
+        abi: ${{ fromJSON(needs.prepare.outputs.release_abis) }}
     env:
       BUILD_ABI: ${{ matrix.abi }}
       BUILD_VERSION_NAME: ${{ needs.prepare.outputs.version }}
@@ -293,10 +295,11 @@ jobs:
       - name: Verify and prepare complete release
         shell: bash
         env:
+          EXPECTED_ABIS: ${{ join(fromJSON(needs.prepare.outputs.release_abis), ',') }}
           BUILD_VERSION_NAME: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          python3 tools/foxy-perf/prepare-release-assets.py --artifacts release-artifacts --output final-release --expected-abis arm64-v8a,armeabi-v7a,x86,x86_64 --expected-commit "$GITHUB_SHA"
+          python3 tools/foxy-perf/prepare-release-assets.py --artifacts release-artifacts --output final-release --expected-abis "$EXPECTED_ABIS" --expected-commit "$GITHUB_SHA"
           test "$(cat final-release/version.txt)" = "$BUILD_VERSION_NAME"
           python3 tools/bundle-wanxiang-scheme.py --verify-release final-release --expected-commit '${{ needs.prepare.outputs.scheme_commit }}'
           cd final-release

@@ -217,8 +217,9 @@ def verify(apk, expected, bundle=None):
 
 def verify_release(directory, expected):
     apks = sorted(directory.glob("wanxiang-*.apk"))
-    if len(apks) != 4:
-        raise ValueError("Expected four release APKs")
+    # prepare-release-assets.py already checked the exact set of ABIs.
+    if not apks:
+        raise ValueError("No release APKs to verify")
     manifests = [verify(apk, expected) for apk in apks]
     if any(manifest != manifests[0] for manifest in manifests[1:]):
         raise ValueError("Release APKs contain different scheme bundles")
