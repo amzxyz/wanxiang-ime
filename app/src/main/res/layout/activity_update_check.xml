@@ -52,6 +52,14 @@
             android:text="@string/ui_retry"
             android:visibility="gone"
             app:icon="@drawable/ic_settings_retry" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/updateAssetFilter"
+            style="@style/Widget.FcitxSettings.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:visibility="gone" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

@@ -116,6 +116,8 @@
     <string name="update_mirror_rule_invalid">目前鏡像規則無效</string>
     <string name="update_downloading">正在下載更新包</string>
     <string name="update_install_not_found">下載檔案不存在或安裝器不可用</string>
+    <string name="update_show_other_apks">顯示其餘 %1$d 個 APK</string>
+    <string name="update_only_device_apks">只看適用於本機的 APK</string>
     <string name="update_asset_size">大小：%1$s</string>
     <string name="update_asset_progress">%1$d%%  %2$s</string>
     <string name="update_asset_finished">已下載，點擊再次安裝</string>

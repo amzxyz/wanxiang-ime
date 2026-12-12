@@ -45,6 +45,7 @@ import androidx.work.WorkInfo
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,8 @@ import java.security.MessageDigest
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
+private const val STATE_SHOW_ALL_APKS = "show_all_apks"
+
 class UpdateCheckActivity : SettingsUiActivity() {
     private lateinit var toolbar: Toolbar
     private lateinit var mirrorsGroup: ChipGroup
@@ -75,6 +78,9 @@ class UpdateCheckActivity : SettingsUiActivity() {
     private var releaseRefreshJob: Job? = null
     private var releaseRefreshGeneration = 0
     private lateinit var assetsView: RecyclerView
+    private lateinit var assetFilterButton: MaterialButton
+    private var showAllApks = false
+    private var deviceAssetUrls: List<String> = emptyList()
     private lateinit var adapter: UpdateAssetAdapter
     private lateinit var downloadManager: DownloadManager
 
@@ -155,6 +161,13 @@ class UpdateCheckActivity : SettingsUiActivity() {
         }
         checkProgress = findViewById(R.id.updateCheckProgress)
         assetsView = findViewById(R.id.assetsRecycler)
+        showAllApks = savedInstanceState?.getBoolean(STATE_SHOW_ALL_APKS) ?: false
+        assetFilterButton = findViewById<MaterialButton>(R.id.updateAssetFilter).apply {
+            setOnClickListener {
+                showAllApks = !showAllApks
+                updateAssetFilter()
+            }
+        }
         downloadManager = getSystemService(DownloadManager::class.java)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -176,6 +189,11 @@ class UpdateCheckActivity : SettingsUiActivity() {
         reloadMirrors()
         if (Build.VERSION.SDK_INT >= 29) HostsDownloads.prune(applicationContext)
         refreshLatestRelease()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SHOW_ALL_APKS, showAllApks)
     }
 
     override fun onResume() {
@@ -275,7 +293,10 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 }
                 downloadStates.clear()
                 list.forEach { downloadStates[it.asset.browserDownloadUrl] = it }
-                adapter.submitList(list)
+                deviceAssetUrls = UpdateAbiFilter.filter(downloadStates.values, Build.SUPPORTED_ABIS.asList()) {
+                    it.asset.name
+                }.map { it.asset.browserDownloadUrl }
+                updateAssetFilter()
                 adapter.setReleaseNotes(notes)
                 observeHostsDownloads()
             } catch (e: CancellationException) { throw e }
@@ -293,6 +314,29 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 if (generation == releaseRefreshGeneration) checkProgress.visibility = View.GONE
             }
         }
+    }
+
+    private fun updateAssetFilter() {
+        val hiddenCount = downloadStates.size - deviceAssetUrls.size
+        assetFilterButton.visibility = if (hiddenCount > 0) View.VISIBLE else View.GONE
+        if (hiddenCount > 0) {
+            assetFilterButton.text = if (showAllApks) {
+                getString(R.string.update_only_device_apks)
+            } else {
+                getString(R.string.update_show_other_apks, hiddenCount)
+            }
+        }
+        submitVisibleAssets()
+    }
+
+    // A progress tick only looks up current download states. ABI selection belongs to the release.
+    private fun submitVisibleAssets() {
+        val visible = if (showAllApks) {
+            downloadStates.values.toList()
+        } else {
+            deviceAssetUrls.mapNotNull(downloadStates::get)
+        }
+        adapter.submitList(visible)
     }
 
     private fun reloadMirrors() {
@@ -562,7 +606,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 if (downloadStates[key]?.asset != state.asset) return@launch
                 if (existing != null) {
                     downloadStates[key] = existing
-                    adapter.submitList(downloadStates.values.toList())
+                    submitVisibleAssets()
                 } else enqueueDownload(state)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -614,7 +658,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 error = null
             )
             downloadStates[state.asset.browserDownloadUrl] = updated
-            adapter.submitList(downloadStates.values.toList())
+            submitVisibleAssets()
             startPolling()
         } catch (e: IllegalArgumentException) {
             showUrlDialog(getString(R.string.update_invalid_download_url), downloadUrl)
@@ -652,7 +696,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
         cancellingDownloads.remove(key)
         downloadStates[key] = state.copy(status = AssetStatus.DOWNLOADING, progressPercent = 0,
             downloadedBytes = 0, speedBytesPerSec = 0, downloadId = null, workId = null, installUri = null, error = null)
-        adapter.submitList(downloadStates.values.toList())
+        submitVisibleAssets()
         // Enqueue belongs to the application; cancelling this awaiting UI job never cancels it.
         val pending = HostsDownloads.enqueue(applicationContext, state.asset, downloadUrl)
         lifecycleScope.launch {
@@ -666,7 +710,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 val current = downloadStates[key] ?: return@launch
                 downloadStates[key] = current.copy(status = AssetStatus.FAILED, speedBytesPerSec = 0,
                     error = getString(R.string.update_asset_failed))
-                adapter.submitList(downloadStates.values.toList())
+                submitVisibleAssets()
             }
         }
     }
@@ -689,7 +733,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                         if (current.status == AssetStatus.FINISHED && current.installUri != null &&
                             info.state != WorkInfo.State.SUCCEEDED) return@collect
                         downloadStates[key] = HostsDownloadUiState.apply(current, info)
-                        adapter.submitList(downloadStates.values.toList())
+                        submitVisibleAssets()
                         if (info.state == WorkInfo.State.SUCCEEDED) validateFinishedDownloads()
                         if (info.state.isFinished) withContext(Dispatchers.IO) { HostsDownloads.cleanup(applicationContext, info.id) }
                     }
@@ -713,7 +757,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
             speedBytesPerSec = 0L,
             downloadId = null
         )
-        adapter.submitList(downloadStates.values.toList())
+        submitVisibleAssets()
     }
 
     private fun launchInstall(state: AssetUiState) {
@@ -833,7 +877,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 }
             }
         }
-        adapter.submitList(downloadStates.values.toList())
+        submitVisibleAssets()
     }
 
     /**
@@ -862,7 +906,7 @@ class UpdateCheckActivity : SettingsUiActivity() {
                 }
             }
             if (changed) {
-                adapter.submitList(downloadStates.values.toList())
+                submitVisibleAssets()
             }
         }
     }
