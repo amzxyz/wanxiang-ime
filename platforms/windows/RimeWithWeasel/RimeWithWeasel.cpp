@@ -72,6 +72,22 @@ bool _UpdateUIStyleColor(RimeConfig* config,
                          const std::string& color = std::string());
 void _LoadAppOptions(RimeConfig* config, AppOptionsByAppName& app_options);
 static void ApplyThemeStyle(RimeConfig* config, UIStyle& style, const std::string& theme);
+static weasel::behavior::Values ReadBehaviorOverrides(RimeConfig* config) {
+  weasel::behavior::Values values;
+  const auto read = [&](const char* key) {
+    const std::string path = std::string(weasel::behavior::kPath) + "/" + key;
+    if (const char* raw = rime_api->config_get_cstring(config, path.c_str());
+        raw && weasel::behavior::Valid(key, raw)) values[key] = raw;
+  };
+  for (auto key : weasel::behavior::kBooleanKeys) read(key);
+  for (auto key : {"preedit_type", "hover_type", "candidate_abbreviate_length"}) read(key);
+  return values;
+}
+static void ApplyBehaviorOverrides(const weasel::behavior::Values& values, UIStyle& style) {
+  weasel::behavior::Apply(values, style);
+  weasel::behavior::NormalizeInline(style);
+}
+
 
 void _RefreshTrayIcon(const RimeSessionId session_id,
                       const std::function<void()> _UpdateUICallback) {
@@ -121,6 +137,7 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
   }
 
   m_disabled = true;
+  LoadWeaselLogLevelFromRegistry();
   LOG(INFO) << "Initializing la rime.";
   LOG(INFO) << "calling rime_api->initialize";
   rime_api->initialize(NULL);
@@ -201,7 +218,17 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
   m_disabled = false;
 
   RimeConfig config = {NULL};
+  m_global_ascii_mode = false;
+  m_show_notifications_time = 1200;
+  m_force_notifications = false;
+  m_behavior_overrides.clear();
+  m_show_notifications_base = {{"always", true}};
+  m_show_notifications = m_show_notifications_base;
   if (rime_api->config_open("weasel", &config)) {
+    m_behavior_overrides = ReadBehaviorOverrides(&config);
+    Bool force = False;
+    if (rime_api->config_get_bool(&config, "wanxiang_notifications_global", &force))
+      m_force_notifications = !!force;
     if (m_ui) {
       m_current_dark_mode = IsUserDarkMode();
       char theme[256] = {};
@@ -211,6 +238,7 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
       m_ui->style() = UIStyle();
       LoadWeaselUIStyle(&config, m_ui->style(), true, theme);
       m_font_override = ApplyWanxiangFontOverride(&config, m_ui->style());
+      ApplyBehaviorOverrides(m_behavior_overrides, m_ui->style());
       _UpdateShowNotifications(&config, true);
       m_base_style = m_ui->style();
       // Warm up UI resources with finalized style to avoid first-show latency.
@@ -221,7 +249,8 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
     if (rime_api->config_get_bool(&config, "global_ascii", &global_ascii))
       m_global_ascii_mode = !!global_ascii;
     if (!rime_api->config_get_int(&config, "show_notifications_time",
-                                  &m_show_notifications_time))
+                                  &m_show_notifications_time) ||
+        m_show_notifications_time < 0 || m_show_notifications_time > 60000)
       m_show_notifications_time = 1200;
     _LoadAppOptions(&config, m_app_options);
     rime_api->config_close(&config);
@@ -383,6 +412,8 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
       m_ui->style() = UIStyle();
       LoadWeaselUIStyle(&config, m_ui->style(), true, theme);
       m_font_override = ApplyWanxiangFontOverride(&config, m_ui->style());
+      m_behavior_overrides = ReadBehaviorOverrides(&config);
+      ApplyBehaviorOverrides(m_behavior_overrides, m_ui->style());
       m_base_style = m_ui->style();
     }
     rime_api->config_close(&config);
@@ -393,7 +424,6 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
     if (rime_api->get_status(to_session_id(pair.first), &status)) {
       _LoadSchemaSpecificSettings(pair.first, std::string(status.schema_id));
       _LoadAppInlinePreeditSet(pair.first, true);
-      _UpdateInlinePreeditStatus(pair.first);
       pair.second.status = status;
       pair.second.__synced = false;
       rime_api->free_status(&status);
@@ -594,15 +624,15 @@ void RimeWithWeaselHandler::OnNotify(void* context_object,
   std::lock_guard<std::mutex> lock(m_notifier_mutex);
   m_message_type = message_type;
   m_message_value = message_value;
-  if (RIME_API_AVAILABLE(rime_api, get_state_label) &&
-      !strcmp(message_type, "option")) {
+  m_option_name = !strcmp(message_type, "schema") ? "schema" : "";
+  m_message_label.clear();
+  if (!strcmp(message_type, "option")) {
     Bool state = message_value[0] != '!';
     const char* option_name = message_value + !state;
     m_option_name = option_name;
-    const char* state_label =
-        rime_api->get_state_label(session_id, option_name, state);
-    if (state_label) {
-      m_message_label = std::string(state_label);
+    if (RIME_API_AVAILABLE(rime_api, get_state_label)) {
+      const char* state_label = rime_api->get_state_label(session_id, option_name, state);
+      if (state_label) m_message_label = state_label;
     }
   }
 }
@@ -881,6 +911,7 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
   // A deliberate personal font choice has precedence over both theme and
   // schema fonts. Other schema-specific appearance settings remain intact.
   if (m_font_override) CopyWanxiangFonts(style, m_base_style);
+  ApplyBehaviorOverrides(m_behavior_overrides, style);
   // load schema icon start
   {
     const auto load_icon = [](RimeConfig& config, const char* key1,
@@ -913,56 +944,37 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
 void RimeWithWeaselHandler::_LoadAppInlinePreeditSet(WeaselSessionId ipc_id,
                                                      bool ignore_app_name) {
   SessionStatus& session_status = get_session_status(ipc_id);
-  RimeSessionId session_id = session_status.session_id;
   // Use the complete client basename captured at session creation. Reading
   // into a shared 50-byte buffer truncated long names and could retain stale data.
   const auto& app_name = session_status.app_name;
   if (!ignore_app_name && m_last_app_name == app_name)
     return;
   m_last_app_name = app_name;
-  bool inline_preedit = session_status.style.inline_preedit;
-  bool found = false;
-  if (!app_name.empty()) {
-    auto it = m_app_options.find(app_name);
-    if (it != m_app_options.end()) {
-      AppOptions& options(m_app_options[it->first]);
-      for (const auto& pair : options) {
-        if (pair.first == "inline_preedit") {
-          rime_api->set_option(session_id, pair.first.c_str(),
-                               Bool(pair.second));
-          session_status.style.inline_preedit = Bool(pair.second);
-          found = true;
-          break;
-        }
-      }
-    }
+  // The session style already resolves global defaults, selected theme,
+  // schema style and any explicit personal behavior override. Only a more
+  // specific app rule may replace it; fullscreen stays a hard constraint.
+  const auto app = m_app_options.find(app_name);
+  std::optional<bool> setting;
+  if (app != m_app_options.end()) {
+    const auto option = app->second.find("inline_preedit");
+    if (option != app->second.end()) setting = option->second;
   }
-  if (!found) {
-    session_status.style.inline_preedit = m_base_style.inline_preedit;
-    // load from schema.
-    RIME_STRUCT(RimeStatus, status);
-    if (rime_api->get_status(session_id, &status)) {
-      std::string schema_id = status.schema_id;
-      RimeConfig config;
-      if (rime_api->schema_open(schema_id.c_str(), &config)) {
-        Bool value = False;
-        if (rime_api->config_get_bool(&config, "style/inline_preedit",
-                                      &value)) {
-          session_status.style.inline_preedit = value;
-        }
-        rime_api->config_close(&config);
-      }
-      rime_api->free_status(&status);
-    }
-  }
-  if (session_status.style.inline_preedit != inline_preedit)
-    _UpdateInlinePreeditStatus(ipc_id);
+  weasel::behavior::ApplyAppInline(session_status.style, setting);
+  _UpdateInlinePreeditStatus(ipc_id);
 }
 
 bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
   std::lock_guard<std::mutex> lock(m_notifier_mutex);
   if (m_message_type.empty() || m_message_value.empty())
     return m_ui->IsCountingDown();
+  if (!m_show_notifications_time && m_message_type != "deploy")
+    return false;
+  const bool allowed = m_message_type == "deploy" ||
+      (!add_session && (m_show_notifications.count(m_option_name) ||
+                       m_show_notifications.count("always")));
+  // Filter before touching the auxiliary text or status icon. A denied
+  // notification must never leak into the normal candidate window.
+  if (!allowed) return m_ui->IsCountingDown();
   // show as auxiliary string
   std::wstring& tips(ctx.aux.str);
   bool show_icon = false;
@@ -1006,21 +1018,13 @@ bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
   auto counter = m_ui->IsCountingDown();
   if (!show_icon && counter)
     return counter;
-  auto foption = m_show_notifications.find(m_option_name);
-  auto falways = m_show_notifications.find("always");
-  if ((!add_session && (foption != m_show_notifications.end() ||
-                        falways != m_show_notifications.end())) ||
-      m_message_type == "deploy") {
-    m_ui->Update(ctx, status);
-    // For icon-only notifications, status/context may be unchanged and Update()
-    // can early-return; force a refresh before showing timeout tip.
-    m_ui->Refresh();
-    if (m_show_notifications_time)
-      m_ui->ShowWithTimeout(m_show_notifications_time);
-    return true;
-  } else {
-    return m_ui->IsCountingDown();
-  }
+  m_ui->Update(ctx, status);
+  // For icon-only notifications, status/context may be unchanged and Update()
+  // can early-return; force a refresh before showing timeout tip.
+  m_ui->Refresh();
+  const int duration = m_show_notifications_time > 0 ? m_show_notifications_time : 1200;
+  m_ui->ShowWithTimeout(duration);
+  return true;
 }
 inline std::string _GetLabelText(const std::vector<Text>& labels,
                                  int id,
@@ -1375,6 +1379,10 @@ static void ForEachRimeList(
 
 void RimeWithWeaselHandler::_UpdateShowNotifications(RimeConfig* config,
                                                      bool initialize) {
+  if (!initialize && m_force_notifications) {
+    m_show_notifications = m_show_notifications_base;
+    return;
+  }
   Bool show_notifications = true;
   if (initialize)
     m_show_notifications_base.clear();
@@ -1807,12 +1815,8 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
       session_status.__synced = false;
       m_last_schema_id = schema_id;
       if (schema_id != ".default") {  // don't load for schema select menu
-        bool inline_preedit = session_status.style.inline_preedit;
         _LoadSchemaSpecificSettings(ipc_id, schema_id);
         _LoadAppInlinePreeditSet(ipc_id, true);
-        if (session_status.style.inline_preedit != inline_preedit)
-          // in case of inline_preedit set in schema
-          _UpdateInlinePreeditStatus(ipc_id);
         // refresh icon after schema changed
         _RefreshTrayIcon(session_id, _UpdateUICallback);
         m_ui->style() = session_status.style;

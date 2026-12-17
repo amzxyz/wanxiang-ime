@@ -1,5 +1,6 @@
 #include <WanxiangThemePersistence.h>
 #include <WanxiangAppOptions.h>
+#include <WanxiangGeneralSettings.h>
 #include <rime_levers_api.h>
 #include <cassert>
 #include <iostream>
@@ -199,6 +200,83 @@ patch:
   }));
   verify_apps();
   VerifyNative(api, 0);
+  // One staged settings transaction can change native global notification
+  // options, independent behavior and the font group without touching themes
+  // or application rules. Verify through the real EVO compiler and API.
+  namespace general = weasel::general;
+  auto base_config = theme::Parse(theme::ReadThemeFile(compiled));
+  const auto prior = general::Read(base_config);
+  auto common = prior;
+  common.notifications = general::Notifications::Selected;
+  common.options = {"ascii_mode", "schema"};
+  common.duration = 750;
+  common.global_ascii = true;
+  common.force_notifications = true;
+  common.overrides = {{"inline_preedit", "true"}, {"hover_type", "semi_hilite"},
+                      {"paging_on_scroll", "false"}, {"candidate_abbreviate_length", "0"}};
+  auto common_custom = theme::Parse(theme::ReadThemeFile(custom));
+  general::Store(common_custom, base_config, prior, common);
+  theme::StoreFontOverride(common_custom, Fonts(22));
+  assert(theme::SaveThemeFile(custom, common_custom));
+  const auto common_matches = [&](const YAML::Node& out) {
+    return general::Matches(out, prior, common) && theme::FontOverrideMatches(out, Fonts(22)) &&
+        app::Matches(out, app_changes);
+  };
+  assert(theme::DeployVerified(api, custom, compiled, common_matches));
+  const auto verify_general = [&] {
+    RimeConfig config = {};
+    assert(api->config_open("weasel", &config));
+    Bool value = False;
+    int duration = -1;
+    assert(api->config_get_bool(&config, "global_ascii", &value) && value);
+    assert(api->config_get_bool(&config, "wanxiang_notifications_global", &value) && value);
+    assert(api->config_get_int(&config, "show_notifications_time", &duration) && duration == 750);
+    const auto* inline_value = api->config_get_cstring(&config, "wanxiang_behavior_override/inline_preedit");
+    assert(inline_value && std::string(inline_value) == "true");
+    const auto* hover = api->config_get_cstring(&config, "wanxiang_behavior_override/hover_type");
+    assert(hover && std::string(hover) == "semi_hilite");
+    assert(api->config_get_bool(&config, "wanxiang_behavior_override/paging_on_scroll", &value) && !value);
+    RimeConfigIterator iter{};
+    std::set<std::string> options;
+    assert(api->config_begin_list(&iter, &config, "show_notifications"));
+    while (api->config_next(&iter)) {
+      const auto* option = api->config_get_cstring(&config, iter.path);
+      if (option) options.insert(option);
+    }
+    api->config_end(&iter);
+    assert(options == common.options);
+    api->config_close(&config);
+  };
+  verify_general();
+  VerifyNative(api, 22);
+  settings = levers->custom_settings_init("weasel", "WanxiangGeneralPersistenceTest");
+  assert(settings && levers->load_settings(settings));
+  assert(levers->customize_string(settings, "style/color_scheme", "dark"));
+  assert(levers->save_settings(settings));
+  levers->custom_settings_destroy(settings);
+  assert(theme::DeployVerified(api, custom, compiled, [&](const YAML::Node& out) {
+    return common_matches(out) &&
+      theme::Member(theme::Member(out, "style"), "color_scheme").as<std::string>() == "dark";
+  }));
+  verify_general();
+  verify_apps();
+  VerifyNative(api, 22);
+  base_config = theme::Parse(theme::ReadThemeFile(compiled));
+  auto restored = common;
+  restored.notifications = general::Notifications::Off;
+  restored.global_ascii = false;
+  restored.force_notifications = false;
+  restored.overrides.clear();
+  common_custom = theme::Parse(theme::ReadThemeFile(custom));
+  general::Store(common_custom, base_config, common, restored);
+  theme::StoreFontOverride(common_custom, YAML::Node());
+  assert(theme::SaveThemeFile(custom, common_custom));
+  assert(theme::DeployVerified(api, custom, compiled, [&](const YAML::Node& out) {
+    return general::Matches(out, common, restored) &&
+        theme::FontOverrideMatches(out, YAML::Node()) && app::Matches(out, app_changes);
+  }));
+  VerifyNative(api, 0);
+  verify_apps();
   api->finalize();
   std::cout << "Verified actual EVO deploy/config readback, same-second save, "
                "native levers round-trip, reset and atomic write failure\n";

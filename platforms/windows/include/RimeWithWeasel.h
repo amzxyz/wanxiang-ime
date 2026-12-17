@@ -1,5 +1,6 @@
 #pragma once
 #include <WeaselIPC.h>
+#include <WanxiangBehavior.h>
 #include <WeaselUI.h>
 #include <map>
 #include <string>
@@ -138,6 +139,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   std::string m_last_app_name;
   weasel::UIStyle m_base_style;
   bool m_font_override = false;
+  weasel::behavior::Values m_behavior_overrides;
+  bool m_force_notifications = false;
   std::map<std::string, bool> m_show_notifications;
   std::map<std::string, bool> m_show_notifications_base;
   std::function<void()> _UpdateUICallback;
