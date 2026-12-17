@@ -54,7 +54,10 @@ class UIStyleSettings {
                          bool create);
   static bool DeleteTheme(const std::string& id, const std::string& fallback);
   // nullptr restores the theme's own fonts without altering any theme.
+  // Save, deploy and verify the six font fields in the actual compiled file.
   static bool WriteFontOverride(const weasel::UIStyle* fonts);
+  // Empty string means this light/dark selection was not changed.
+  static bool DeploySelectedThemes(const std::string& light, const std::string& dark);
 
   RimeCustomSettings* settings() { return settings_; }
   std::wstring font_face;

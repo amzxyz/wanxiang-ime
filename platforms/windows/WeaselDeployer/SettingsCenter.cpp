@@ -2348,8 +2348,7 @@ class SettingsCenter {
     const bool custom = fonts.has_value();
     RunJob(L"正在应用字体…", [this, fonts = std::move(fonts)] {
       return configurator_.WithMaintenance([&] {
-        return UIStyleSettings::WriteFontOverride(fonts ? &*fonts : nullptr) &&
-               Rime()->deploy_config_file("weasel.yaml", "config_version") ? 0 : 1;
+        return UIStyleSettings::WriteFontOverride(fonts ? &*fonts : nullptr) ? 0 : 1;
       });
     }, [this, draft, custom](bool ok) {
       if (ok) RestoreThemeDraft(draft);
@@ -2456,7 +2455,9 @@ class SettingsCenter {
                   selected[i].c_str())) return 1;
         }
         if (!api->save_settings(settings.settings())) return 1;
-        return Rime()->deploy_config_file("weasel.yaml", "config_version") ? 0 : 1;
+        return UIStyleSettings::DeploySelectedThemes(
+            selected[0] == original[0] ? std::string() : selected[0],
+            selected[1] == original[1] ? std::string() : selected[1]) ? 0 : 1;
       });
     }, [this, then = std::move(then)](bool ok) {
       if (ok) {

@@ -1,0 +1,156 @@
+#include <WanxiangThemePersistence.h>
+#include <rime_levers_api.h>
+#include <cassert>
+#include <iostream>
+
+namespace fs = std::filesystem;
+namespace theme = weasel::theme;
+
+static YAML::Node Fonts(int point) {
+  YAML::Node fonts(YAML::NodeType::Map);
+  fonts["font_face"] = "Microsoft YaHei,Segoe UI";
+  fonts["label_font_face"] = "";
+  fonts["comment_font_face"] = "Consolas";
+  fonts["font_point"] = point;
+  fonts["label_font_point"] = 12;
+  fonts["comment_font_point"] = 0;
+  return fonts;
+}
+
+static void VerifyNative(RimeApi* api, int point) {
+  RimeConfig config = {};
+  assert(api->config_open("weasel", &config));
+  int actual = -1;
+  assert(api->config_get_int(&config, "style/font_point", &actual) && actual == 16);
+  assert(api->config_get_int(&config, "preset_color_schemes/custom/style/font_point", &actual) &&
+         actual == 18);
+  Bool full_shape = False;
+  assert(api->config_get_bool(&config, "app_options/example.exe/full_shape", &full_shape) &&
+         full_shape);
+  if (point) {
+    assert(api->config_get_int(&config, "wanxiang_font_override/font_point", &actual) &&
+           actual == point);
+    const auto* face = api->config_get_cstring(&config, "wanxiang_font_override/font_face");
+    assert(face && std::string(face) == "Microsoft YaHei,Segoe UI");
+    const auto* label = api->config_get_cstring(&config, "wanxiang_font_override/label_font_face");
+    assert(label && std::string(label).empty());
+    assert(api->config_get_int(&config, "wanxiang_font_override/comment_font_point", &actual) &&
+           actual == 0);
+  } else {
+    assert(!api->config_get_int(&config, "wanxiang_font_override/font_point", &actual));
+  }
+  api->config_close(&config);
+}
+
+int wmain(int argc, wchar_t** argv) {
+  assert(argc == 2);
+  const fs::path root(argv[1]);
+  assert(!fs::exists(root));  // Never run against an existing user workspace.
+  const auto shared = root / "shared";
+  const auto user = root / "user";
+  fs::create_directories(shared);
+  fs::create_directories(user);
+  const auto custom = user / "weasel.custom.yaml";
+  const auto compiled = user / "build" / "weasel.yaml";
+  assert(theme::SaveThemeFile(shared / "weasel.yaml", theme::Parse(R"(
+config_version: '1'
+style:
+  font_face: Microsoft YaHei
+  font_point: 16
+  color_scheme: light
+  color_scheme_dark: dark
+preset_color_schemes:
+  light: {name: Light, back_color: 0xFFFFFF}
+  dark: {name: Dark, back_color: 0x000000}
+)")));
+  assert(theme::SaveThemeFile(custom, theme::Parse(R"(
+customization: {generator: test}
+patch:
+  style/color_scheme_dark: dark
+  app_options/example.exe/full_shape: true
+  preset_color_schemes/custom:
+    name: Custom
+    back_color: 0x888888
+    style: {font_point: 18}
+  wanxiang_font_override/font_point: 99
+  wanxiang_font_override_extra: keep
+  "style/layout/margin_x": 10
+)")));
+
+  auto* api = rime_get_api();
+  assert(api);
+  RIME_STRUCT(RimeTraits, traits);
+  const auto shared_utf8 = shared.u8string();
+  const auto user_utf8 = user.u8string();
+  traits.shared_data_dir = shared_utf8.c_str();
+  traits.user_data_dir = user_utf8.c_str();
+  traits.prebuilt_data_dir = shared_utf8.c_str();
+  traits.app_name = "rime.wanxiang-font-persistence-test";
+  traits.log_dir = "";
+  api->setup(&traits);
+  api->deployer_initialize(nullptr);
+
+  assert(theme::SaveAndDeployFontOverride(api, custom, compiled,
+      theme::Parse(theme::ReadThemeFile(custom)), Fonts(24)));
+  VerifyNative(api, 24);
+  auto saved = theme::Parse(theme::ReadThemeFile(custom));
+  auto patch = theme::Member(saved, "patch");
+  assert(!theme::Member(patch, "wanxiang_font_override/font_point").IsDefined());
+  assert(patch["wanxiang_font_override_extra"].as<std::string>() == "keep");
+  assert(patch["style/layout/margin_x"].as<int>() == 10);
+  assert(saved["customization"]["generator"].as<std::string>() == "test");
+
+  // Deterministically reproduce two saves with an identical source timestamp.
+  const auto stamp = fs::last_write_time(custom);
+  theme::StoreFontOverride(saved, Fonts(30));
+  assert(theme::SaveThemeFile(custom, saved));
+  fs::last_write_time(custom, stamp);
+  assert(theme::FontOverrideMatches(theme::Parse(theme::ReadThemeFile(compiled)), Fonts(24)));
+  assert(theme::DeployVerified(api, custom, compiled, [](const YAML::Node& out) {
+    return theme::FontOverrideMatches(out, Fonts(30));
+  }));
+  VerifyNative(api, 30);
+
+  // Real levers API: the native theme selector must preserve our map and
+  // unrelated user patches when it loads and rewrites weasel.custom.yaml.
+  auto* module = api->find_module("levers");
+  assert(module);
+  auto* levers = reinterpret_cast<RimeLeversApi*>(module->get_api());
+  assert(levers);
+  auto* settings = levers->custom_settings_init("weasel", "WanxiangFontPersistenceTest");
+  assert(settings && levers->load_settings(settings));
+  assert(levers->customize_string(settings, "style/color_scheme", "custom"));
+  assert(levers->save_settings(settings));
+  levers->custom_settings_destroy(settings);
+  assert(theme::DeployVerified(api, custom, compiled, [](const YAML::Node& out) {
+    const auto style = theme::Member(out, "style");
+    return theme::FontOverrideMatches(out, Fonts(30)) &&
+           theme::Member(style, "color_scheme").as<std::string>() == "custom";
+  }));
+  VerifyNative(api, 30);
+  saved = theme::Parse(theme::ReadThemeFile(custom));
+  patch = theme::Member(saved, "patch");
+  assert(patch["wanxiang_font_override_extra"].as<std::string>() == "keep");
+  assert(patch["style/layout/margin_x"].as<int>() == 10);
+  assert(patch["style/color_scheme"].as<std::string>() == "custom");
+  assert(patch["style/color_scheme_dark"].as<std::string>() == "dark");
+  assert(patch["app_options/example.exe/full_shape"].as<bool>());
+
+  // Restoring theme fonts removes only the independent font override.
+  assert(theme::SaveAndDeployFontOverride(api, custom, compiled, saved, YAML::Node()));
+  VerifyNative(api, 0);
+  saved = theme::Parse(theme::ReadThemeFile(custom));
+  patch = theme::Member(saved, "patch");
+  assert(!theme::Member(patch, "wanxiang_font_override").IsDefined());
+  assert(patch["preset_color_schemes/custom"]["style"]["font_point"].as<int>() == 18);
+  assert(patch["style/color_scheme"].as<std::string>() == "custom");
+  assert(patch["wanxiang_font_override_extra"].as<std::string>() == "keep");
+
+  // A failed atomic replace must not modify another file or report success.
+  const auto before = theme::ReadThemeFile(custom);
+  assert(!theme::SaveThemeFile(user / "build", saved));  // destination is a directory
+  assert(theme::ReadThemeFile(custom) == before);
+  api->finalize();
+  std::cout << "Verified actual EVO deploy/config readback, same-second save, "
+               "native levers round-trip, reset and atomic write failure\n";
+}

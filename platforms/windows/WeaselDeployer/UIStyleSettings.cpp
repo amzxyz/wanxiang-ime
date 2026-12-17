@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <filesystem>
-#include <WanxiangThemeDocument.h>
+#include <WanxiangThemePersistence.h>
 
 UIStyleSettings::UIStyleSettings() {
   api_ = (RimeLeversApi*)rime_get_api()->find_module("levers")->get_api();
@@ -68,7 +68,7 @@ void UIStyleSettings::InitFontSettings() {
 }
 
 namespace {
-std::string ReadThemeFile(const std::filesystem::path& path);
+using weasel::theme::ReadThemeFile;
 bool UserTheme(const YAML::Node& custom, const YAML::Node& bundled,
                const std::string& id, bool marked);
 }
@@ -637,41 +637,8 @@ namespace {
 namespace fs = std::filesystem;
 using weasel::theme::Parse;
 
-std::string ReadThemeFile(const fs::path& path) {
-  std::error_code ec;
-  const auto status = fs::symlink_status(path, ec);
-  if (status.type() == fs::file_type::not_found &&
-      (!ec || ec == std::errc::no_such_file_or_directory)) return {};
-  if (ec || !fs::is_regular_file(status) || fs::file_size(path) > 16 * 1024 * 1024)
-    throw std::runtime_error("Cannot read theme configuration");
-  std::ifstream input(path, std::ios::binary);
-  if (!input) throw std::runtime_error("Cannot open theme configuration");
-  std::string bytes{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-  if (input.bad()) throw std::runtime_error("Cannot read theme configuration");
-  return bytes;
-}
-
-bool SaveThemeFile(const fs::path& path, const YAML::Node& root) {
-  GUID guid{};
-  if (FAILED(CoCreateGuid(&guid))) return false;
-  wchar_t suffix[40] = {};
-  if (!StringFromGUID2(guid, suffix, _countof(suffix))) return false;
-  auto pending = path;
-  pending += suffix;
-  const auto bytes = YAML::Dump(root) + "\n";
-  HANDLE file = CreateFileW(pending.c_str(), GENERIC_WRITE, 0, nullptr,
-                            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (file == INVALID_HANDLE_VALUE) return false;
-  DWORD written = 0;
-  const bool ok = bytes.size() <= 16 * 1024 * 1024 &&
-      WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
-      written == bytes.size() && FlushFileBuffers(file);
-  CloseHandle(file);
-  if (ok && MoveFileExW(pending.c_str(), path.c_str(),
-                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
-  DeleteFileW(pending.c_str());
-  return false;
-}
+using weasel::theme::SaveThemeFile;
+using weasel::theme::DeployVerified;
 
 bool UserTheme(const YAML::Node& custom, const YAML::Node& bundled,
                const std::string& id, bool marked) {
@@ -909,9 +876,25 @@ bool UIStyleSettings::WriteFontOverride(const weasel::UIStyle* fonts) {
       values["label_font_point"] = fonts->label_font_point;
       values["comment_font_point"] = fonts->comment_font_point;
     }
-    weasel::theme::StoreFontOverride(root, values);
-    return SaveThemeFile(path, root);
+    return weasel::theme::SaveAndDeployFontOverride(
+        rime_get_api(), path, WeaselUserDataPath() / L"build" / L"weasel.yaml",
+        root, values);
   } catch (...) { return false; }
+}
+
+bool UIStyleSettings::DeploySelectedThemes(const std::string& light,
+                                           const std::string& dark) {
+  const auto user = WeaselUserDataPath();
+  return DeployVerified(rime_get_api(), user / L"weasel.custom.yaml",
+                        user / L"build" / L"weasel.yaml",
+                        [&](const YAML::Node& compiled) {
+    const auto style = weasel::theme::Member(compiled, "style");
+    const auto matches = [&](const char* key, const std::string& value) {
+      const auto field = weasel::theme::Member(style, key);
+      return value.empty() || (field.IsScalar() && field.Scalar() == value);
+    };
+    return matches("color_scheme", light) && matches("color_scheme_dark", dark);
+  });
 }
 
 bool UIStyleSettings::DeleteTheme(const std::string& id,
