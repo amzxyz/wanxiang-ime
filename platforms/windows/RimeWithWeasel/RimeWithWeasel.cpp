@@ -314,7 +314,7 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   }
   if (m_global_ascii_mode) {
     for (const auto& pair : m_session_status_map) {
-      if (pair.first) {
+      if (pair.first && !_HasAppOption(pair.second.app_name, "ascii_mode")) {
         rime_api->set_option(session_id, "ascii_mode",
                              !!pair.second.status.is_ascii_mode);
         break;
@@ -333,7 +333,8 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
 
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
-    std::string schema_id = status.schema_id;
+    std::string schema_id = status.schema_id ? status.schema_id : "";
+    if (schema_id != ".default") session_status.app_schema_id = schema_id;
     m_last_schema_id = schema_id;
     _LoadSchemaSpecificSettings(ipc_id, schema_id);
     _LoadAppInlinePreeditSet(ipc_id, true);
@@ -632,24 +633,31 @@ void RimeWithWeaselHandler::_ReadClientInfo(WeaselSessionId ipc_id,
   SessionStatus& session_status = get_session_status(ipc_id);
   session_status.caps_lock = caps_lock;
   RimeSessionId session_id = session_status.session_id;
-  // set app specific options
-  if (!app_name.empty()) {
+  session_status.app_name = app_name;
+  if (!app_name.empty())
     rime_api->set_property(session_id, "client_app", app_name.c_str());
-
-    auto it = m_app_options.find(app_name);
-    if (it != m_app_options.end()) {
-      AppOptions& options(m_app_options[it->first]);
-      for (const auto& pair : options) {
-        DLOG(INFO) << "set app option: " << pair.first << " = " << pair.second;
-        rime_api->set_option(session_id, pair.first.c_str(), Bool(pair.second));
-      }
-    }
-  }
+  _ApplyAppOptions(ipc_id);
   // inline preedit
   bool inline_preedit = session_status.style.inline_preedit;
   rime_api->set_option(session_id, "inline_preedit", Bool(inline_preedit));
   // show soft cursor on weasel panel but not inline
   rime_api->set_option(session_id, "soft_cursor", Bool(!inline_preedit));
+}
+
+bool RimeWithWeaselHandler::_HasAppOption(const std::string& app_name,
+                                          const char* option) const {
+  const auto it = m_app_options.find(app_name);
+  return it != m_app_options.end() && it->second.count(option) != 0;
+}
+
+void RimeWithWeaselHandler::_ApplyAppOptions(WeaselSessionId ipc_id) {
+  auto& session = get_session_status(ipc_id);
+  const auto it = m_app_options.find(session.app_name);
+  if (it == m_app_options.end()) return;
+  for (const auto& option : it->second) {
+    DLOG(INFO) << "set app option: " << option.first << " = " << option.second;
+    rime_api->set_option(session.session_id, option.first.c_str(), Bool(option.second));
+  }
 }
 
 void RimeWithWeaselHandler::_GetCandidateInfo(CandidateInfo& cinfo,
@@ -754,8 +762,12 @@ void RimeWithWeaselHandler::SetOption(WeaselSessionId ipc_id,
       return;
     if (opt == "ascii_mode") rime_api->set_option(session, opt.c_str(), val);
   };
-  if (!ipc_id && m_global_ascii_mode && opt == "ascii_mode") {
-    for (const auto& pair : m_session_status_map) apply(pair.first);
+  const auto active = m_session_status_map.find(m_active_session);
+  const bool app_ascii = active != m_session_status_map.end() &&
+      _HasAppOption(active->second.app_name, "ascii_mode");
+  if (!ipc_id && m_global_ascii_mode && opt == "ascii_mode" && !app_ascii) {
+    for (const auto& pair : m_session_status_map)
+      if (!_HasAppOption(pair.second.app_name, "ascii_mode")) apply(pair.first);
   } else {
     apply(ipc_id ? ipc_id : m_active_session);
   }
@@ -902,10 +914,9 @@ void RimeWithWeaselHandler::_LoadAppInlinePreeditSet(WeaselSessionId ipc_id,
                                                      bool ignore_app_name) {
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
-  static char _app_name[50];
-  rime_api->get_property(session_id, "client_app", _app_name,
-                         sizeof(_app_name) - 1);
-  std::string app_name(_app_name);
+  // Use the complete client basename captured at session creation. Reading
+  // into a shared 50-byte buffer truncated long names and could retain stale data.
+  const auto& app_name = session_status.app_name;
   if (!ignore_app_name && m_last_app_name == app_name)
     return;
   m_last_app_name = app_name;
@@ -1059,10 +1070,13 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
         .append(L"status.schema_id=")
         .append(status.schema_id ? u8tow(status.schema_id) : std::wstring())
         .append(L"\n");
+    // Explicit per-app ASCII defaults form a separate session group;
+    // global ASCII propagation must neither overwrite nor leak from them.
     if (m_global_ascii_mode &&
+        !_HasAppOption(session_status.app_name, "ascii_mode") &&
         (session_status.status.is_ascii_mode != status.is_ascii_mode)) {
       for (auto& pair : m_session_status_map) {
-        if (pair.first != ipc_id)
+        if (pair.first != ipc_id && !_HasAppOption(pair.second.app_name, "ascii_mode"))
           rime_api->set_option(to_session_id(pair.first), "ascii_mode",
                                !!status.is_ascii_mode);
       }
@@ -1767,6 +1781,21 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
     std::string schema_id = "";
     if (status.schema_id)
       schema_id = status.schema_id;
+    // Reapply defaults only on an actual switch of this session's schema,
+    // not focus changes or manual toggles while using the same scheme.
+    const bool app_schema_changed = !schema_id.empty() && schema_id != ".default" &&
+        session_status.app_schema_id != schema_id;
+    if (app_schema_changed) {
+      const bool was_initialized = !session_status.app_schema_id.empty();
+      session_status.app_schema_id = schema_id;
+      if (was_initialized && m_app_options.count(session_status.app_name)) {
+        _ApplyAppOptions(ipc_id);
+        rime_api->free_status(&status);
+        status = {};
+        RIME_STRUCT_INIT(RimeStatus, status);
+        if (!rime_api->get_status(session_id, &status)) return;
+      }
+    }
     stat.schema_name = u8tow(status.schema_name);
     stat.schema_id = u8tow(status.schema_id);
     stat.ascii_mode = !!status.is_ascii_mode;
@@ -1774,7 +1803,7 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
     stat.composing = !!status.is_composing;
     stat.disabled = !!status.is_disabled;
     stat.full_shape = !!status.is_full_shape;
-    if (schema_id != m_last_schema_id) {
+    if (schema_id != m_last_schema_id || app_schema_changed) {
       session_status.__synced = false;
       m_last_schema_id = schema_id;
       if (schema_id != ".default") {  // don't load for schema select menu

@@ -11,9 +11,9 @@ struct CaseInsensitiveCompare {
   bool operator()(const std::string& str1, const std::string& str2) const {
     std::string str1Lower, str2Lower;
     std::transform(str1.begin(), str1.end(), std::back_inserter(str1Lower),
-                   [](char c) { return std::tolower(c); });
+                   [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; });
     std::transform(str2.begin(), str2.end(), std::back_inserter(str2Lower),
-                   [](char c) { return std::tolower(c); });
+                   [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; });
     return str1Lower < str2Lower;
   }
 };
@@ -31,6 +31,8 @@ struct SessionStatus {
   bool caps_lock = false;
   bool __synced;
   RimeSessionId session_id;
+  std::string app_name;
+  std::string app_schema_id;
 };
 typedef std::map<DWORD, SessionStatus> SessionStatusMap;
 typedef DWORD WeaselSessionId;
@@ -101,6 +103,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   bool _ShowMessage(weasel::Context& ctx, weasel::Status& status);
   bool _Respond(WeaselSessionId ipc_id, EatLine eat);
   void _ReadClientInfo(WeaselSessionId ipc_id, LPWSTR buffer);
+  void _ApplyAppOptions(WeaselSessionId ipc_id);
+  bool _HasAppOption(const std::string& app_name, const char* option) const;
   void _GetCandidateInfo(weasel::CandidateInfo& cinfo, RimeContext& ctx);
   void _GetStatus(weasel::Status& stat,
                   WeaselSessionId ipc_id,

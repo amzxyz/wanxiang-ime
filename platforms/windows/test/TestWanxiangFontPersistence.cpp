@@ -1,4 +1,5 @@
 #include <WanxiangThemePersistence.h>
+#include <WanxiangAppOptions.h>
 #include <rime_levers_api.h>
 #include <cassert>
 #include <iostream>
@@ -62,6 +63,10 @@ style:
 preset_color_schemes:
   light: {name: Light, back_color: 0xFFFFFF}
   dark: {name: Dark, back_color: 0x000000}
+app_options:
+  Code.exe: {full_shape: true, ascii_mode: false}
+  code.exe: {ascii_punct: true}
+  empty.exe: {ascii_mode: true}
 )")));
   assert(theme::SaveThemeFile(custom, theme::Parse(R"(
 customization: {generator: test}
@@ -150,6 +155,50 @@ patch:
   const auto before = theme::ReadThemeFile(custom);
   assert(!theme::SaveThemeFile(user / "build", saved));  // destination is a directory
   assert(theme::ReadThemeFile(custom) == before);
+  // Exercise the actual EVO compiler, including clearing a bundled option
+  // through an empty per-app map instead of serializing a null leaf patch.
+  namespace app = weasel::app_options;
+  const auto app_config = theme::Parse(theme::ReadThemeFile(compiled));
+  auto before_rules = app::ReadRules(app_config);
+  auto after_rules = before_rules;
+  app::Set(after_rules, "CODE.EXE", "full_shape", std::nullopt);
+  app::Set(after_rules, "code.exe", "ascii_mode", true);
+  app::Set(after_rules, "code.exe", "vim_mode", false);
+  app::Set(after_rules, "browser.exe", "inline_preedit", true);
+  app::Set(after_rules, "empty.exe", "ascii_mode", std::nullopt);
+  const auto app_changes = app::Diff(before_rules, after_rules);
+  auto app_custom = theme::Parse(theme::ReadThemeFile(custom));
+  app::StoreChanges(app_custom, app_config, app_changes);
+  assert(theme::SaveThemeFile(custom, app_custom));
+  assert(theme::DeployVerified(api, custom, compiled, [&](const YAML::Node& out) {
+    return app::Matches(out, app_changes);
+  }));
+  const auto verify_apps = [&] {
+    RimeConfig config = {};
+    assert(api->config_open("weasel", &config));
+    Bool value = False;
+    assert(!api->config_get_bool(&config, "app_options/Code.exe/full_shape", &value));
+    assert(!api->config_get_bool(&config, "app_options/code.exe/full_shape", &value));
+    assert(api->config_get_bool(&config, "app_options/Code.exe/ascii_mode", &value) && value);
+    assert(api->config_get_bool(&config, "app_options/code.exe/ascii_punct", &value) && value);
+    assert(api->config_get_bool(&config, "app_options/Code.exe/vim_mode", &value) && !value);
+    assert(api->config_get_bool(&config, "app_options/browser.exe/inline_preedit", &value) && value);
+    assert(!api->config_get_bool(&config, "app_options/empty.exe/ascii_mode", &value));
+    assert(api->config_get_bool(&config, "app_options/example.exe/full_shape", &value) && value);
+    api->config_close(&config);
+  };
+  verify_apps();
+  settings = levers->custom_settings_init("weasel", "WanxiangAppPersistenceTest");
+  assert(settings && levers->load_settings(settings));
+  assert(levers->customize_string(settings, "style/color_scheme_dark", "light"));
+  assert(levers->save_settings(settings));
+  levers->custom_settings_destroy(settings);
+  assert(theme::DeployVerified(api, custom, compiled, [&](const YAML::Node& out) {
+    return app::Matches(out, app_changes) &&
+           theme::Member(theme::Member(out, "style"), "color_scheme_dark").as<std::string>() == "light";
+  }));
+  verify_apps();
+  VerifyNative(api, 0);
   api->finalize();
   std::cout << "Verified actual EVO deploy/config readback, same-second save, "
                "native levers round-trip, reset and atomic write failure\n";
