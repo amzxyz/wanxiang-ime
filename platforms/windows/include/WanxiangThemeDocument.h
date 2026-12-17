@@ -195,6 +195,16 @@ inline void Store(YAML::Node root, const std::string& id, const YAML::Node& them
   root["patch"][Path(id)] = YAML::Clone(theme);
 }
 
+// Personal font settings are not part of a theme document. Replace or remove
+// only this dedicated patch so themes and unrelated user settings round-trip.
+inline void StoreFontOverride(YAML::Node root, const YAML::Node& fonts) {
+  if (!root["patch"].IsMap()) root["patch"] = YAML::Node(YAML::NodeType::Map);
+  if (fonts.IsMap())
+    root["patch"]["wanxiang_font_override"] = YAML::Clone(fonts);
+  else
+    root["patch"].remove("wanxiang_font_override");
+}
+
 inline std::string Code(const std::string& id, const YAML::Node& theme) {
   YAML::Node custom(YAML::NodeType::Map);
   Store(custom, id, theme);

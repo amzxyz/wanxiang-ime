@@ -287,7 +287,7 @@ class FontSettingDialog {
   void InitCtrlRects();
   void ScaleControlsAndFonts(UINT newDpi);
   void UpdatePreview();
-  void OnAddFont();
+  void OnAddFont(bool replace);
   void OnChangeFontFace();
   void OnRangeToggle();
   INT_PTR OnChangeFontPoint();
@@ -312,7 +312,7 @@ class FontSettingDialog {
   wstring* m_font_face_ptr = nullptr;
   int* m_font_point_ptr = nullptr;
 
-  wstring m_text = L"Weasel Powered by Rime 聰明的輸入法懂我心意🎉🎉🎉";
+  wstring m_text = L"万象拼音  Wanxiang Pinyin  123 ABC";
   std::unique_ptr<D2D> m_pD2D;
 
   HINSTANCE hInstance_;

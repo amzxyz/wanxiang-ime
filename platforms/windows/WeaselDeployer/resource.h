@@ -87,6 +87,7 @@
 #define IDC_EDIT_PREVIEW_TEXT    2009
 #define IDC_CBB_FONTPOINT        2010
 #define IDC_STATIC_PREVIEW       2011
+#define IDC_BTN_REPLACEFONT      2012
 #define IDC_STATIC1                     -1
 
 // Next default values for new objects

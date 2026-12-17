@@ -237,14 +237,17 @@ INT_PTR FontSettingDialog::OnInitDialog() {
   InitFontPickerItems();
 
   m_hFontFaceNameCbb = GetDlgItem(hDlg_, IDC_CBB_FONTFACE_NAME);
-  const wstring fontFaceName[] = {L"label_font_face", L"font_face",
-                                  L"comment_font_face"};
-  for (const auto& name : fontFaceName)
-    SendMessage(m_hFontFaceNameCbb, CB_ADDSTRING, 0, (LPARAM)name.c_str());
+  const bool chinese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+  const wchar_t* fontFaceName[] = {
+      chinese ? L"候选序号" : L"Labels",
+      chinese ? L"候选文字" : L"Candidates",
+      chinese ? L"注释文字" : L"Comments"};
+  for (const auto* name : fontFaceName)
+    SendMessage(m_hFontFaceNameCbb, CB_ADDSTRING, 0, (LPARAM)name);
   SendMessage(m_hFontFaceNameCbb, CB_SETCURSEL, 1, 0);
 
   m_hComboBoxFontPoint = GetDlgItem(hDlg_, IDC_CBB_FONTPOINT);
-  for (auto i = 0; i < 100; i++) {
+  for (auto i = 0; i <= 200; i++) {
     auto font_point = std::to_wstring(i);
     SendMessage(m_hComboBoxFontPoint, CB_ADDSTRING, 0,
                 (LPARAM)font_point.c_str());
@@ -338,8 +341,9 @@ void FontSettingDialog::UpdatePreview() {
   }
 }
 
-void FontSettingDialog::OnAddFont() {
+void FontSettingDialog::OnAddFont(bool replace) {
   auto ret = GetComboBoxSelectStr(m_hFontPickerCbb);
+  if (ret.empty()) return;
   auto rangeEnabled = SendMessage(m_hCheckBoxRangeEn, BM_GETCHECK, 0, 0);
   if (rangeEnabled == BST_CHECKED) {
     auto start_str = GetTextOfEdit(m_hEditRangeStart);
@@ -355,12 +359,13 @@ void FontSettingDialog::OnAddFont() {
         ret += L":" + end_str;
     }
   }
-  auto font_face = GetTextOfEdit(m_hEditFontFace);
+  auto font_face = replace ? wstring() : GetTextOfEdit(m_hEditFontFace);
   if (!font_face.empty())
     font_face += L", ";
   font_face += ret;
   SendMessage(m_hEditFontFace, WM_SETTEXT, 0, (LPARAM)font_face.c_str());
   ResetRange();
+  if (replace) OnChangeFontFace();
 }
 
 void FontSettingDialog::ResetRange() {
@@ -372,16 +377,16 @@ void FontSettingDialog::ResetRange() {
 }
 
 void FontSettingDialog::OnChangeFontFace() {
-  auto curFontFaceName = GetComboBoxSelectStr(m_hFontFaceNameCbb);
-  if (curFontFaceName == L"label_font_face") {
+  const auto selected = SendMessage(m_hFontFaceNameCbb, CB_GETCURSEL, 0, 0);
+  if (selected == 0) {
     m_font_face_ptr = &m_label_font_face;
     SendMessage(m_hComboBoxFontPoint, CB_SETCURSEL, m_label_font_point, 0);
     m_font_point_ptr = &m_label_font_point;
-  } else if (curFontFaceName == L"font_face") {
+  } else if (selected == 1) {
     m_font_face_ptr = &m_font_face;
     SendMessage(m_hComboBoxFontPoint, CB_SETCURSEL, m_font_point, 0);
     m_font_point_ptr = &m_font_point;
-  } else if (curFontFaceName == L"comment_font_face") {
+  } else if (selected == 2) {
     m_font_face_ptr = &m_comment_font_face;
     SendMessage(m_hComboBoxFontPoint, CB_SETCURSEL, m_comment_font_point, 0);
     m_font_point_ptr = &m_comment_font_point;
@@ -469,10 +474,22 @@ void FontSettingDialog::OnStyleOrWeightChanged(WPARAM wParam) {
 INT_PTR FontSettingDialog::OnCommand(WPARAM wParam) {
   auto commandId = LOWORD(wParam);
   if (commandId == IDOK || commandId == IDCANCEL) {
+    if (commandId == IDOK &&
+        (m_font_face.empty() || wtou8(m_font_face).size() > 1024 ||
+         wtou8(m_label_font_face).size() > 1024 || wtou8(m_comment_font_face).size() > 1024 ||
+         m_font_point < 1 || m_font_point > 200 ||
+         m_label_font_point < 0 || m_label_font_point > 200 ||
+         m_comment_font_point < 0 || m_comment_font_point > 200)) {
+      MessageBoxW(hDlg_, L"候选文字字体不能为空，字号为 1–200 pt；序号和注释字号为 0–200 pt（0 表示隐藏）。",
+                  L"字体与字号", MB_ICONWARNING);
+      return (INT_PTR)TRUE;
+    }
     EndDialog(hDlg_, commandId);
     return (INT_PTR)TRUE;
   } else if (commandId == IDC_BTN_ADDFONT) {
-    OnAddFont();
+    OnAddFont(false);
+  } else if (commandId == IDC_BTN_REPLACEFONT) {
+    OnAddFont(true);
   } else if (commandId == IDC_CKB_RANGEEN && (HIWORD(wParam) == BN_CLICKED)) {
     OnRangeToggle();
   } else if (commandId == IDC_CBB_FONTFACE_NAME &&

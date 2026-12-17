@@ -40,6 +40,18 @@ void LoadWeaselUIStyle(RimeConfig* config,
                        bool initialize = true,
                        const std::string& color_scheme = std::string());
 
+// Apply the user's independent font selection only after resolving the theme.
+// Theme editing/export deliberately uses LoadWeaselUIStyle without this layer.
+bool ApplyWanxiangFontOverride(RimeConfig* config, weasel::UIStyle& style);
+inline void CopyWanxiangFonts(weasel::UIStyle& target, const weasel::UIStyle& source) {
+  target.font_face = source.font_face;
+  target.label_font_face = source.label_font_face;
+  target.comment_font_face = source.comment_font_face;
+  target.font_point = source.font_point;
+  target.label_font_point = source.label_font_point;
+  target.comment_font_point = source.comment_font_point;
+}
+
 class RimeWithWeaselHandler : public weasel::RequestHandler {
  public:
   RimeWithWeaselHandler(weasel::UI* ui);
@@ -121,6 +133,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   std::string m_last_schema_id;
   std::string m_last_app_name;
   weasel::UIStyle m_base_style;
+  bool m_font_override = false;
   std::map<std::string, bool> m_show_notifications;
   std::map<std::string, bool> m_show_notifications_base;
   std::function<void()> _UpdateUICallback;

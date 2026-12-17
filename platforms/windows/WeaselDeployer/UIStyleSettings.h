@@ -53,6 +53,8 @@ class UIStyleSettings {
   static bool WriteTheme(const std::string& id, const std::string& code,
                          bool create);
   static bool DeleteTheme(const std::string& id, const std::string& fallback);
+  // nullptr restores the theme's own fonts without altering any theme.
+  static bool WriteFontOverride(const weasel::UIStyle* fonts);
 
   RimeCustomSettings* settings() { return settings_; }
   std::wstring font_face;

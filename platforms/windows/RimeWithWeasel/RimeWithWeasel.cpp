@@ -210,6 +210,7 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
       // Reset the base before loading the new theme, including optional layout keys.
       m_ui->style() = UIStyle();
       LoadWeaselUIStyle(&config, m_ui->style(), true, theme);
+      m_font_override = ApplyWanxiangFontOverride(&config, m_ui->style());
       _UpdateShowNotifications(&config, true);
       m_base_style = m_ui->style();
       // Warm up UI resources with finalized style to avoid first-show latency.
@@ -380,6 +381,7 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
       // Reset the base before loading the new theme, including optional layout keys.
       m_ui->style() = UIStyle();
       LoadWeaselUIStyle(&config, m_ui->style(), true, theme);
+      m_font_override = ApplyWanxiangFontOverride(&config, m_ui->style());
       m_base_style = m_ui->style();
     }
     rime_api->config_close(&config);
@@ -864,6 +866,9 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
       m_current_dark_mode ? "style/color_scheme_dark" : "style/color_scheme";
   if (rime_api->config_get_string(&config, key, buffer, BUF_SIZE))
     update_color_scheme();
+  // A deliberate personal font choice has precedence over both theme and
+  // schema fonts. Other schema-specific appearance settings remain intact.
+  if (m_font_override) CopyWanxiangFonts(style, m_base_style);
   // load schema icon start
   {
     const auto load_icon = [](RimeConfig& config, const char* key1,
@@ -1640,6 +1645,35 @@ void LoadWeaselUIStyle(RimeConfig* config,
     ApplyThemeStyle(config, style, selected);
     _UpdateUIStyleColor(config, style, selected);
   }
+}
+
+bool ApplyWanxiangFontOverride(RimeConfig* config, UIStyle& style) {
+  auto* api = rime_get_api();
+  if (!api || !config) return false;
+  const auto read_face = [&](const char* key, std::wstring& value) {
+    const char* raw = api->config_get_cstring(config, key);
+    if (!raw || std::string(raw).size() > 1024) return false;
+    value = u8tow(raw);
+    value = std::regex_replace(value, std::wregex(L"\\s*(,|:|^|$)\\s*"), L"$1");
+    return true;
+  };
+  // Read and validate the complete group before modifying the resolved style.
+  UIStyle fonts;
+  if (!read_face("wanxiang_font_override/font_face", fonts.font_face) ||
+      fonts.font_face.empty() ||
+      !read_face("wanxiang_font_override/label_font_face", fonts.label_font_face) ||
+      !read_face("wanxiang_font_override/comment_font_face", fonts.comment_font_face) ||
+      !api->config_get_int(config, "wanxiang_font_override/font_point", &fonts.font_point) ||
+      !api->config_get_int(config, "wanxiang_font_override/label_font_point", &fonts.label_font_point) ||
+      !api->config_get_int(config, "wanxiang_font_override/comment_font_point", &fonts.comment_font_point) ||
+      fonts.font_point < 1 || fonts.font_point > 200 ||
+      fonts.label_font_point < 0 || fonts.label_font_point > 200 ||
+      fonts.comment_font_point < 0 || fonts.comment_font_point > 200)
+    return false;
+  if (fonts.label_font_face.empty()) fonts.label_font_face = fonts.font_face;
+  if (fonts.comment_font_face.empty()) fonts.comment_font_face = fonts.font_face;
+  CopyWanxiangFonts(style, fonts);
+  return true;
 }
 
 static void _UpdateUIStyle(RimeConfig* config, UI* ui, bool initialize) {

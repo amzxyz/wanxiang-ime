@@ -888,6 +888,32 @@ bool UIStyleSettings::WriteTheme(const std::string& id, const std::string& code,
   } catch (...) { return false; }
 }
 
+bool UIStyleSettings::WriteFontOverride(const weasel::UIStyle* fonts) {
+  try {
+    const auto path = WeaselUserDataPath() / L"weasel.custom.yaml";
+    auto root = Parse(ReadThemeFile(path));
+    YAML::Node values;
+    if (fonts) {
+      const auto face = wtou8(fonts->font_face);
+      const auto label = wtou8(fonts->label_font_face);
+      const auto comment = wtou8(fonts->comment_font_face);
+      if (face.empty() || face.size() > 1024 || label.size() > 1024 || comment.size() > 1024 ||
+          fonts->font_point < 1 || fonts->font_point > 200 ||
+          fonts->label_font_point < 0 || fonts->label_font_point > 200 ||
+          fonts->comment_font_point < 0 || fonts->comment_font_point > 200)
+        return false;
+      values["font_face"] = face;
+      values["label_font_face"] = label;
+      values["comment_font_face"] = comment;
+      values["font_point"] = fonts->font_point;
+      values["label_font_point"] = fonts->label_font_point;
+      values["comment_font_point"] = fonts->comment_font_point;
+    }
+    weasel::theme::StoreFontOverride(root, values);
+    return SaveThemeFile(path, root);
+  } catch (...) { return false; }
+}
+
 bool UIStyleSettings::DeleteTheme(const std::string& id,
                                    const std::string& fallback) {
   if (!weasel::theme::ValidId(id) || !weasel::theme::ValidId(fallback) || id == fallback)

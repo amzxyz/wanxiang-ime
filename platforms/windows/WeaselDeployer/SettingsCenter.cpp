@@ -7,6 +7,8 @@
 #include "SettingsRuntimeSummary.h"
 #include "UIStyleSettings.h"
 #include "UIStyleSettingsDialog.h"
+#include "FontSettingDialog.h"
+#include <RimeWithWeasel.h>
 #include <WeaselConstants.h>
 #include <WeaselIPC.h>
 #include <WanxiangAppearance.h>
@@ -2241,11 +2243,18 @@ class SettingsCenter {
     themes_.clear();
     themes_selected_ = {};
     themes_original_ = {};
+    font_override_.reset();
     auto* api = Levers();
     if (!api) return;
     UIStyleSettings settings;
     if (!LoadOptionalCustomization(api, settings.settings(), L"weasel.custom.yaml")) return;
     settings.InitFontSettings();
+    RimeConfig config = {};
+    if (Rime()->config_open("weasel", &config)) {
+      weasel::UIStyle fonts;
+      if (ApplyWanxiangFontOverride(&config, fonts)) font_override_ = std::move(fonts);
+      Rime()->config_close(&config);
+    }
     themes_selected_[0] = settings.GetActiveColorScheme();
     themes_selected_[1] = settings.GetDarkColorScheme();
     if (themes_selected_[1].empty())
@@ -2267,10 +2276,94 @@ class SettingsCenter {
     return themes_.size();
   }
 
+  const weasel::UIStyle* EffectiveFonts() const {
+    if (font_override_) return &*font_override_;
+    const auto active = SelectedTheme();
+    return active < themes_.size() ? &themes_[active].style : nullptr;
+  }
+
+  void BuildFonts(int width, int& y) {
+    Label(L"字体与字号", kMargin, y, width, 24, false, true);
+    y += 26;
+    Label(font_override_ ? L"统一字体：适用于所有主题和输入方案" :
+                          L"当前跟随主题，亦可设置统一字体",
+          kMargin, y, width, 24);
+    y += 26;
+    if (const auto* fonts = EffectiveFonts()) {
+      const auto summary = [](const std::wstring& name, int point) {
+        const auto first = name.substr(0, name.find(L','));
+        return first + L" · " + std::to_wstring(point) + L" pt";
+      };
+      Label(L"候选文字：" + summary(fonts->font_face, fonts->font_point),
+            kMargin, y, width, 24);
+      y += 24;
+      Label(L"候选序号：" + summary(fonts->label_font_face, fonts->label_font_point),
+            kMargin, y, width, 24);
+      y += 24;
+      Label(L"注释文字：" + summary(fonts->comment_font_face, fonts->comment_font_point),
+            kMargin, y, width, 24);
+      y += 28;
+    }
+    IconButton(Glyph::Edit, L"设置字体与字号", kMargin, y, 154, 34,
+               [this] { OpenFontEditor(); });
+    if (font_override_)
+      PageButton(L"跟随主题", kMargin + 164, y, 110, 34,
+                 [this] { SaveFontOverride(std::nullopt); });
+    y += 48;
+  }
+
+  void OpenFontEditor() {
+    auto* api = Levers();
+    if (!api) return;
+    UIStyleSettings settings;
+    if (!LoadOptionalCustomization(api, settings.settings(), L"weasel.custom.yaml")) {
+      SetStatus(L"读取字体配置失败", StatusKind::Error);
+      UpdateChrome();
+      return;
+    }
+    if (const auto* fonts = EffectiveFonts()) {
+      settings.font_face = fonts->font_face;
+      settings.label_font_face = fonts->label_font_face;
+      settings.comment_font_face = fonts->comment_font_face;
+      settings.font_point = fonts->font_point;
+      settings.label_font_point = fonts->label_font_point;
+      settings.comment_font_point = fonts->comment_font_point;
+    } else {
+      settings.InitFontSettings();
+    }
+    FontSettingDialog editor(&settings, hwnd_);
+    if (editor.ShowDialog() != IDOK) return;
+    weasel::UIStyle fonts;
+    fonts.font_face = editor.m_font_face;
+    fonts.label_font_face = editor.m_label_font_face;
+    fonts.comment_font_face = editor.m_comment_font_face;
+    fonts.font_point = editor.m_font_point;
+    fonts.label_font_point = editor.m_label_font_point;
+    fonts.comment_font_point = editor.m_comment_font_point;
+    SaveFontOverride(std::move(fonts));
+  }
+
+  void SaveFontOverride(std::optional<weasel::UIStyle> fonts) {
+    const auto draft = themes_selected_;
+    const bool custom = fonts.has_value();
+    RunJob(L"正在应用字体…", [this, fonts = std::move(fonts)] {
+      return configurator_.WithMaintenance([&] {
+        return UIStyleSettings::WriteFontOverride(fonts ? &*fonts : nullptr) &&
+               Rime()->deploy_config_file("weasel.yaml", "config_version") ? 0 : 1;
+      });
+    }, [this, draft, custom](bool ok) {
+      if (ok) RestoreThemeDraft(draft);
+      SetStatus(ok ? (custom ? L"统一字体已应用" : L"已恢复主题字体") :
+                    L"字体应用失败，请查看日志",
+                ok ? StatusKind::Success : StatusKind::Error);
+      BuildPage();
+    });
+  }
+
   void BuildThemes(int width, int& y) {
     Heading(wizard_ ? L"选择候选窗口主题" : L"主题",
             wizard_ ? L"选择喜欢的浅色或深色主题，保留默认配色也可以。点击下一步设置输入方式。"
-                    : L"直接选择配色，预览候选窗口。需要更细的调整时进入编辑模式。",
+                    : L"选择配色与候选窗口字体，主题编辑保留独立的主题参数。",
             width, y);
     auto light = IconButton(Glyph::Sun, dark_theme_ ? L"浅色主题" : L"✓ 浅色主题",
         kMargin, y, 116, 34, [this] { dark_theme_ = false; BuildPage(); },
@@ -2287,12 +2380,13 @@ class SettingsCenter {
                      themes_.empty() ? std::string() : themes_.front().info.color_scheme_id, true);
                });
     y += 48;
+    BuildFonts(width, y);
     if (themes_.empty()) {
       Label(L"当前前端配置没有预设主题。", kMargin, y, width, 42);
       y += 50;
       return;
     }
-    Label(L"候选窗口预览", kMargin, y, width, 24, false, true);
+    Label(L"候选窗口配色预览", kMargin, y, width, 24, false, true);
     y += 28;
     size_t active = SelectedTheme();
     if (active < themes_.size()) {
@@ -4375,6 +4469,7 @@ class SettingsCenter {
   std::vector<SchemaChoice> schemas_, compiled_;
   std::vector<std::string> selected_, original_selection_;
   std::vector<ThemeChoice> themes_;
+  std::optional<weasel::UIStyle> font_override_;
   std::array<std::string, 2> themes_selected_, themes_original_;
   std::map<std::string, RuntimePage> runtime_;
   std::set<std::string> expanded_schemas_;
