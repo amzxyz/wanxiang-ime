@@ -10,7 +10,7 @@ import java.util.Locale
  * Connection settings for the WebDAV collection that mirrors the Rime `sync` directory.
  *
  * [baseUrl] is what the server root (or a user collection) is, [remoteDir] is the directory
- * created below it, e.g. `https://example.com/dav/` + `中州鹅/rime-sync`.
+ * created below it, e.g. `https://example.com/dav/` + `万象拼音/rime-sync`.
  */
 data class WebDavConfig(
     val baseUrl: String,

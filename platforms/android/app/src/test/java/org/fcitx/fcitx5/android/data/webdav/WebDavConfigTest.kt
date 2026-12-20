@@ -12,12 +12,12 @@ class WebDavConfigTest {
     fun rootUrlKeepsBasePathAndEncodesEverySegment() {
         val config = WebDavConfig(
             baseUrl = "https://example.com/dav/",
-            remoteDir = "中州鹅/rime sync",
+            remoteDir = "万象拼音/rime sync",
             username = "user",
             password = "pass"
         )
         assertEquals(
-            "https://example.com/dav/%E4%B8%AD%E5%B7%9E%E9%B9%85/rime%20sync/",
+            "https://example.com/dav/%E4%B8%87%E8%B1%A1%E6%8B%BC%E9%9F%B3/rime%20sync/",
             config.rootUrl
         )
     }
@@ -58,12 +58,12 @@ class WebDavConfigTest {
 
     @Test
     fun relativePathOfIgnoresPercentEscapeHexCaseOnly() {
-        val config = WebDavConfig("https://example.com/dav/", "中州鹅/sync", "", "")
+        val config = WebDavConfig("https://example.com/dav/", "万象拼音/sync", "", "")
         assertEquals(
             "device/file.txt",
-            config.relativePathOf("/dav/%e4%b8%ad%e5%b7%9e%e9%b9%85/sync/device/file.txt")
+            config.relativePathOf("/dav/%e4%b8%87%e8%b1%a1%e6%8b%bc%e9%9f%b3/sync/device/file.txt")
         )
-        assertNull(config.relativePathOf("/dav/%e4%b8%ad%e5%b7%9e%e9%b9%85/SYNC/device/file.txt"))
+        assertNull(config.relativePathOf("/dav/%e4%b8%87%e8%b1%a1%e6%8b%bc%e9%9f%b3/SYNC/device/file.txt"))
     }
 
     @Test

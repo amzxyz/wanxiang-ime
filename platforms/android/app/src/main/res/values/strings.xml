@@ -1363,7 +1363,7 @@
     <string name="webdav_sync_server_label">Server URL</string>
     <string name="webdav_sync_server_hint">e.g. https://example.com/dav/</string>
     <string name="webdav_sync_remote_dir_label">Remote folder</string>
-    <string name="webdav_sync_remote_dir_hint">e.g. ZhongzhouGoose/rime-sync</string>
+    <string name="webdav_sync_remote_dir_hint">e.g. 万象拼音/rime-sync</string>
     <string name="webdav_sync_username_label">Username</string>
     <string name="webdav_sync_username_hint">Enter your WebDAV account</string>
     <string name="webdav_sync_password_label">Password / app password</string>

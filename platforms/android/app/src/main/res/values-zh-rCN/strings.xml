@@ -1359,7 +1359,7 @@
     <string name="webdav_sync_server_label">服务器地址</string>
     <string name="webdav_sync_server_hint">例如 https://example.com/dav/</string>
     <string name="webdav_sync_remote_dir_label">远端目录</string>
-    <string name="webdav_sync_remote_dir_hint">例如 中州鹅/rime-sync</string>
+    <string name="webdav_sync_remote_dir_hint">例如 万象拼音/rime-sync</string>
     <string name="webdav_sync_username_label">用户名</string>
     <string name="webdav_sync_username_hint">填写 WebDAV 账号</string>
     <string name="webdav_sync_password_label">密码 / 应用密码</string>
