@@ -300,6 +300,8 @@ button, .file-button {
   border-radius: 4px;
   padding: clamp(5px, 0.8vh, 8px) clamp(6px, 1.2vh, 12px);
   cursor: pointer;
+  /* <button> 的 UA 默认字体是 Arial 13.33px，而 label.file-button 继承正文；统一成正文的字体与字号。 */
+  font: inherit;
 }
 
 summary {
@@ -1410,6 +1412,11 @@ input[type="checkbox"] {
 .schema-binding-status {
   margin-top: 0;
   align-self: center;
+}
+
+/* summary 与下方工具栏之间原来没有间距，而工具栏下面有 14px；给上方补上同样的间距。 */
+#schema-binding-card .toolbar {
+  margin-top: 14px;
 }
 
 .chip-list {
