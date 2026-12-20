@@ -65,9 +65,7 @@ struct Fake {
     std::string schema = "test", schemaName = "Test";
     // Ordered regardless of schema_list order: user.yaml restores the previously selected one.
     std::vector<std::pair<std::string, std::string>> schemas{{"test", "Test"}};
-    std::string dictionary = "test", stagingDirectory, prebuiltDirectory, syncDirectory = "user/sync";
-    // EVO prism fixture: input_types group, translator prism/prisms and the algebra map.
-    bool inputTypesPresent = false, enabledPresent = false, resetPresent = false;
+    std::string syncDirectory = "user/sync";
     std::vector<std::pair<std::string, std::string>> inputOptions;
     std::string rawInput;
     size_t rawCaret = 0;
