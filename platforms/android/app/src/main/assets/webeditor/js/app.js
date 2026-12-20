@@ -12300,7 +12300,7 @@
     }
     if (imeLayoutSaving) return;
     if (!Object.hasOwn(state.layout, "default") || baseNames().length !== 1) {
-      throw new Error("当前只能保存一个键盘，请导入单键盘 JSON 或使用键盘库导入");
+      throw new Error("当前只能保存一个键盘，请导入单键盘 JSON 或使用键盘组导入");
     }
     const { json } = currentLayoutQrPayload();
     const uppercaseLetters = state.layoutUppercaseLetters;
@@ -12537,12 +12537,12 @@
         try { parsed = JSON.parse(text); } catch (err) { throw new Error(`不是有效 JSON：${err.message}`); }
         const incoming = parsed && parsed.library && Array.isArray(parsed.library.layouts) ? parsed.library.layouts : null;
         if (!incoming) throw new Error("不是 KeyboardLibrary.json（需要 version 2 的 library.layouts）");
-        if (!incoming.length) throw new Error("键盘库文件里没有键盘");
+        if (!incoming.length) throw new Error("键盘组文件里没有键盘");
         const existingIds = new Set(keyboardLibraryLayouts().map((layout) => layout.id));
         const replaced = incoming.filter((layout) => existingIds.has(layout.id)).length;
         const added = incoming.length - replaced;
         const names = incoming.slice(0, 8).map((layout) => layout.name || layout.id).join("、");
-        if (!confirm(`导入键盘库「${file.name}」？\n将新增 ${added} 个键盘、替换 ${replaced} 个同 id 键盘；其它键盘保持不变。\n${names}${incoming.length > 8 ? " …" : ""}`)) return;
+        if (!confirm(`导入键盘组「${file.name}」？\n将新增 ${added} 个键盘、替换 ${replaced} 个同 id 键盘；其它键盘保持不变。\n${names}${incoming.length > 8 ? " …" : ""}`)) return;
         keyboardLibraryData = await imeApiRequest("/api/v1/keyboard/library/import", {
           method: "POST",
           body: JSON.stringify({ json: text })
@@ -12554,9 +12554,9 @@
         if (group) el("keyboard-library-export-select").value = group.id;
         const keyboardId = group ? keyboardGroupMemberIds(group)[0] : selectedKeyboardLayoutId;
         if (keyboardId) await loadLayoutFromIme(keyboardId);
-        setStatus("keyboard-library-transfer-status", `已导入键盘库：新增 ${added} 个、替换 ${replaced} 个键盘`, "ok");
+        setStatus("keyboard-library-transfer-status", `已导入键盘组：新增 ${added} 个、替换 ${replaced} 个键盘`, "ok");
       } catch (e) {
-        setStatus("keyboard-library-transfer-status", `导入键盘库失败：${e.message}`, "err");
+        setStatus("keyboard-library-transfer-status", `导入键盘组失败：${e.message}`, "err");
       } finally {
         if (input) input.value = "";
       }
@@ -12608,7 +12608,7 @@
     try {
       await refreshKeyboardLibrary();
     } catch (e) {
-      setStatus("layout-json-status", `自动读取 IME 键盘库失败：${e.message}`, "err");
+      setStatus("layout-json-status", `自动读取 IME 键盘组失败：${e.message}`, "err");
     }
     try {
       await loadLayoutFromIme();
