@@ -742,6 +742,9 @@
     popupImportRunning: false,
     iconThemeImportRunning: false,
     imeBridgeConnected: false,
+    imeLayoutId: "",
+    layoutUppercaseLetters: false,
+    initialLayoutUppercaseLetters: false,
     themeAssetUrlByPath: new Map(),
     draftAssetIdByUrl: new Map(),
     draftAssetById: new Map(),
@@ -4094,7 +4097,6 @@
         if (!key || typeof key !== "object" || Array.isArray(key)) {
           throw new Error(`布局 ${name} 第 ${ri + 1} 行第 ${ki + 1} 个按键不是对象`);
         }
-        if (keyTypes.includes(key.type)) normalizeKeyFieldsForType(key);
         if (key.rowHeightPercent != null) normalizeRowHeightKey(key);
       });
     });
@@ -4107,7 +4109,9 @@
     return (hasUpMacro || hasUpLabel) && !(hasDownMacro || hasDownLabel);
   }
 
-  const swipeBindingTypes = new Set(["MacroKey", "CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey", "BackspaceKey", "StickyModifierKey"]);
+  function supportsKeyActions(type) {
+    return type !== "PlaceholderKey";
+  }
   const hasSwipeMacro = value => Array.isArray(value?.macro) && value.macro.length > 0;
   const hasSwipeText = value => typeof value === "string" && value.trim() !== "";
   const swipePairs = type => [["swipeUp", "swipeDown", "swipe", hasSwipeMacro],
@@ -4126,7 +4130,7 @@
   }
 
   function ambiguousSwipe(key, type) {
-    return swipeBindingTypes.has(type) && swipeOrigin(key, null) === null &&
+    return supportsKeyActions(type) && swipeOrigin(key, null) === null &&
       swipePairs(type).some(([, , legacy, configured]) => configured(key[legacy]));
   }
 
@@ -4138,7 +4142,7 @@
   }
 
   function swappedSwipeFields(key, type, fallback) {
-    if (!swipeBindingTypes.has(type)) return null;
+    if (!supportsKeyActions(type)) return null;
     const pairs = swipePairs(type);
     if (!pairs.some(([up, down, legacy, configured]) => {
       if (!Object.hasOwn(key, up) && !Object.hasOwn(key, down)) return configured(key[legacy]);
@@ -4223,78 +4227,6 @@
     return changed;
   }
 
-  function normalizeKeyFieldsForType(key) {
-    const type = String(key?.type || "").trim();
-    const c = keyTypeCapabilities(type);
-    // NumPadKey accepts legacy/manual JSON with only a label (for example "2").
-    // Preserve that source before the generic non-label cleanup below.
-    const numpadSource = c.hasNumpadSym ? (key.sym ?? key.label) : null;
-    const numpadLabel = c.hasNumpadSym ? key.label : null;
-    if (!c.hasMainAlt) {
-      delete key.main;
-      delete key.alt;
-    }
-    if (!c.hasLabel) delete key.label;
-    if (!c.hasSubLabel) delete key.subLabel;
-    if (!c.hasDisplayText) delete key.displayText;
-    if (!c.hasSwipeLabel) {
-      delete key.swipeLabel;
-    } else if (type === "SpaceKey") {
-      // SpaceKey 只保留旧单槽语义：不读方向字段
-      delete key.swipeUpLabel;
-      delete key.swipeDownLabel;
-    }
-    if (!c.hasDirectionalSwipeLabels) {
-      delete key.swipeUpLabel;
-      delete key.swipeDownLabel;
-    }
-    if (!c.hasMacroLabels) {
-      delete key.altLabel;
-      delete key.longPressLabel;
-    }
-    if (!c.hasTapAction) delete key.tap;
-    // 方向性宏（app putDirectionalSwipeFields）：有方向宏时旧 swipe 已在迁移/保存时清掉，
-    // 这里只按类型清理；无方向线索的旧 swipe 保留（createKeyDef 运行时按符号方向决定）。
-    if (!c.hasSwipeAction) {
-      delete key.swipe;
-      delete key.swipeUp;
-      delete key.swipeDown;
-    } else if (!c.hasDirectionalSwipeActions) {
-      delete key.swipeUp;
-      delete key.swipeDown;
-    }
-    if (!c.hasLongPressAction && !(c.hasPopupReference && popupKeyReference(key.longPress))) delete key.longPress;
-    if (!c.hasNumpadSym) delete key.sym;
-    if (c.hasNumpadSym) {
-      // 与 app 一致：sym 规范化为键名（如 KP_2）；label 缺省时由 sym 反推显示字符
-      const resolved = resolveNumpadSymName(numpadSource) ??
-        (key.sym != null && String(key.sym).trim() ? key.sym : "KP_0");
-      key.sym = resolved;
-      // App 保留 label 与 sym 两个独立字段；不能把自定义键面强制改成数字。
-      key.label = typeof numpadLabel === "string" ? numpadLabel : numpadSymLabelByName[resolved] || "0";
-    }
-
-    // PlaceholderKey：transparent 仅在显式 false（画底）时保留；缺省 = 完全透明
-    // （app 序列化同样只在 false 时写 "transparent": false，字段缺失即默认形态）
-    if (type === "PlaceholderKey") {
-      if (key.transparent !== false) delete key.transparent;
-    } else {
-      delete key.transparent;
-    }
-    // 分体断点属于布局属性，App 同样允许把它放在占位键上。
-    if (key.splitAfter !== true) delete key.splitAfter;
-
-    const availableColorKeys = new Set();
-    availableColorFieldsForType(type).forEach((field) => {
-      availableColorKeys.add(field.customKey);
-      availableColorKeys.add(field.monetKey);
-    });
-    keyColorFields.forEach((field) => {
-      if (!availableColorKeys.has(field.customKey)) delete key[field.customKey];
-      if (!availableColorKeys.has(field.monetKey)) delete key[field.monetKey];
-    });
-  }
-
   function validateMeta(meta, name) {
     if (meta == null) return;
     if (typeof meta !== "object" || Array.isArray(meta)) throw new Error(`布局 ${name} 的 ${META_KEY} 必须是对象`);
@@ -4341,8 +4273,6 @@
         if (!key || typeof key !== "object" || Array.isArray(key)) {
           throw new Error(`布局 ${name} 的 ${AUX_BAR_KEY}.keys 第 ${ki + 1} 个按键不是对象`);
         }
-        migrateDirectionalSwipeFieldsForKey(key);
-        normalizeKeyFieldsForType(key);
         if (key.rowHeightPercent != null) normalizeRowHeightKey(key);
       });
       // TextKeyboard.parseAuxBarKeys 包装这一维数组为一行；旧网页的嵌套格式在导入时修复。
@@ -4481,50 +4411,41 @@
     if (!subs.includes(state.selectedSubmode)) state.selectedSubmode = subs[0] || DEFAULT_SUBMODE;
   }
 
-  // TextKeyboard.updateAlphabetKeys 在 CapsState.None 时把单字母 AlphabetKey 强制小写，
-  // 按住 Shift（CapsState.Once）才显示大写；MacroKey 的显式 displayText 不参与这个归一化。
-  function previewLetterCase(text) {
+  function previewLetterCase(text, literal = false) {
     const value = typeof text === "string" ? text : "";
     if (!/^[A-Za-z]$/.test(value)) return value;
-    return state.previewShift ? value.toUpperCase() : value.toLowerCase();
+    if (state.previewShift || state.layoutUppercaseLetters) return value.toUpperCase();
+    return literal ? value : value.toLowerCase();
   }
 
-  // 万象拼音的共键字母（如 18 键的 "w e"）存于 sharedLetters；App 会把它们当作键面文字。
-  function previewSharedLetterText(key) {
-    const letters = key?.sharedLetters;
-    if (!Array.isArray(letters) || letters.length < 2 || letters.length > 4) return "";
-    const normalized = [];
-    for (const item of letters) {
-      if (typeof item !== "string" || !/^[A-Za-z]$/.test(item)) return "";
-      const letter = item.toLowerCase();
-      if (normalized.includes(letter)) return "";
-      normalized.push(letter);
-    }
-    return normalized.join(" ");
+  function normalizeSharedLetters(letters) {
+    if (!Array.isArray(letters)) return null;
+    if (!letters.length) return [];
+    if (letters.length < 2 || letters.length > 4
+        || letters.some(letter => typeof letter !== "string" || !/^[A-Za-z]$/.test(letter))) return null;
+    const normalized = letters.map(letter => letter.toLowerCase());
+    return new Set(normalized).size === normalized.length ? normalized : null;
+  }
+
+  function customSharedMacroLabel(key, letters) {
+    const label = typeof key.label === "string" ? key.label : "";
+    return label.trim() && label !== letters.join(" ").toUpperCase() ? label : "";
   }
 
   function previewSharedLetterTitle(key) {
-    const shared = previewSharedLetterText(key);
-    if (!shared) return "";
-    if (key.type === "AlphabetKey") return state.previewShift ? shared.toUpperCase() : shared;
-    if (key.type === "MacroKey") {
-      const label = typeof key.label === "string" ? key.label : "";
-      // App 的 customSharedMacroLabel：自定义标签优先，但自动大写字样不算自定义。
-      if (label.trim() && label !== shared.toUpperCase()) return label;
-      return state.previewShift ? shared.toUpperCase() : shared;
-    }
-    return "";
+    if (!keyTypeCapabilities(key.type).hasSharedLetters) return "";
+    const letters = normalizeSharedLetters(key.sharedLetters);
+    if (!letters?.length) return "";
+    const label = key.type === "MacroKey" ? customSharedMacroLabel(key, letters) : "";
+    const shared = letters.join(" ");
+    return label || (state.previewShift || state.layoutUppercaseLetters ? shared.toUpperCase() : shared);
   }
 
   function previewTitleFromObj(key) {
     if (!key || typeof key !== "object") return "?";
     if (key.type === "AlphabetKey" || key.type === "MacroKey") {
       const display = keyFaceDisplayText(key);
-      if (display) {
-        // 显式 displayText 不参与 CapsState.None 的小写归一化（KeyDef.keepDisplayTextCase），
-        // 但 App 在 Shift 单次态仍会把单字母改写成大写。
-        return state.previewShift && /^[A-Za-z]$/.test(display) ? display.toUpperCase() : display;
-      }
+      if (display) return display;
       const shared = previewSharedLetterTitle(key);
       if (shared) return shared;
     }
@@ -4547,10 +4468,15 @@
       case "BackspaceKey": return "⌫";
       case "NumPadKey": return key.label || "0";
       case "MiniSpaceKey": return "␣";
-      case "AlphabetKey": return previewLetterCase(key.main || "?");
-      // MacroKey 的 label 是默认显示文本，App 只在显式 displayText 时保留原样；
-      // 未显式设置时和 AlphabetKey 一样受 Shift/Caps 归一化（见 TextKeyboard.updateAlphabetKeys）。
-      case "MacroKey": return previewLetterCase(key.label || "M");
+      case "AlphabetKey": {
+        const label = key.main || "?";
+        return key.tap && !/^[A-Za-z]$/.test(singleFcitxTapCode(key) || "")
+          ? label : previewLetterCase(label, key.literalMain === true);
+      }
+      case "MacroKey": {
+        const label = key.label || "M";
+        return /^[A-Za-z]$/.test(singleFcitxTapCode(key) || "") ? previewLetterCase(label) : label;
+      }
       default:
         return editorKeyLabel(key);
     }
@@ -4665,9 +4591,12 @@
     const result = { mode: "none", labels: [], moveMain: false, labelHeight, mainHeight, safeH, safeTop,
       mainBottomInset: labelHeight + 2 * scale };
     if (!key || prefs.showKeyAltLabels === false) return result;
-    // Read legacy labels through the same migration policy, without changing the document.
+    // Only branches that resolve an old slot into an explicit direction need this projection.
     const presentation = { ...key };
-    migrateDirectionalSwipeFieldsForKey(presentation);
+    if (key.type !== "AlphabetKey" && key.type !== "SpaceKey"
+        && [key.swipeUp, key.swipeDown, key.swipeUpLabel, key.swipeDownLabel].some(value => value != null)) {
+      migrateDirectionalSwipeFieldsForKey(presentation);
+    }
     const rawUp = presentation.swipeUpLabel;
     const rawDown = presentation.swipeDownLabel;
     const directional = rawUp != null || rawDown != null;
@@ -4999,15 +4928,9 @@
   }
 
   function letterFaceGroup(key) {
-    if (!key || explicitIconSlotOf(key) || (key.type !== "AlphabetKey" && key.type !== "MacroKey")) return null;
-    const visible = keyFaceDisplayText(key) || (key.type === "MacroKey" ? key.label : "");
-    if (typeof visible !== "string" || !/^[A-Za-z](?: ?[A-Za-z]){1,3}$/.test(visible)) return null;
-    const code = key.type === "MacroKey" ? singleFcitxTapCode(key) : key.main;
-    const letters = visible.replace(/ /g, "").toLowerCase();
-    const nineKey = typeof code === "string" && /^[2-9]$/.test(code)
-      ? ["abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"][Number(code) - 2] : null;
-    if (letters !== nineKey && letterIconSlotOfText(letters[0]) !== letterIconSlotOfText(code)) return null;
-    return [...letters].map(letterIconSlotOfText);
+    if (!key || explicitIconSlotOf(key) || !keyTypeCapabilities(key.type).hasSharedLetters) return null;
+    const letters = normalizeSharedLetters(key.sharedLetters);
+    return letters?.length ? letters.map(letterIconSlotOfText) : null;
   }
 
   function letterFacePair(key) {
@@ -5048,7 +4971,7 @@
   }
 
   function effectiveIconSlotOf(key) {
-    return explicitIconSlotOf(key) || automaticIconSlotOf(key);
+    return explicitIconSlotOf(key) || (letterFaceGroup(key) ? null : automaticIconSlotOf(key));
   }
 
   function iconThemeValueForSlot(slot) {
@@ -5502,12 +5425,6 @@
     }
     if (key.type === "SpaceKey") return "";
     if (key.type === "PlaceholderKey") return escapeHtml(key.main || "");
-    if (key.type === "MacroKey" && !key.displayText) {
-      return escapeHtml(previewSharedLetterTitle(key) || previewLetterCase(key.label || ""));
-    }
-    if (key.type === "AlphabetKey" && !key.displayText) {
-      return escapeHtml(previewSharedLetterTitle(key) || previewLetterCase(key.main || ""));
-    }
     return previewKeyFaceHtml(key);
   }
 
@@ -7377,34 +7294,54 @@
   }
 
   function keyTypeCapabilities(type) {
-    const displayTextTypes = new Set(["AlphabetKey", "MacroKey"]);
-    const swipeTypes = new Set(["LayoutSwitchKey", "SymbolKey", "CapsKey", "ReturnKey", "BackspaceKey", "StickyModifierKey"]);
-    // 方向性划动（app d156052b+4f0d6fb8）：普通键与宏键均支持上下分离；
-    // SpaceKey 只保留旧单槽 swipe/swipeLabel（f84084c3），不参与方向迁移。
-    const directionalTypes = swipeBindingTypes;
-    const labelTypes = new Set(["LayoutSwitchKey", "SymbolKey", "MacroKey", "StickyModifierKey"]);
+    const hasActions = supportsKeyActions(type);
+    const hasSharedLetters = type === "AlphabetKey" || type === "MacroKey";
+    const hasLegacySwipeLabel = ["CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey",
+      "BackspaceKey", "SpaceKey", "StickyModifierKey"].includes(type);
     return {
-      // PlaceholderKey：主=显示文本（可空，原样显示），副=副文本；无任何行为/弹出
       hasMainAlt: type === "AlphabetKey" || type === "PlaceholderKey",
       hasStaticMainAlt: type === "PlaceholderKey",
       hasTransparentBg: type === "PlaceholderKey",
-      hasLabel: labelTypes.has(type),
+      hasLabel: ["LayoutSwitchKey", "SymbolKey", "MacroKey", "SpaceKey", "StickyModifierKey"].includes(type),
       hasSubLabel: type === "LayoutSwitchKey",
       hasEditableSubLabel: false,
-      hasDisplayText: displayTextTypes.has(type),
-      hasSwipeLabel: swipeTypes.has(type) || type === "SpaceKey",
-      hasDirectionalSwipeLabels: directionalTypes.has(type),
+      hasDisplayText: hasSharedLetters,
+      hasSharedLetters,
+      hasSwipeLabel: hasLegacySwipeLabel,
+      hasDirectionalSwipeLabels: hasSharedLetters || hasLegacySwipeLabel,
       hasMacroLabels: type === "MacroKey",
-      hasTapAction: type === "MacroKey",
-      hasSwipeAction: type === "MacroKey" || swipeTypes.has(type) || type === "SpaceKey",
-      hasDirectionalSwipeActions: directionalTypes.has(type),
+      hasTapAction: hasActions,
+      hasSwipeAction: hasActions,
+      hasDirectionalSwipeActions: hasActions,
       hasSpaceSwipeAction: type === "SpaceKey",
-      hasLongPressAction: type === "MacroKey" || type === "StickyModifierKey",
-      hasPopupReference: type !== "PlaceholderKey",
-      // NumPadKey：数字符号下拉（label + sym）；LayoutSwitchKey：切换目标下拉（subLabel）
+      hasLongPressAction: hasActions,
+      hasPopupReference: hasActions,
       hasNumpadSym: type === "NumPadKey",
       hasSwitchTarget: type === "LayoutSwitchKey"
     };
+  }
+
+  function alphabetMainForEditing(key) {
+    const main = key.main || "";
+    return key.literalMain === true || !/^[A-Z]$/.test(main) ? main : main.toLowerCase();
+  }
+
+  function readSharedLettersField() {
+    return [...el("layout-key-shared-letters").value.replace(/[\s,，]/gu, "")];
+  }
+
+  function refreshSharedLettersHint() {
+    const input = el("layout-key-shared-letters");
+    const letters = normalizeSharedLetters(readSharedLettersField());
+    const hint = el("layout-key-shared-hint");
+    const invalid = letters === null;
+    input.setAttribute("aria-invalid", String(invalid));
+    hint.classList.toggle("err", invalid);
+    if (invalid) hint.textContent = "请填写 2–4 个不同的英文字母，或留空。";
+    else if (letters.length === 2) {
+      hint.textContent = `左滑发送 ${letters[0]}，右滑发送 ${letters[1]}。默认长按可选共键字母。`;
+    } else if (letters.length) hint.textContent = `默认长按可选 ${letters.join("、")}。`;
+    else hint.textContent = "按顺序填写 2–4 个字母，点按发送单独设置。";
   }
 
   function populateMainKeyFieldsFromDraft() {
@@ -7415,9 +7352,12 @@
     typeSelect.innerHTML = (keyTypes.includes(type) ? keyTypes : [...keyTypes, type]).map((t) =>
       `<option value="${escapeAttr(t)}">${escapeHtml(keyTypeLabel(t))}</option>`).join("");
     typeSelect.value = type;
-    el("layout-key-main").value = key.main || "";
+    el("layout-key-main").value = type === "AlphabetKey" ? alphabetMainForEditing(key) : key.main || "";
     el("layout-key-alt").value = key.alt || "";
-    el("layout-key-label").value = key.label || "";
+    const shared = normalizeSharedLetters(key.sharedLetters);
+    el("layout-key-shared-letters").value = shared?.join(" ") || "";
+    el("layout-key-label").value = type === "MacroKey" && shared?.length
+      ? customSharedMacroLabel(key, shared) : key.label || "";
     el("layout-key-sub-label").value = key.subLabel || "";
     el("layout-key-weight").value = key.weight == null ? "" : String(key.weight);
     el("layout-key-row-height").value = key.rowHeightPercent == null ? "" : String(key.rowHeightPercent);
@@ -7478,6 +7418,11 @@
     const subLabelInput = el("layout-key-sub-label");
     const weightInput = el("layout-key-weight");
     const rowHeightInput = el("layout-key-row-height");
+    el("layout-key-main-label").textContent = c.hasStaticMainAlt ? "主文本" : "点按发送";
+    const sharedRow = el("layout-key-shared-row");
+    sharedRow.hidden = !c.hasSharedLetters;
+    el("layout-key-shared-letters").disabled = sharedRow.hidden;
+    refreshSharedLettersHint();
     if (mainInput) mainInput.disabled = !c.hasMainAlt;
     if (altInput) altInput.disabled = !c.hasMainAlt;
     if (labelInput) labelInput.disabled = !c.hasLabel;
@@ -7508,36 +7453,6 @@
     if (labelsSummary) labelsSummary.hidden = !showLabels;
     if (macroSummary) macroSummary.hidden = !showMacro;
     if (composeSummary) composeSummary.hidden = inComposeEdit;
-    if (!keyTypes.includes(type) && type !== "StickyModifierKey") { syncMacroEventButtonsEnabled(type); return; }
-    if (!c.hasDisplayText && keyDialogState.draft) delete keyDialogState.draft.displayText;
-    if (!c.hasSubLabel && keyDialogState.draft) delete keyDialogState.draft.subLabel;
-    if (!c.hasSwipeLabel && keyDialogState.draft) delete keyDialogState.draft.swipeLabel;
-    if (keyDialogState.draft && (keyDialogState.draft.type === "SpaceKey" || !c.hasDirectionalSwipeLabels)) {
-      delete keyDialogState.draft.swipeUpLabel;
-      delete keyDialogState.draft.swipeDownLabel;
-    }
-    if (!c.hasMacroLabels && keyDialogState.draft) {
-      delete keyDialogState.draft.altLabel;
-      delete keyDialogState.draft.longPressLabel;
-    }
-    if (!c.hasTapAction && keyDialogState.draft) delete keyDialogState.draft.tap;
-    if (!c.hasSwipeAction && keyDialogState.draft) {
-      delete keyDialogState.draft.swipe;
-      delete keyDialogState.draft.swipeUp;
-      delete keyDialogState.draft.swipeDown;
-    } else if (keyDialogState.draft && !c.hasDirectionalSwipeActions) {
-      delete keyDialogState.draft.swipeUp;
-      delete keyDialogState.draft.swipeDown;
-    }
-    if (!c.hasLongPressAction && keyDialogState.draft && !(c.hasPopupReference && popupKeyReference(keyDialogState.draft.longPress))) delete keyDialogState.draft.longPress;
-    if (inComposeEdit && keyDialogState.draft) {
-      delete keyDialogState.draft.weight;
-      delete keyDialogState.draft.rowHeightPercent;
-      delete keyDialogState.draft.composeOverride;
-    }
-    if (inAuxBarEdit && keyDialogState.draft) {
-      delete keyDialogState.draft.weight;
-    }
     // 宏事件子按钮（点击/划动/长按的编辑与清空）的禁用态必须随类型即时同步：
     // 此前只在 openMacroDialog 打开时刷新，类型切换后残留上一次的禁用状态
     syncMacroEventButtonsEnabled(type);
@@ -7554,8 +7469,8 @@
       ["layout-key-macro-clear-swipe-up", c.hasDirectionalSwipeActions],
       ["layout-key-macro-edit-swipe-down", c.hasDirectionalSwipeActions],
       ["layout-key-macro-clear-swipe-down", c.hasDirectionalSwipeActions],
-      ["layout-key-macro-edit-swipe", c.hasSwipeAction && !c.hasDirectionalSwipeActions],
-      ["layout-key-macro-clear-swipe", c.hasSwipeAction && !c.hasDirectionalSwipeActions],
+      ["layout-key-macro-edit-swipe", c.hasSwipeAction],
+      ["layout-key-macro-clear-swipe", c.hasSwipeAction],
       ["layout-key-macro-edit-long-press", c.hasLongPressAction],
       ["layout-key-macro-clear-long-press", c.hasLongPressAction]
     ].forEach(([id, enabled]) => {
@@ -7654,6 +7569,23 @@
     const c = keyTypeCapabilities(type || "AlphabetKey");
     const main = el("layout-key-main").value;
     const alt = el("layout-key-alt").value;
+    const typeChanged = !!type && key.type !== type;
+    if (c.hasSharedLetters) {
+      const entered = readSharedLettersField();
+      const normalized = normalizeSharedLetters(entered);
+      if (entered.length || Object.hasOwn(key, "sharedLetters")) key.sharedLetters = normalized ?? entered;
+    } else if (typeChanged) {
+      delete key.sharedLetters;
+    }
+    if (type === "AlphabetKey") {
+      if (main.trim() !== main.trim().toLowerCase()) key.literalMain = true;
+    } else if (typeChanged) {
+      delete key.literalMain;
+    }
+    if (typeChanged && !c.hasTapAction) {
+      for (const field of ["tap", "swipe", "swipeUp", "swipeDown", "longPress", "swipeLabel",
+        "swipeUpLabel", "swipeDownLabel", "altLabel", "longPressLabel"]) delete key[field];
+    }
     const label = el("layout-key-label").value;
     const subLabel = el("layout-key-sub-label").value;
     const weightRaw = el("layout-key-weight").value.trim();
@@ -7784,32 +7716,27 @@
   function normalizeDraftForSaveByAppRules(key) {
     const type = String(key?.type || "").trim();
     if (!type) throw new Error("type 不能为空");
-    if (!keyTypes.includes(type)) return;
-    normalizeKeyFieldsForType(key);
+    if (keyTypeCapabilities(type).hasSharedLetters && Object.hasOwn(key, "sharedLetters")) {
+      const letters = normalizeSharedLetters(key.sharedLetters);
+      if (!letters) throw new Error("共键字母必须是 2–4 个不同的英文字母，或留空");
+      key.sharedLetters = letters;
+    }
     if (type === "AlphabetKey") {
       const main = String(key.main || "").trim();
       const alt = String(key.alt || "").trim();
-      if (!main) throw new Error("主字符不能为空");
-      if (!alt) throw new Error("副字符不能为空");
-      if (Array.from(main).length !== 1) throw new Error("主字符必须是单个字符");
-      if (Array.from(alt).length !== 1) throw new Error("副字符必须是单个字符");
-    }
-    if (type === "PlaceholderKey") {
-      // 主副字符都可留空（默认形态就是完全看不见的空白）；写了就按原样显示
-      if (!String(key.main || "").trim() && !String(key.alt || "").trim() && key.transparent !== false) {
-        // 全空且透明 = 纯占位，允许；不做额外校验
-      }
+      if (!main) throw new Error("点按发送不能为空");
+      if (main.length !== 1) throw new Error("点按发送必须是单个字符");
+      if (alt.length > 1) throw new Error("副字符最多为一个字符");
+      key.main = main;
+      if (main !== main.toLowerCase()) key.literalMain = true;
+      if (alt) key.alt = alt; else delete key.alt;
     }
     if (type === "MacroKey") {
-      const label = String(key.label || "").trim();
-      if (!label) throw new Error("标签不能为空");
-      const tapSteps = Array.isArray(key.tap?.macro) ? key.tap.macro : [];
-      if (!tapSteps.length) {
-        key.tap = { macro: [{ type: "text", text: "" }] };
-      }
-    }
-    if (state.composeNestedContext) {
-      delete key.composeOverride;
+      const shared = key.sharedLetters?.length > 0;
+      const tapSteps = readMacroStepsFromAction(key.tap);
+      if (shared && !tapSteps.length) throw new Error("共键按键需要设置点按发送");
+      if (!shared && !String(key.label || "").trim()) throw new Error("标签不能为空");
+      if (!tapSteps.length && !key.tap) key.tap = { macro: [{ type: "text", text: "" }] };
     }
   }
 
@@ -7821,6 +7748,7 @@
         const key = deepClone(keyDialogState.draft || {});
         normalizeRowHeightKey(key);
         normalizeDraftForSaveByAppRules(key);
+        keyDialogState.draft = key;
         finishComposeNestedEdit(true);
         return;
       }
@@ -7930,9 +7858,7 @@
     const longPressRow = el("layout-key-labels-long-press")?.closest(".form-row");
     const swipeUpRow = el("layout-key-labels-swipe-up")?.closest(".form-row");
     const swipeDownRow = el("layout-key-labels-swipe-down")?.closest(".form-row");
-    // 普通键的旧 swipeLabel 与新方向标签同屏：旧槽位仅作兼容显示，提示用户迁移；
-    // MacroKey 的旧 altLabel 同理（保存时按 4eae6539 规则迁移）。SpaceKey 只用旧槽位。
-    if (swipeRow) swipeRow.hidden = !c.hasSwipeLabel || (c.hasDirectionalSwipeLabels && key.type !== "SpaceKey");
+    if (swipeRow) swipeRow.hidden = !c.hasSwipeLabel || (key.type !== "SpaceKey" && !key.swipeLabel);
     // SpaceKey 互斥提示（app f84084c3）：开关默认开启=光标手势接管，划动动作不生效
     if (swipeRow && !swipeRow.hidden && key.type === "SpaceKey") {
       swipeRow.title = "仅在「划动空格键以移动光标」关闭时生效（该开关默认开启）";
@@ -7948,13 +7874,7 @@
     const key = keyDialogState.draft || {};
     const type = key.type || "AlphabetKey";
     const c = keyTypeCapabilities(type);
-    if (type === "SpaceKey") {
-      // SpaceKey 只用旧单槽（f84084c3）：方向输入框不参与，避免误写
-      const swipe = el("layout-key-labels-swipe").value.trim();
-      if (swipe) key.swipeLabel = swipe; else delete key.swipeLabel;
-      delete key.swipeUpLabel;
-      delete key.swipeDownLabel;
-    } else if (c.hasSwipeLabel) {
+    if (c.hasSwipeLabel) {
       const swipe = el("layout-key-labels-swipe").value.trim();
       if (swipe) key.swipeLabel = swipe; else delete key.swipeLabel;
     } else {
@@ -7978,11 +7898,7 @@
       if (down) key.swipeDownLabel = down; else delete key.swipeDownLabel;
       // 新旧标签不并存（与 app putDirectionalSwipeFields 一致）：
       // 一旦配了任一方向标签，就清掉旧标签，避免运行时歧义。
-      if (up || down) {
-        if (type === "MacroKey") delete key.altLabel;
-        else delete key.swipeLabel;
-      }
-      // MacroKey 的旧 altLabel 只读兼容：打开含旧标签的键时迁移提示由校验给出
+      if (up || down) delete key.swipeLabel;
     }
     keyDialogState.draft = key;
     refreshKeyDialogSummaries();
@@ -7998,14 +7914,11 @@
     setStatus("layout-key-macro-swipe-up-summary", formatMacroStepsSummary(readMacroStepsFromAction(key.swipeUp)), "");
     setStatus("layout-key-macro-swipe-down-summary", formatMacroStepsSummary(readMacroStepsFromAction(key.swipeDown)), "");
     setStatus("layout-key-macro-long-press-summary", popupKeyReference(key.longPress) ? `弹出菜单：${popupKeyReference(key.longPress)}（在主表单选择）` : formatMacroStepsSummary(readMacroStepsFromAction(key.longPress)), "");
-    // 方向性宏与旧单槽不并列显示：有方向宏时旧 swipe 行隐藏，只读提示迁移；
-    // 无方向宏时旧行显示并标注兼容态。SpaceKey 只用旧单槽。
+    // 尚未迁移的旧单槽仍可编辑。新动作直接选择上滑或下滑。
     const c = keyTypeCapabilities(key.type || "AlphabetKey");
     const legacyRow = el("layout-key-macro-swipe-row");
     if (legacyRow) {
-      legacyRow.hidden = c.hasDirectionalSwipeActions
-        ? (key.swipeUp != null || key.swipeDown != null)
-        : !c.hasSwipeAction;
+      legacyRow.hidden = !c.hasSwipeAction || !key.swipe || key.swipeUp != null || key.swipeDown != null;
       // SpaceKey 互斥提示（app f84084c3）：开关开（默认）时光标手势接管，划动动作不生效
       const legacySummary = el("layout-key-macro-swipe-summary");
       if (legacySummary && c.hasSpaceSwipeAction) {
@@ -8230,7 +8143,7 @@
     const original = keyDialogState.draft || {};
     const key = fromGroup ? macroDirectionFields(original) : original;
     if (!key || (fromGroup && key.type !== "MacroKey")) return;
-    // 方向性事件：swipeUp/swipeDown；旧单槽 swipe 仅 SpaceKey 与无方向键保留
+    // 新方向动作和存量的单槽动作使用各自的字段。
     const actionKey = eventName === "tap" ? "tap"
       : eventName === "swipeUp" ? "swipeUp"
       : eventName === "swipeDown" ? "swipeDown"
@@ -9209,8 +9122,12 @@
   function startComposeNestedEdit() {
     updateDraftFromMainFields();
     const parentDraft = keyDialogState.draft || {};
-    const composeDraft = deepClone(parentDraft.composeOverride || { type: parentDraft.type || "AlphabetKey" });
+    const composeDraft = deepClone(parentDraft.composeOverride || parentDraft);
     delete composeDraft.composeOverride;
+    delete composeDraft.weight;
+    delete composeDraft.rowHeightPercent;
+    delete composeDraft.splitAfter;
+    delete composeDraft.splitRowDisabled;
     if (parentDraft.independentColor && composeDraft.independentColor == null) {
       composeDraft.independentColor = true;
     }
@@ -9818,17 +9735,23 @@
     }
   }
 
+  function layoutJsonDraftKey() {
+    return state.imeLayoutId ? `${LAYOUT_JSON_DRAFT_KEY}:${state.imeLayoutId}` : LAYOUT_JSON_DRAFT_KEY;
+  }
+
   function persistLayoutJsonDraft() {
     try {
-      if (layoutJsonDraft === null) localStorage.removeItem(LAYOUT_JSON_DRAFT_KEY);
-      else localStorage.setItem(LAYOUT_JSON_DRAFT_KEY, layoutJsonDraft);
+      const key = layoutJsonDraftKey();
+      if (layoutJsonDraft === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, layoutJsonDraft);
     } catch (_) {
       setStatus("layout-json-status", "JSON 草稿无法缓存，请保持页面打开并复制备份。", "err");
     }
   }
 
   function restoreLayoutJsonDraft() {
-    try { layoutJsonDraft = localStorage.getItem(LAYOUT_JSON_DRAFT_KEY); } catch (_) {}
+    layoutJsonDraft = null;
+    try { layoutJsonDraft = localStorage.getItem(layoutJsonDraftKey()); } catch (_) {}
     if (layoutJsonDraft === null) return;
     el("layout-json-card").open = true;
     state.suppressLayoutJsonInput = true;
@@ -10027,6 +9950,7 @@
       ensureSelection();
       renderSelectors();
       renderLayoutEditor();
+      renderImeLayoutControls();
       renderLayoutPreview();
       syncLayoutJsonFromState();
       updateQrUi();
@@ -10124,6 +10048,7 @@
     el("layout-swipe-menu-close").addEventListener("click", () => el("layout-swipe-menu").close());
     el("layout-swipe-menu").addEventListener("close", () => { swipeMenuSession = null; });
     el("layout-key-swipe-menu").addEventListener("click", openFullKeySwipeMenu);
+    el("layout-key-shared-letters").addEventListener("input", refreshSharedLettersHint);
     el("layout-row-settings-cancel").addEventListener("click", () => el("layout-row-settings-dialog").close());
     el("layout-row-settings-keep-together").addEventListener("change", () => {
       el("layout-row-settings-boundary").disabled = !!state.editingSplit && el("layout-row-settings-keep-together").checked;
@@ -10145,6 +10070,7 @@
     // layout-add-submode and layout-delete-submode controls removed from DOM; listeners omitted
     el("layout-reset").addEventListener("click", () => {
       state.layout = deepClone(state.initialLayout);
+      state.layoutUppercaseLetters = state.initialLayoutUppercaseLetters;
       state.selectedBase = baseNames()[0] || "default";
       state.selectedSubmode = DEFAULT_SUBMODE;
       syncLayoutUiFromState();
@@ -10156,7 +10082,9 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
+        const target = state.imeLayoutId;
         const parsed = normalizeLayoutObject(JSON.parse(await file.text()));
+        if (target !== state.imeLayoutId) throw new Error("当前键盘已切换，请重新选择导入文件");
         state.layout = parsed;
         state.selectedBase = baseNames()[0] || "default";
         state.selectedSubmode = DEFAULT_SUBMODE;
@@ -12127,35 +12055,19 @@
     }
   }
 
-  function getSelectedImeLayoutProfile() {
-    if (selectedKeyboardLayoutId) return selectedKeyboardLayoutId;
-    const fallback = el("layout-profile");
-    return typeof fallback?.value === "string" ? fallback.value.trim() : "";
-  }
-
-  function setSelectedImeLayoutProfile(profile) {
-    const value = String(profile || "").trim();
-    if (value) selectedKeyboardLayoutId = value;
-    const shareInput = el("layout-profile");
-    if (shareInput) shareInput.value = value;
-    syncKeyboardChoiceFromLayout(selectedKeyboardLayoutId);
-    renderKeyboardSelectors();
-  }
-
-  function keyboardLayoutLabel(layout) {
-    if (!layout) return "";
-    const role = ({ CHINESE: "中文", ENGLISH: "英文", NUMBER: "数字", SYMBOL: "符号", FUNCTION: "功能" })[layout.role] || layout.role || "";
-    const name = String(layout.name || layout.id || "");
-    const alias = layout.alias ? ` · ${layout.alias}` : "";
-    return role ? `${name}${alias}（${role}）` : `${name}${alias}`;
-  }
-
+  const keyboardRoleLabels = { CHINESE: "中文", ENGLISH: "英文", NUMBER: "数字", SYMBOL: "符号", FUNCTION: "功能" };
   let keyboardLibraryData = null;
-  // 来自 Rime 当前实际方案的绑定条目（由 /api/v1/keyboard/schemes 动态读取）。
   let rimeSchemaBindings = [];
   let selectedKeyboardLayoutId = "";
-  let keyboardGroupChoice = "";
-  const KEYBOARD_STANDALONE_GROUP = "__standalone__";
+  let pendingImeLayoutLoad = null;
+  let imeLayoutSaving = false;
+  let imeLayoutSupportsUppercase = false;
+
+  function keyboardLayoutLabel(layout) {
+    const name = String(layout.name || layout.id || "");
+    const alias = layout.alias && layout.alias !== name ? ` · ${layout.alias}` : "";
+    return `${name}${alias}`;
+  }
 
   function keyboardLibraryLayouts() {
     return Array.isArray(keyboardLibraryData?.layouts) ? keyboardLibraryData.layouts : [];
@@ -12163,118 +12075,79 @@
 
   function keyboardLibraryGroups() {
     return keyboardLibraryLayouts()
-      .filter((layout) => layout.isGroup)
-      .sort((a, b) => (String(a.name) + String(a.alias)).localeCompare(String(b.name) + String(b.alias)));
+      .filter(layout => layout.isGroup)
+      .sort((a, b) => keyboardLayoutLabel(a).localeCompare(keyboardLayoutLabel(b), "zh"));
   }
 
-  function keyboardGroupTitle(group) {
-    return `${group.name}${group.alias ? ` · ${group.alias}` : ""}`;
+  function keyboardGroupMemberIds(group) {
+    const { mainId, englishId, numberId, symbolId } = group.companions || {};
+    return [mainId || group.id, englishId, numberId, symbolId].filter(Boolean);
   }
 
-  // 键盘组的成员键盘：中文主键盘、英文/数字/符号成员（与 App 键盘库同一套 companions 关系）。
-  function keyboardGroupMemberOptions(group) {
-    if (!group) return [];
-    const byId = new Map(keyboardLibraryLayouts().map((layout) => [layout.id, layout]));
-    const companions = group.companions || {};
-    const options = [];
-    const append = (label, id) => {
-      const layout = byId.get(id);
-      if (!layout) return;
-      options.push({
-        id: layout.id,
-        text: `${label} · ${layout.name}${layout.alias ? ` · ${layout.alias}` : ""}`
-      });
-    };
-    append("中文键盘", companions.mainId || group.id);
-    append("英文键盘", companions.englishId);
-    append("数字键盘", companions.numberId);
-    const symbol = byId.get(companions.symbolId);
-    if (symbol && symbol.role === "SYMBOL") append("符号键盘", companions.symbolId);
-    else if (companions.symbolId && companions.symbolId === (keyboardLibraryData?.symbolPickerId || "builtin-symbol-picker")) {
-      options.push({ id: "", disabled: true, text: "符号键盘 · 内置符号面板（不可编辑）" });
-    }
-    return options;
-  }
-
-  function keyboardChoiceOptions() {
-    if (keyboardGroupChoice === KEYBOARD_STANDALONE_GROUP) {
-      return keyboardLibraryLayouts()
-        .filter((layout) => !layout.isGroup)
-        .map((layout) => ({ id: layout.id, text: keyboardLayoutLabel(layout) || layout.id }));
-    }
-    const group = keyboardLibraryGroups().find((candidate) => candidate.id === keyboardGroupChoice) || null;
-    return keyboardGroupMemberOptions(group);
-  }
-
-  function syncKeyboardGroupChoice() {
-    const groups = keyboardLibraryGroups();
-    if (keyboardGroupChoice === KEYBOARD_STANDALONE_GROUP) return;
-    if (groups.some((group) => group.id === keyboardGroupChoice)) return;
-    keyboardGroupChoice = groups[0]?.id || KEYBOARD_STANDALONE_GROUP;
-  }
-
-  function syncKeyboardChoiceFromLayout(layoutId) {
-    if (!layoutId) return;
-    const layouts = keyboardLibraryLayouts();
-    // 多个组可能共用同一成员（如英文26键）；当前组已包含该键盘时不要跳去别的组。
-    const currentGroup = keyboardLibraryGroups().find((candidate) => candidate.id === keyboardGroupChoice);
-    if (keyboardGroupChoice === KEYBOARD_STANDALONE_GROUP) {
-      if (layouts.some((layout) => layout.id === layoutId && !layout.isGroup)) return;
-    } else if (currentGroup
-      && keyboardGroupMemberOptions(currentGroup).some((option) => !option.disabled && option.id === layoutId)) {
-      return;
-    }
-    const group = keyboardLibraryGroups()
-      .find((candidate) => keyboardGroupMemberOptions(candidate).some((option) => !option.disabled && option.id === layoutId));
-    if (group) keyboardGroupChoice = group.id;
-    else if (layouts.some((layout) => layout.id === layoutId)) keyboardGroupChoice = KEYBOARD_STANDALONE_GROUP;
+  function renderImeLayoutControls() {
+    const ready = !pendingImeLayoutLoad && !imeLayoutSaving
+      && !!state.imeLayoutId && state.imeLayoutId === selectedKeyboardLayoutId;
+    el("layout-ime-save").disabled = !ready;
+    el("layout-ime-load").disabled = !IME_API_BASE || imeLayoutSaving;
+    el("layout-keyboard-select").disabled = imeLayoutSaving;
+    const uppercase = el("layout-uppercase-letters");
+    el("layout-uppercase-row").hidden = !imeLayoutSupportsUppercase;
+    uppercase.checked = state.layoutUppercaseLetters;
+    uppercase.disabled = !ready;
+    el("layout-reset").textContent = state.imeLayoutId ? "恢复已读取的布局" : "重置示例";
   }
 
   function renderKeyboardSelectors() {
-    const groupSelect = el("layout-group-select");
-    const keyboardSelect = el("layout-keyboard-select");
-    if (!groupSelect || !keyboardSelect) return;
-    if (!keyboardLibraryData) return;
-    syncKeyboardGroupChoice();
-    const groups = keyboardLibraryGroups();
-    groupSelect.innerHTML = groups
-      .map((group) => `<option value="${escapeAttr(group.id)}">${escapeHtml(keyboardGroupTitle(group))}</option>`)
-      .join("") + `<option value="${KEYBOARD_STANDALONE_GROUP}">独立键盘</option>`;
-    groupSelect.value = keyboardGroupChoice;
-
-    const options = keyboardChoiceOptions();
-    keyboardSelect.innerHTML = options
-      .map((option) => `<option value="${escapeAttr(option.id || "")}"${option.disabled ? " disabled" : ""}>${escapeHtml(option.text)}</option>`)
-      .join("");
-    const available = options.filter((option) => !option.disabled && option.id);
-    if (!available.some((option) => option.id === selectedKeyboardLayoutId)) {
-      selectedKeyboardLayoutId = available[0]?.id || "";
+    const select = el("layout-keyboard-select");
+    if (keyboardLibraryData) {
+      const groups = keyboardLibraryGroups();
+      const memberIds = new Set(groups.flatMap(keyboardGroupMemberIds));
+      const layouts = keyboardLibraryLayouts().filter(layout => !layout.isGroup || memberIds.has(layout.id));
+      layouts.sort((a, b) => keyboardLayoutLabel(a).localeCompare(keyboardLayoutLabel(b), "zh"));
+      if (!layouts.some(layout => layout.id === selectedKeyboardLayoutId) && !pendingImeLayoutLoad) {
+        selectedKeyboardLayoutId = layouts.find(layout => layout.id === state.imeLayoutId)?.id || layouts[0]?.id || "";
+      }
+      select.innerHTML = Object.entries(keyboardRoleLabels).map(([role, label]) => {
+        const entries = layouts.filter(layout => layout.role === role);
+        if (!entries.length) return "";
+        const options = entries.map(layout => `<option value="${escapeAttr(layout.id)}">${escapeHtml(keyboardLayoutLabel(layout))}</option>`);
+        return `<optgroup label="${label}">${options.join("")}</optgroup>`;
+      }).join("");
+      select.value = selectedKeyboardLayoutId;
+      el("keyboard-library-picker").hidden = !layouts.length;
+      const usage = groups.filter(group => keyboardGroupMemberIds(group).includes(selectedKeyboardLayoutId));
+      el("layout-keyboard-groups").textContent = usage.length
+        ? `使用此键盘：${usage.map(keyboardLayoutLabel).join("、")}`
+        : selectedKeyboardLayoutId ? "暂未被键盘组引用" : "";
+      const exportSelect = el("keyboard-library-export-select");
+      const previous = exportSelect.value;
+      exportSelect.innerHTML = groups.map(group =>
+        `<option value="${escapeAttr(group.id)}">${escapeHtml(keyboardLayoutLabel(group))}</option>`).join("");
+      exportSelect.value = groups.find(group => group.id === previous)?.id || usage[0]?.id || groups[0]?.id || "";
+      el("keyboard-library-transfer").hidden = false;
+      el("keyboard-library-export-group").disabled = !groups.length;
     }
-    keyboardSelect.value = selectedKeyboardLayoutId;
+    renderImeLayoutControls();
   }
 
   async function loadKeyboardSelection(layoutId) {
     if (!layoutId) return;
-    selectedKeyboardLayoutId = layoutId;
-    renderKeyboardSelectors();
     try {
       await loadLayoutFromIme(layoutId);
     } catch (e) {
-      reportLayoutImeResult(`读取失败：${e.message}`, "err");
+      const previous = keyboardLibraryLayouts().find(layout => layout.id === state.imeLayoutId);
+      const current = previous ? `，当前仍显示「${keyboardLayoutLabel(previous)}」` : "";
+      reportLayoutImeResult(`读取失败${current}：${e.message}`, "err");
     }
   }
 
   function initKeyboardSelectors() {
-    el("layout-group-select")?.addEventListener("change", async () => {
-      keyboardGroupChoice = el("layout-group-select").value;
-      const first = keyboardChoiceOptions().find((option) => !option.disabled && option.id);
-      if (!first) return;
-      await loadKeyboardSelection(first.id);
-    });
-    el("layout-keyboard-select")?.addEventListener("change", async () => {
-      const value = el("layout-keyboard-select").value;
-      if (!value) return;
-      await loadKeyboardSelection(value);
+    const select = el("layout-keyboard-select");
+    select.addEventListener("change", () => { void loadKeyboardSelection(select.value); });
+    el("layout-uppercase-letters").addEventListener("change", event => {
+      state.layoutUppercaseLetters = event.target.checked;
+      renderLayoutPreview();
+      scheduleHistoryCommit();
     });
   }
 
@@ -12325,7 +12198,7 @@
       groups.forEach((group) => {
         const option = document.createElement("option");
         option.value = group.id;
-        option.textContent = keyboardGroupTitle(group);
+        option.textContent = keyboardLayoutLabel(group);
         select.appendChild(option);
       });
       select.value = entry.explicitGroupId || "";
@@ -12367,29 +12240,88 @@
   }
   function reportLayoutImeResult(message, mode, showInConnectionCard = true) {
     setStatus("layout-json-status", message, mode);
+    setStatus("workspace-feedback", message, mode);
     if (showInConnectionCard) setStatus("layout-ime-feedback", message, mode);
   }
 
-  async function loadLayoutFromIme(profileOverride = "", showInConnectionCard = false) {
-    const profile = String(profileOverride || getSelectedImeLayoutProfile() || "").trim();
-    const suffix = profile ? `?profile=${encodeURIComponent(profile)}` : "";
-    const payload = await imeApiRequest(`/api/v1/layout${suffix}`);
-    const raw = typeof payload.json === "string" ? payload.json : "{}";
-    state.layout = normalizeLayoutObject(JSON.parse(raw));
-    ensureSelection();
-    setSelectedImeLayoutProfile(payload.profile || profile || "");
-    syncLayoutUiFromState();
-    reportLayoutImeResult("已从 IME 读取布局", "ok", showInConnectionCard);
+  async function loadLayoutFromIme(profileOverride = "", showInConnectionCard = true) {
+    if (imeLayoutSaving) throw new Error("正在保存当前键盘");
+    const profile = profileOverride || selectedKeyboardLayoutId;
+    const query = profile ? `?profile=${encodeURIComponent(profile)}` : "";
+    const request = {};
+    pendingImeLayoutLoad = request;
+    selectedKeyboardLayoutId = profile;
+    renderKeyboardSelectors();
+    reportLayoutImeResult("正在读取键盘…", "", showInConnectionCard);
+    try {
+      const payload = await imeApiRequest(`/api/v1/layout${query}`);
+      if (pendingImeLayoutLoad !== request) return;
+      const loadedId = payload?.profile;
+      if (typeof loadedId !== "string" || !loadedId || (profile && loadedId !== profile)) {
+        throw new Error("输入法返回了其他键盘，请刷新键盘库");
+      }
+      if (typeof payload.json !== "string") throw new Error("输入法没有返回布局");
+      const layout = normalizeLayoutObject(JSON.parse(payload.json));
+      if (!Object.hasOwn(layout, "default")) throw new Error("布局缺少默认键面");
+      const switching = loadedId !== state.imeLayoutId;
+      if (switching) layoutWorkspace?.suspend();
+      state.layout = layout;
+      state.initialLayout = deepClone(layout);
+      state.imeLayoutId = loadedId;
+      selectedKeyboardLayoutId = loadedId;
+      imeLayoutSupportsUppercase = typeof payload.uppercaseLetters === "boolean";
+      const catalogLayout = keyboardLibraryLayouts().find(entry => entry.id === loadedId);
+      state.layoutUppercaseLetters = (payload.uppercaseLetters ?? catalogLayout?.uppercaseLetters) === true;
+      state.initialLayoutUppercaseLetters = state.layoutUppercaseLetters;
+      if (switching) {
+        state.selectedBase = "default";
+        state.selectedSubmode = DEFAULT_SUBMODE;
+        state.editingSplit = false;
+        state.previewSplit = false;
+        restoreLayoutJsonDraft();
+      }
+      el("layout-profile").value = loadedId;
+      syncLayoutUiFromState();
+      reportLayoutImeResult("已从 IME 读取布局", "ok", showInConnectionCard);
+    } catch (error) {
+      if (pendingImeLayoutLoad === request) throw error;
+    } finally {
+      if (pendingImeLayoutLoad === request) {
+        pendingImeLayoutLoad = null;
+        renderKeyboardSelectors();
+      }
+    }
   }
 
   async function saveLayoutToIme() {
-    const payload = currentLayoutQrPayload();
-    const profile = getSelectedImeLayoutProfile() || payload.profile || "";
-    await imeApiRequest("/api/v1/layout", {
-      method: "PUT",
-      body: JSON.stringify({ profile, json: payload.json })
-    });
-    reportLayoutImeResult(`布局已保存到 IME（${profile || "default"}）`, "ok");
+    const profile = state.imeLayoutId;
+    if (pendingImeLayoutLoad || !profile || profile !== selectedKeyboardLayoutId) {
+      throw new Error("请先成功读取要保存的键盘");
+    }
+    if (imeLayoutSaving) return;
+    if (!Object.hasOwn(state.layout, "default") || baseNames().length !== 1) {
+      throw new Error("当前只能保存一个键盘，请导入单键盘 JSON 或使用键盘库导入");
+    }
+    const { json } = currentLayoutQrPayload();
+    const uppercaseLetters = state.layoutUppercaseLetters;
+    const body = { profile, json };
+    if (imeLayoutSupportsUppercase && uppercaseLetters !== state.initialLayoutUppercaseLetters) {
+      body.uppercaseLetters = uppercaseLetters;
+    }
+    imeLayoutSaving = true;
+    renderImeLayoutControls();
+    try {
+      const saved = await imeApiRequest("/api/v1/layout", { method: "PUT", body: JSON.stringify(body) });
+      if (saved?.profile !== profile) throw new Error("输入法未确认保存当前键盘");
+      state.initialLayout = JSON.parse(json);
+      state.initialLayoutUppercaseLetters = saved.uppercaseLetters ?? uppercaseLetters;
+      state.layoutUppercaseLetters = state.initialLayoutUppercaseLetters;
+      renderLayoutPreview();
+      reportLayoutImeResult(`布局已保存到 IME（${profile}）`, "ok");
+    } finally {
+      imeLayoutSaving = false;
+      renderImeLayoutControls();
+    }
   }
 
   async function loadThemePrefsFromIme() {
@@ -12554,6 +12486,7 @@
       const node = el(id);
       if (node) node.disabled = !hasApi;
     });
+    renderImeLayoutControls();
     if (!hasApi) return;
     el("layout-ime-load")?.addEventListener("click", async () => {
       try {
@@ -12579,21 +12512,19 @@
     });
     el("keyboard-library-export-group")?.addEventListener("click", async () => {
       try {
-        if (!keyboardGroupChoice || keyboardGroupChoice === KEYBOARD_STANDALONE_GROUP) {
-          throw new Error("请先在「键盘组」下拉里选定一个键盘组");
-        }
-        const group = keyboardLibraryGroups().find((candidate) => candidate.id === keyboardGroupChoice);
-        if (!group) throw new Error("当前选择的键盘组不存在，请刷新后重试");
-        const payload = await imeApiRequest(`/api/v1/keyboard/library/export?group=${encodeURIComponent(keyboardGroupChoice)}`);
+        const groupId = el("keyboard-library-export-select").value;
+        const group = keyboardLibraryGroups().find(candidate => candidate.id === groupId);
+        if (!group) throw new Error("请选择要导出的键盘组");
+        const payload = await imeApiRequest(`/api/v1/keyboard/library/export?group=${encodeURIComponent(groupId)}`);
         if (!payload || typeof payload.json !== "string" || !payload.json.trim()) throw new Error("导出内容为空");
         const safeName = String(payload.name || group.name || "keyboard-group")
           .replace(/[\\/:*?"<>|]+/g, " ")
           .replace(/\s+/g, " ")
           .trim() || "keyboard-group";
         downloadFile(`${safeName}.KeyboardLibrary.json`, payload.json.endsWith("\n") ? payload.json : `${payload.json}\n`);
-        setStatus("workspace-feedback", `已导出键盘组：${group.name}（${payload.layoutCount || 0} 个键盘）`, "ok");
+        setStatus("keyboard-library-transfer-status", `已导出键盘组：${group.name}（${payload.layoutCount || 0} 个键盘）`, "ok");
       } catch (e) {
-        setStatus("workspace-feedback", `导出键盘组失败：${e.message}`, "err");
+        setStatus("keyboard-library-transfer-status", `导出键盘组失败：${e.message}`, "err");
       }
     });
     el("keyboard-library-import-file")?.addEventListener("change", async (event) => {
@@ -12618,15 +12549,14 @@
         });
         renderSchemaBindings();
         const importedGroup = incoming.find((layout) => layout.role === "CHINESE" && layout.companions);
-        if (importedGroup) {
-          keyboardGroupChoice = importedGroup.id;
-          selectedKeyboardLayoutId = importedGroup.companions.mainId || importedGroup.id;
-        }
         renderKeyboardSelectors();
-        if (selectedKeyboardLayoutId) await loadLayoutFromIme(selectedKeyboardLayoutId);
-        setStatus("workspace-feedback", `已导入键盘库：新增 ${added} 个、替换 ${replaced} 个键盘`, "ok");
+        const group = keyboardLibraryGroups().find(candidate => candidate.id === importedGroup?.id);
+        if (group) el("keyboard-library-export-select").value = group.id;
+        const keyboardId = group ? keyboardGroupMemberIds(group)[0] : selectedKeyboardLayoutId;
+        if (keyboardId) await loadLayoutFromIme(keyboardId);
+        setStatus("keyboard-library-transfer-status", `已导入键盘库：新增 ${added} 个、替换 ${replaced} 个键盘`, "ok");
       } catch (e) {
-        setStatus("workspace-feedback", `导入键盘库失败：${e.message}`, "err");
+        setStatus("keyboard-library-transfer-status", `导入键盘库失败：${e.message}`, "err");
       } finally {
         if (input) input.value = "";
       }
@@ -12670,6 +12600,7 @@
       const meta = await imeApiRequest("/api/v1/meta");
       if (meta.server !== "f5a-ime-bridge" || meta.apiVersion !== 1) throw new Error("未连接输入法");
       state.imeBridgeConnected = true;
+      if (!selectedKeyboardLayoutId && typeof meta.profile === "string") selectedKeyboardLayoutId = meta.profile;
     } catch (_) {
       setStatus("layout-qr-meta", "当前为本地编辑模式。可导入、编辑和导出文件；从输入法的网页编辑入口打开后可直接读写。", "");
       return;
@@ -12680,7 +12611,7 @@
       setStatus("layout-json-status", `自动读取 IME 键盘库失败：${e.message}`, "err");
     }
     try {
-      await loadLayoutFromIme(getSelectedImeLayoutProfile());
+      await loadLayoutFromIme();
     } catch (e) {
       setStatus("layout-json-status", `自动读取 IME 布局失败：${e.message}`, "err");
     }
@@ -14062,6 +13993,8 @@
     try {
       return JSON.stringify({
         layout: state.layout || {},
+        imeLayoutId: state.imeLayoutId,
+        layoutUppercaseLetters: state.layoutUppercaseLetters,
         popup: state.popupEntries || {},
         symbols: window.F5aSymbolPanel?.snapshot?.(),
         themes: (state.themeCatalog || []).map((t) => ({
@@ -14121,15 +14054,18 @@
     if (!snap || typeof snap !== "object") return false;
     history.restoring = true;
     try {
-      state.layout = snap.layout && typeof snap.layout === "object" ? snap.layout : state.layout;
-      if (snap.selectedBase && state.layout[snap.selectedBase]) {
-        state.selectedBase = snap.selectedBase;
-        state.selectedSubmode = snap.selectedSubmode && !isRows(state.layout[snap.selectedBase]) && state.layout[snap.selectedBase][snap.selectedSubmode]
-          ? snap.selectedSubmode
-          : submodeNames(state.selectedBase)[0] || DEFAULT_SUBMODE;
+      if ((snap.imeLayoutId || "") === state.imeLayoutId) {
+        state.layout = snap.layout && typeof snap.layout === "object" ? snap.layout : state.layout;
+        state.layoutUppercaseLetters = snap.layoutUppercaseLetters === true;
+        if (snap.selectedBase && state.layout[snap.selectedBase]) {
+          state.selectedBase = snap.selectedBase;
+          state.selectedSubmode = snap.selectedSubmode && !isRows(state.layout[snap.selectedBase]) && state.layout[snap.selectedBase][snap.selectedSubmode]
+            ? snap.selectedSubmode
+            : submodeNames(state.selectedBase)[0] || DEFAULT_SUBMODE;
+        }
+        state.editingSplit = snap.editingSplit === true && hasVariantRows(state.selectedBase, state.selectedSubmode);
+        state.previewSplit = typeof snap.previewSplit === "boolean" ? snap.previewSplit : state.editingSplit;
       }
-      state.editingSplit = snap.editingSplit === true && hasVariantRows(state.selectedBase, state.selectedSubmode);
-      state.previewSplit = typeof snap.previewSplit === "boolean" ? snap.previewSplit : state.editingSplit;
       if (snap.popup && typeof snap.popup === "object") state.popupEntries = snap.popup;
       if (snap.symbols) window.F5aSymbolPanel?.restore?.(snap.symbols);
       if (Array.isArray(snap.themes)) {
@@ -15045,7 +14981,7 @@
     initLayoutTab();
     if (window.createLayoutWorkspace) {
       layoutWorkspace = window.createLayoutWorkspace({
-        el, state, getRows, keyTypeCapabilities, keyTypeLabel, editorKeyLabel,
+        el, state, getRows, keyTypeCapabilities, keyTypeLabel, editorKeyLabel, alphabetMainForEditing,
         showSwipeMenu, equalLayoutValue,
         normalizeRowHeightKey, normalizeDraftForSaveByAppRules, setSplitRowDisabled,
         sync: syncLayoutUiFromState, openAdvanced: openKeyEditorDialog, renderPreview: renderLayoutPreview,

@@ -3,7 +3,7 @@
 
   // Unapplied edits are kept outside state.layout and its undo/export snapshots.
   window.createLayoutWorkspace = function (deps) {
-    const { el, state, getRows, keyTypeCapabilities, keyTypeLabel, editorKeyLabel,
+    const { el, state, getRows, keyTypeCapabilities, keyTypeLabel, editorKeyLabel, alphabetMainForEditing,
       normalizeRowHeightKey, normalizeDraftForSaveByAppRules, setSplitRowDisabled,
       sync, openAdvanced, renderPreview } = deps;
     const clone = value => JSON.parse(JSON.stringify(value));
@@ -19,7 +19,10 @@
     let restored = false;
     let persistTimer = null;
     let previewFrame = null;
-    const contextKey = () => JSON.stringify([state.selectedBase, state.selectedSubmode, !!state.editingSplit]);
+    const contextKey = () => {
+      const variant = [state.selectedBase, state.selectedSubmode, !!state.editingSplit];
+      return JSON.stringify(state.imeLayoutId ? [state.imeLayoutId, ...variant] : variant);
+    };
     const sessionKey = s => `${s.context}:${s.row}:${s.index}`;
     const valid = s => s && s.context === contextKey() && s.source === JSON.stringify(getRows());
     const dirty = () => !!session && (!!session.swipeDraft || session.destination !== session.index || Object.keys(session.values).length > 0);
@@ -42,6 +45,7 @@
 
     function draftKey() {
       const key = clone(session.swipeDraft || session.original);
+      if (key.type === "AlphabetKey") key.main = alphabetMainForEditing(key);
       for (const [prop, value] of Object.entries(session.values)) {
         if (!value.trim()) delete key[prop];
         else key[prop] = prop === "weight" || prop === "rowHeightPercent" ? Number(value) : value;
@@ -63,7 +67,7 @@
     }
 
     function renderTabs() {
-      // 新模型一次只编辑一块键盘（键盘组 → 键盘 下拉选择），没有多 base 的切换按钮。
+      // 网页通过键盘库选择一块键盘编辑，子布局保留在这块键盘里。
       const root = el("preview-layout-tabs");
       if (root) root.textContent = "";
     }
@@ -94,7 +98,8 @@
             : prop === "displayText" ? c.hasDisplayText && typeof key.displayText !== "object" : true;
           input.disabled = !visible;
           input.closest("label").hidden = !visible;
-          input.value = session.values[prop] ?? key[prop] ?? "";
+          const value = prop === "main" && key.type === "AlphabetKey" ? alphabetMainForEditing(key) : key[prop];
+          input.value = session.values[prop] ?? value ?? "";
         }
         const positions = keyPositions();
         const pos = positions.findIndex(p => p.row === session.row && p.index === session.index);

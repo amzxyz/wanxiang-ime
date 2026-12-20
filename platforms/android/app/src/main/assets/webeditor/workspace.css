@@ -74,9 +74,12 @@ html .preview-layout-tabs button[aria-pressed="true"] { background: var(--accent
 .workspace-file-actions .file-button input { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .workspace-file-actions .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .workspace-selectors { min-width: 0; }
-.workspace-commandbar .spinner-strip { display: flex; align-items: center; flex-wrap: wrap; max-width: 100%; border: 0; padding: 0; gap: 6px; }
+.keyboard-library-picker { min-width: 0; max-width: 100%; }
+#layout-keyboard-groups { margin: 2px 0 0; overflow-wrap: anywhere; }
+#layout-keyboard-groups:empty { display: none; }
+#layout-uppercase-row:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; }
 .selector-field { display: flex; align-items: center; min-width: 0; gap: 4px; font-size: 12px; }
-.workspace-commandbar select { max-width: 180px; min-width: 0; }
+.workspace-commandbar select { max-width: min(55vw, 300px); min-width: 0; }
 .workspace-commandbar .icon-button { width: auto; padding: 5px; }
 #layout-split-mode-row { margin: 0; font-size: 12px; }
 .workspace-feedback { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
@@ -119,7 +122,6 @@ html .preview-layout-tabs button[aria-pressed="true"] { background: var(--accent
   .inspector-actions button { min-height: 44px; }
   .workspace-file-actions { width: 100%; }
   .workspace-selectors { display: grid; width: 100%; }
-  .workspace-commandbar .spinner-strip { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto; align-items: end; }
   .selector-field { display: grid; }
   #layout-settings-card .form-grid-2 { grid-template-columns: minmax(0,1fr); }
   #layout-settings-card .form-inline { flex-wrap: wrap; }

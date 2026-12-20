@@ -295,16 +295,22 @@ object ImeWebEditorBridgeServer {
                 request.method == "GET" && path == "/api/v1/layout" -> {
                     val catalog = KeyboardLibraryStore.read()
                     val requested = query["profile"]?.trim().orEmpty()
-                    val layout = catalog.layouts[requested]
-                        ?: catalog.layouts[BuiltinLayoutCatalog.CHINESE_ID]
-                        ?: catalog.layouts.values.firstOrNull()
-                        ?: throw IllegalStateException("Keyboard library is empty")
+                    val layout = if (requested.isEmpty()) {
+                        catalog.layouts[BuiltinLayoutCatalog.CHINESE_ID]
+                            ?: catalog.layouts.values.firstOrNull()
+                            ?: throw IllegalStateException("Keyboard library is empty")
+                    } else {
+                        catalog.layouts[requested]
+                            ?: return writeResponse(output, 404, "Not Found", "text/plain; charset=utf-8",
+                                "unknown keyboard layout: $requested", extraHeaders = securityHeaders())
+                    }
                     val document = buildJsonObject { put("default", layout.content) }
                     writeJson(output, buildJsonObject {
                         put("ok", JsonPrimitive(true))
                         put("profile", JsonPrimitive(layout.id))
                         put("name", JsonPrimitive(layout.name))
                         put("role", JsonPrimitive(layout.role.name))
+                        put("uppercaseLetters", JsonPrimitive(layout.uppercaseLetters))
                         put("json", JsonPrimitive(json.encodeToString(document)))
                     })
                 }
@@ -323,10 +329,19 @@ object ImeWebEditorBridgeServer {
                     if (!KeyboardLibraryStore.validContent(content)) {
                         throw IllegalArgumentException("layout content has no valid rows")
                     }
-                    KeyboardLibraryStore.saveLayout(layout.copy(content = content), preserveCompanions = true)
+                    val uppercaseLetters = body["uppercaseLetters"]?.let { value ->
+                        (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+                            ?: throw IllegalArgumentException("uppercaseLetters must be a boolean")
+                    }
+                    val saved = layout.copy(
+                        content = content,
+                        uppercaseLetters = uppercaseLetters ?: layout.uppercaseLetters,
+                    )
+                    KeyboardLibraryStore.saveLayout(saved, preserveCompanions = true)
                     writeJson(output, buildJsonObject {
                         put("ok", JsonPrimitive(true))
-                        put("profile", JsonPrimitive(layout.id))
+                        put("profile", JsonPrimitive(saved.id))
+                        put("uppercaseLetters", JsonPrimitive(saved.uppercaseLetters))
                     })
                 }
                 request.method == "GET" && path == "/api/v1/keyboard/library" -> {
@@ -857,7 +872,7 @@ object ImeWebEditorBridgeServer {
             ?: ""
     }
 
-    private fun KeyboardLayoutDefinition.toWebJson(): JsonObject = buildJsonObject {
+    private fun KeyboardLayoutDefinition.toWebJson(catalog: KeyboardLayoutCatalog): JsonObject = buildJsonObject {
         put("id", JsonPrimitive(id))
         put("name", JsonPrimitive(name))
         put("role", JsonPrimitive(role.name))
@@ -865,12 +880,13 @@ object ImeWebEditorBridgeServer {
         put("author", JsonPrimitive(author))
         put("isGroup", JsonPrimitive(isGroup))
         put("uppercaseLetters", JsonPrimitive(uppercaseLetters))
-        companions?.let { c ->
+        if (isGroup) {
+            val resolved = catalog.companionsFor(this@toWebJson)
             put("companions", buildJsonObject {
-                put("mainId", c.mainId?.let { JsonPrimitive(it) } ?: JsonNull)
-                put("englishId", JsonPrimitive(c.englishId))
-                put("numberId", JsonPrimitive(c.numberId))
-                put("symbolId", JsonPrimitive(c.symbolId))
+                put("mainId", resolved.mainId?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("englishId", JsonPrimitive(resolved.englishId))
+                put("numberId", JsonPrimitive(resolved.numberId))
+                put("symbolId", JsonPrimitive(resolved.symbolId))
             })
         }
     }
@@ -882,7 +898,7 @@ object ImeWebEditorBridgeServer {
             .distinct().filter { it.isNotBlank() }
         return buildJsonObject {
             put("ok", JsonPrimitive(true))
-            put("layouts", kotlinx.serialization.json.JsonArray(catalog.layouts.values.map { it.toWebJson() }))
+            put("layouts", kotlinx.serialization.json.JsonArray(catalog.layouts.values.map { it.toWebJson(catalog) }))
             put("bindings", buildJsonObject { bindings.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
             put("schemaBindings", kotlinx.serialization.json.JsonArray(schemaIds.map { schemaId ->
                 val explicit = bindings[schemaId]?.takeIf { catalog.layouts[it]?.isGroup == true }

@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior.webeditor
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -67,23 +68,44 @@ class BridgePhoneSaveTest {
                 id = id,
                 name = "Bridge test keyboard",
                 role = KeyboardRole.CHINESE,
-                content = Json.parseToJsonElement("""[[{"type":"SpaceKey"}]]""")
+                content = Json.parseToJsonElement("""[[{"type":"SpaceKey"}]]"""),
+                uppercaseLetters = true,
             )
         )
         try {
             val session = ImeWebEditorBridgeServer.start()
-            val body = """{"profile":"$id","json":"{\"default\":[[{\"type\":\"Shift_L\"}]]}"}"""
+            val content = Json.parseToJsonElement(
+                """[[{"type":"AlphabetKey","main":"q","sharedLetters":["q","w"],"swipeDown":{"macro":[{"type":"edit","action":"copy"}]}}]]"""
+            )
+            val document = buildJsonObject { put("default", content) }
+            val body = buildJsonObject {
+                put("profile", JsonPrimitive(id))
+                put("json", JsonPrimitive(document.toString()))
+                put("uppercaseLetters", JsonPrimitive(false))
+            }.toString()
             assertTrue(request(session, "PUT", "/api/v1/layout", body).startsWith("HTTP/1.1 401"))
             val cookie = pair(session)
             val saved = request(session, "PUT", "/api/v1/layout", body, cookie)
             assertTrue(saved, saved.startsWith("HTTP/1.1 200"))
             val layout = KeyboardLibraryStore.read().layouts.getValue(id)
-            assertTrue(layout.content.toString().contains("Shift_L"))
+            assertEquals(content, layout.content)
+            assertFalse(layout.uppercaseLetters)
+            assertNotNull(layout.companions)
             val read = request(session, "GET", "/api/v1/layout?profile=$id", cookie = cookie)
             assertTrue(read.startsWith("HTTP/1.1 200"))
             val payload = Json.parseToJsonElement(read.substringAfter("\r\n\r\n")).jsonObject
             assertEquals(id, payload.getValue("profile").jsonPrimitive.content)
-            assertTrue(payload.getValue("json").jsonPrimitive.content.contains("Shift_L"))
+            assertEquals(document, Json.parseToJsonElement(payload.getValue("json").jsonPrimitive.content))
+            assertFalse(payload.getValue("uppercaseLetters").jsonPrimitive.boolean)
+            val legacyBody = buildJsonObject {
+                put("profile", JsonPrimitive(id))
+                put("json", JsonPrimitive(document.toString()))
+            }.toString()
+            val legacySave = request(session, "PUT", "/api/v1/layout", legacyBody, cookie)
+            assertTrue(legacySave, legacySave.startsWith("HTTP/1.1 200"))
+            assertFalse(KeyboardLibraryStore.read().layouts.getValue(id).uppercaseLetters)
+            val missing = request(session, "GET", "/api/v1/layout?profile=$id-missing", cookie = cookie)
+            assertTrue(missing, missing.startsWith("HTTP/1.1 404"))
         } finally {
             ImeWebEditorBridgeServer.stop()
             KeyboardLibraryStore.deleteLayout(id)

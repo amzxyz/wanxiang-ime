@@ -149,17 +149,15 @@
         <summary>布局文件 <span id="workspace-layout-count" class="summary-hint"></span></summary>
         <div class="workspace-commandbar">
           <div class="workspace-selectors">
-            <div class="spinner-strip">
-              <label class="selector-field">键盘组<select id="layout-group-select" aria-label="键盘组"></select></label>
-              <label class="selector-field">键盘<select id="layout-keyboard-select" aria-label="键盘"></select></label>
+            <div class="keyboard-library-picker" id="keyboard-library-picker" hidden>
+              <label class="selector-field">键盘<select id="layout-keyboard-select" aria-describedby="layout-keyboard-groups"></select></label>
+              <p id="layout-keyboard-groups" class="status" aria-live="polite"></p>
             </div>
             <label id="layout-split-mode-row"><input type="checkbox" id="layout-split-mode" title="首次启用会复制普通排列，之后可以单独调整分体布局"> 编辑分体排列</label>
           </div>
           <div class="workspace-file-actions">
             <label class="file-button">导入键盘<input id="layout-import-file" type="file" accept="application/json,.json"></label>
-            <label class="file-button" title="导入万象键盘库文件（KeyboardLibrary.json，version 2），按 id 合并到手机键盘库">导入键盘库<input id="keyboard-library-import-file" type="file" accept="application/json,.json"></label>
             <button id="layout-download-json" class="primary">导出 JSON</button>
-            <button id="keyboard-library-export-group" type="button" title="把当前选中的键盘组（含中文主键盘、英文、数字、符号成员）导出为 KeyboardLibrary.json">导出键盘组</button>
             <button type="button" id="workspace-json-toggle" aria-controls="layout-json-card" aria-expanded="false">{ } JSON</button>
           </div>
         </div>
@@ -179,6 +177,7 @@
               <summary>键盘设置与管理</summary>
               <div class="toolbar details-toolbar">
                 <button id="layout-reset">重置示例</button>
+                <label id="layout-uppercase-row" hidden><input type="checkbox" id="layout-uppercase-letters"> 默认字母键帽显示大写</label>
                 <button id="layout-open-gradient" type="button">按键渐变着色</button>
                 <button id="layout-clear-colors" type="button">清除按键颜色</button>
               </div>
@@ -556,6 +555,15 @@
             <div id="schema-binding-list"></div>
           </div>
         </details>
+        <details class="card" id="keyboard-library-transfer" hidden>
+          <summary>键盘组导入导出</summary>
+          <div class="toolbar details-toolbar">
+            <label class="selector-field">键盘组<select id="keyboard-library-export-select"></select></label>
+            <button id="keyboard-library-export-group" type="button">导出键盘组</button>
+            <label class="file-button">导入键盘库<input id="keyboard-library-import-file" type="file" accept="application/json,.json"></label>
+          </div>
+          <div id="keyboard-library-transfer-status" class="status" role="status" aria-live="polite"></div>
+        </details>
       </div>
     </section>
   </main>
@@ -668,7 +676,7 @@
       </div>
       <div class="form-grid-2">
         <div class="form-row key-basic-main">
-          <label>主字符</label>
+          <label for="layout-key-main" id="layout-key-main-label">点按发送</label>
           <input id="layout-key-main" type="text">
         </div>
         <div class="form-row key-basic-alt">
@@ -705,6 +713,11 @@
           <label>行高百分比</label>
           <input id="layout-key-row-height" type="number" step="0.1" min="1" max="100">
         </div>
+      </div>
+      <div class="form-row" id="layout-key-shared-row" hidden>
+        <label for="layout-key-shared-letters">共键字母</label>
+        <input id="layout-key-shared-letters" type="text" placeholder="例如 q w" autocomplete="off" spellcheck="false" aria-describedby="layout-key-shared-hint">
+        <div class="status" id="layout-key-shared-hint"></div>
       </div>
       <div class="form-row key-basic-icon-slot">
         <label>图标槽位</label>
