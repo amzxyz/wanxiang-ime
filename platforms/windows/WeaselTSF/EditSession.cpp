@@ -15,14 +15,11 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
 
   _UpdateLanguageBar(_status);
 
-  bool compositionEnded = false;
-  if (ok && _status.composing) {
-    _pendingUIContext = context;
-    _pendingUIStatus = _status;
-    _hasPendingUI = true;
-  }
+  bool starting = false;
   if (ok) {
-    compositionEnded = false;
+    _pendingUIContext = _status.composing ? context : nullptr;
+    _pendingUIStatus = _status;
+    bool compositionEnded = false;
     if (!commit.empty()) {
       _InvalidateEditorContext(false);
       // For auto-selecting, commit and preedit can both exist.
@@ -31,8 +28,7 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
       // synchronously, so the following state check starts a new TSF
       // composition instead of observing the old one.
       if (!_IsComposing()) {
-        _StartComposition(_pEditSessionContext,
-                          _fCUASWorkaroundEnabled && !config.inline_preedit);
+        _StartComposition(_pEditSessionContext, false);
       }
       _InsertText(_pEditSessionContext, commit);
       // Keep the candidate UI alive while the replacement composition is
@@ -45,8 +41,8 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
       _committed = FALSE;
     }
     if (_status.composing && (compositionEnded || !_IsComposing())) {
-      _StartComposition(_pEditSessionContext,
-                        _fCUASWorkaroundEnabled && !config.inline_preedit);
+      starting = true;
+      _StartComposition(_pEditSessionContext, true);
     } else if (!_status.composing && _IsComposing()) {
       _EndComposition(_pEditSessionContext, true);
     }
@@ -55,15 +51,12 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
     }
   }
 
-  // For a normal update, position the panel before publishing new candidates.
-  // After a commit, the replacement composition's extent session flushes the
-  // pending UI from _SetCompositionPosition().
-  if (ok && _IsComposing() && !compositionEnded)
-    _UpdateCompositionWindow(_pEditSessionContext);
-
-  // Wait for the current composition's real text extent before painting new
-  // candidates. This avoids one frame at the previous caret position.
-  if (!(_status.composing && _IsComposing())) {
+  if (ok && _status.composing) {
+    // A newly started composition requests its own position once its range
+    // exists. Subsequent keys can use the active composition right away.
+    if (!starting)
+      _UpdateCompositionWindow(_pEditSessionContext);
+  } else {
     _UpdateUI(*context, _status);
   }
 

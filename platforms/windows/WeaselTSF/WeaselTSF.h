@@ -111,8 +111,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   HRESULT _SetCompartmentDWORD(const DWORD& value, const GUID guid);
 
   /* Composition */
-  void _StartComposition(com_ptr<ITfContext> pContext,
-                         BOOL fCUASWorkaroundEnabled);
+  void _StartComposition(com_ptr<ITfContext> pContext, bool update_position);
   void _EndComposition(com_ptr<ITfContext> pContext,
                        BOOL clear,
                        BOOL endUI = TRUE);
@@ -234,7 +233,6 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   LONG _cRef;  // COM ref count
 
   /* CUAS Candidate Window Position Workaround */
-  BOOL _fCUASWorkaroundTested, _fCUASWorkaroundEnabled;
 
   /* Weasel Related */
   weasel::Client m_client;
@@ -250,5 +248,4 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _isToOpenClose = false;
   std::shared_ptr<weasel::Context> _pendingUIContext;
   weasel::Status _pendingUIStatus;
-  bool _hasPendingUI = false;
 };
