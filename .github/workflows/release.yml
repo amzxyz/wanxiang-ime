@@ -1,4 +1,4 @@
-name: "正式发行入口｜版本 PR 与安卓、Windows 同步发布"
+name: "正式发行入口｜版本 PR 与安卓、Windows、Linux 同步发布"
 
 on:
   push:
@@ -52,6 +52,7 @@ jobs:
     outputs:
       tag: ${{ steps.target.outputs.tag }}
       sha: ${{ steps.target.outputs.sha }}
+      linux: ${{ steps.target.outputs.linux }}
     steps:
       - name: Maintain the single release PR
         id: rp
@@ -84,6 +85,10 @@ jobs:
           test "$(git show "$sha:version.txt" | tr -d '\r\n')" = "${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # An older draft must still be retryable using the tools in its own tag.
+          if git grep -q -F -e '--linux' "$sha" -- shared/tools/prepare-unified-release.py; then
+            echo "linux=true" >> "$GITHUB_OUTPUT"
+          fi
 
   sources:
     needs: release-please
@@ -132,9 +137,20 @@ jobs:
       source_sha: ${{ needs.release-please.outputs.sha }}
       use_release_snapshot: true
 
+  linux:
+    needs: release-please
+    if: needs.release-please.outputs.linux == 'true'
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      source_sha: ${{ needs.release-please.outputs.sha }}
+
   publish:
-    needs: [release-please, sources, android, windows]
-    if: needs.release-please.outputs.tag != ''
+    needs: [release-please, sources, android, windows, linux]
+    if: >-
+      ${{ !cancelled() && needs.release-please.outputs.tag != ''
+          && needs.sources.result == 'success'
+          && needs.android.result == 'success' && needs.windows.result == 'success'
+          && (needs.release-please.outputs.linux != 'true' || needs.linux.result == 'success') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -163,25 +179,39 @@ jobs:
         with:
           name: wanxiang-evo-build-snapshot
           path: .ci/release-input/sources
+      - uses: actions/download-artifact@v7
+        if: needs.release-please.outputs.linux == 'true'
+        with:
+          pattern: fcitx5-wanxiang-*-x86_64
+          merge-multiple: false
+          path: .ci/release-input/linux
       - name: Verify packages and prepare unified release
+        env:
+          HAS_LINUX: ${{ needs.release-please.outputs.linux }}
         run: |
           set -euo pipefail
           python3 -m unittest discover -s shared/tools -p 'test_unified_release.py'
+          linux_args=()
+          if [[ "$HAS_LINUX" == true ]]; then
+            linux_args=(--linux .ci/release-input/linux)
+          fi
           python3 shared/tools/prepare-unified-release.py --tag "$TAG" --source "$SOURCE_SHA" \
             --repository "$GITHUB_REPOSITORY" --snapshot .ci/release-input/sources/manifest.json --android .ci/release-input/android \
             --windows .ci/release-input/windows --output .ci/release-dist \
-            --notes "$RUNNER_TEMP/release-notes.md"
+            --notes "$RUNNER_TEMP/release-notes.md" "${linux_args[@]}"
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish complete release after both platforms pass
+      - name: Publish the verified packages
         run: |
           set -euo pipefail
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          version=${TAG#v}
           dist=.ci/release-dist
-          # Explicit public asset allowlist; receipts remain in workflow artifacts.
-          gh release upload "$TAG" \
-            "$dist/wanxiang-$version-arm64-v8a.apk" \
-            "$dist/wanxiang-$version-x86_64.apk" \
-            "$dist/wanxiang-ime-windows-$version-installer.exe" \
+          mapfile -t packages < <(jq -r '.packages | keys[]' "$dist/release-manifest.json")
+          test "${#packages[@]}" -gt 0
+          for i in "${!packages[@]}"; do
+            [[ "${packages[i]}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+~-]*$ ]]
+            packages[i]="$dist/${packages[i]}"
+            test -f "${packages[i]}"
+          done
+          gh release upload "$TAG" "${packages[@]}" \
             "$dist/SHA256SUMS.txt" "$dist/release-manifest.json" --clobber
           gh release edit "$TAG" --title "万象拼音 $TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false --latest

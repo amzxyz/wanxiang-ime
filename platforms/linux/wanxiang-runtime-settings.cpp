@@ -2,7 +2,7 @@
 #include "rimeservice.h"
 #include "rimestate.h"
 
-#include <fcitx-utils/misc.h>
+#include <memory>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -50,7 +50,11 @@ Settings readSetting(rime_api_t *api, RimeSessionId session,
         throw dbus::MethodCallError("org.fcitx.Fcitx.WanxiangIme1.ReadFailed",
                                     "Failed to read a runtime setting");
     }
-    ScopeExit release([&] { api->free_setting_values(values, count); });
+    auto freeValues = [api, count](RimeSettingValue *entries) {
+        api->free_setting_values(entries, count);
+    };
+    std::unique_ptr<RimeSettingValue, decltype(freeValues)> release(
+        values, freeValues);
     std::vector<RimeService::SettingValue> choices;
     choices.reserve(count);
     for (size_t index = 0; index < count; ++index) {
@@ -95,7 +99,8 @@ std::vector<RimeService::SettingsSchema> RimeService::listSettingsSchemas() {
     if (!api->get_schema_list(&list)) {
         return schemas;
     }
-    ScopeExit release([&] { api->free_schema_list(&list); });
+    std::unique_ptr<RimeSchemaList, decltype(api->free_schema_list)> release(
+        &list, api->free_schema_list);
 
     char initial[512] = {};
     if (RIME_API_AVAILABLE(api, get_initial_schema)) {
@@ -148,7 +153,8 @@ RimeService::getRuntimeSettings(const std::string &schema) {
         throw dbus::MethodCallError("org.fcitx.Fcitx.WanxiangIme1.ReadFailed",
                                     "Failed to list runtime settings");
     }
-    ScopeExit release([&] { api->free_string_list(&groups); });
+    std::unique_ptr<RimeStringList, decltype(api->free_string_list)> release(
+        &groups, api->free_string_list);
     const auto sessions = settingSessions(schema);
     std::vector<RuntimeSetting> settings;
     settings.reserve(groups.size);

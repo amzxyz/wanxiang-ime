@@ -28,10 +28,37 @@ index be09b73..fd6bf8d 100644
  }
  
 diff --git a/src/rimeengine.cpp b/src/rimeengine.cpp
-index c762aa1..2f83d08 100644
+index c762aa1..b5cdc28 100644
 --- a/src/rimeengine.cpp
 +++ b/src/rimeengine.cpp
-@@ -53,7 +53,7 @@
+@@ -24,7 +24,11 @@
+ #include <fcitx-utils/log.h>
+ #include <fcitx-utils/macros.h>
+ #include <fcitx-utils/misc.h>
++#if __has_include(<fcitx-utils/standardpaths.h>)
+ #include <fcitx-utils/standardpaths.h>
++#else
++#include <fcitx-utils/standardpath.h>
++#endif
+ #include <fcitx-utils/stringutils.h>
+ #include <fcitx/action.h>
+ #include <fcitx/addoninstance.h>
+@@ -40,6 +44,7 @@
+ #include <fcitx/statusarea.h>
+ #include <fcitx/userinterface.h>
+ #include <fcitx/userinterfacemanager.h>
++#include <filesystem>
+ #include <list>
+ #include <memory>
+ #include <optional>
+@@ -47,18 +52,27 @@
+ #include <stdexcept>
+ #include <string>
+ #include <string_view>
++#include <system_error>
+ #include <thread>
+ #include <tuple>
+ #include <unordered_map>
  #include <utility>
  #include <vector>
  
@@ -40,7 +67,33 @@ index c762aa1..2f83d08 100644
  
  namespace fcitx::rime {
  
-@@ -169,9 +169,9 @@ public:
+ namespace {
+ 
++#if __has_include(<fcitx-utils/standardpaths.h>)
++using FcitxPaths = StandardPaths;
++using FcitxPathType = StandardPathsType;
++#else
++using FcitxPaths = StandardPath;
++using FcitxPathType = StandardPath::Type;
++#endif
++
+ // Allow notification for 60secs.
+ constexpr uint64_t NotificationTimeout = 60000000;
+ 
+@@ -123,6 +137,12 @@ rime_api_t *EnsureRimeApi() {
+ 
+ } // namespace
+ 
++std::filesystem::path wanxiangUserDataDir() {
++    return std::filesystem::path(
++               FcitxPaths::global().userDirectory(FcitxPathType::PkgData)) /
++           "wanxiang";
++}
++
+ class IMAction : public Action {
+ public:
+     IMAction(RimeEngine *engine) : engine_(engine) {}
+@@ -169,9 +189,9 @@ public:
              });
          }
          if (isDisabled) {
@@ -52,7 +105,7 @@ index c762aa1..2f83d08 100644
      }
  
  private:
-@@ -184,26 +184,21 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -184,26 +204,21 @@ RimeEngine::RimeEngine(Instance *instance)
      : instance_(instance), api_(EnsureRimeApi()),
        factory_([this](InputContext &ic) { return new RimeState(this, ic); }),
        sessionPool_(this, getSharedStatePolicy()) {
@@ -66,8 +119,8 @@ index c762aa1..2f83d08 100644
 -        sharedDataDir_ = fcitx::fs::dirName(defaultYaml);
 -    } else {
 -        sharedDataDir_ = RIME_DATA_DIR;
-+    const auto defaultYaml = StandardPaths::global().locate(
-+        StandardPathsType::Data, "wanxiang-ime/rime-data/default.yaml");
++    const auto defaultYaml = FcitxPaths::global().locate(
++        FcitxPathType::Data, "wanxiang-ime/rime-data/default.yaml");
 +    if (defaultYaml.empty()) {
 +        throw std::runtime_error("Cannot locate Wanxiang shared scheme data");
      }
@@ -87,7 +140,7 @@ index c762aa1..2f83d08 100644
      deployAction_.setShortText(_("Deploy"));
      deployAction_.connect<SimpleAction::Activated>([this](InputContext *ic) {
          deploy();
-@@ -212,10 +207,10 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -212,10 +227,10 @@ RimeEngine::RimeEngine(Instance *instance)
              state->updateUI(ic);
          }
      });
@@ -100,7 +153,7 @@ index c762aa1..2f83d08 100644
      syncAction_.setShortText(_("Synchronize"));
  
      syncAction_.connect<SimpleAction::Activated>([this](InputContext *ic) {
-@@ -225,11 +220,17 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -225,11 +240,17 @@ RimeEngine::RimeEngine(Instance *instance)
              state->updateUI(ic);
          }
      });
@@ -119,7 +172,15 @@ index c762aa1..2f83d08 100644
      globalConfigReloadHandle_ = instance_->watchEvent(
          EventType::GlobalConfigReloaded, EventWatcherPhase::Default,
          [this](Event &) { refreshSessionPoolPolicy(); });
-@@ -262,7 +263,7 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -237,6 +258,7 @@ RimeEngine::RimeEngine(Instance *instance)
+     allowNotification("failure");
+     reloadConfig();
+     constructed_ = true;
++#ifdef WANXIANG_HAVE_FCITX_XKB_STATE_MASK
+     xkbStateChangedConnection_ =
+         instance_->connect<Instance::XkbStateMaskChanged>(
+             [this](
+@@ -262,7 +284,7 @@ RimeEngine::RimeEngine(Instance *instance)
                      [this, &display](FocusGroup *group) {
                          if (group->display() == display) {
                              if (auto *ic = group->focusedInputContext()) {
@@ -128,19 +189,33 @@ index c762aa1..2f83d08 100644
                                      instance_->showInputMethodInformation(ic);
                                      ic->updateUserInterface(
                                          UserInterfaceComponent::StatusArea);
-@@ -287,9 +288,9 @@ RimeEngine::~RimeEngine() {
+@@ -273,6 +295,7 @@ RimeEngine::RimeEngine(Instance *instance)
+                         return true;
+                     });
+             });
++#endif
+ }
+ 
+ RimeEngine::~RimeEngine() {
+@@ -287,22 +310,21 @@ RimeEngine::~RimeEngine() {
  void RimeEngine::rimeStart(bool fullcheck) {
      RIME_DEBUG() << "Rime Start (fullcheck: " << fullcheck << ")";
  
 -    auto userDir =
-+    const auto userDir =
-         StandardPaths::global().userDirectory(StandardPathsType::PkgData) /
+-        StandardPaths::global().userDirectory(StandardPathsType::PkgData) /
 -        "rime";
-+        kUserDirectory;
++    const auto userDir = wanxiangUserDataDir();
      RIME_DEBUG() << "Rime data directory: " << userDir;
-     if (!fs::makePath(userDir)) {
-         if (!fs::isdir(userDir)) {
-@@ -299,10 +300,10 @@ void RimeEngine::rimeStart(bool fullcheck) {
+-    if (!fs::makePath(userDir)) {
+-        if (!fs::isdir(userDir)) {
+-            RIME_ERROR() << "Failed to create user directory: " << userDir;
+-        }
++    std::error_code error;
++    std::filesystem::create_directories(userDir, error);
++    if (error) {
++        RIME_ERROR() << "Failed to create user directory " << userDir << ": "
++                     << error.message();
+     }
  
      RIME_STRUCT(RimeTraits, fcitx_rime_traits);
      fcitx_rime_traits.shared_data_dir = sharedDataDir_.c_str();
@@ -154,7 +229,7 @@ index c762aa1..2f83d08 100644
      fcitx_rime_traits.distribution_version = FCITX_RIME_VERSION;
      // make librime only log to stderr
      // https://github.com/rime/librime/commit/6d1b9b65de4e7784a68a17d10a3e5c900e4fd511
-@@ -355,7 +356,7 @@ void RimeEngine::updateAppOptions() {
+@@ -355,7 +377,7 @@ void RimeEngine::updateAppOptions() {
  }
  
  void RimeEngine::reloadConfig() {
@@ -163,7 +238,7 @@ index c762aa1..2f83d08 100644
      updateConfig();
  }
  
-@@ -380,7 +381,7 @@ void RimeEngine::updateConfig() {
+@@ -380,7 +402,7 @@ void RimeEngine::updateConfig() {
      }
  
      rimeStart(false);
@@ -172,7 +247,7 @@ index c762aa1..2f83d08 100644
      updateSchemaMenu();
      refreshSessionPoolPolicy();
  
-@@ -395,12 +396,13 @@ void RimeEngine::updateConfig() {
+@@ -395,12 +417,13 @@ void RimeEngine::updateConfig() {
  void RimeEngine::refreshStatusArea(InputContext &ic) {
      // prevent modifying status area owned by other ime
      // e.g. keyboard-us when typing password
@@ -187,7 +262,7 @@ index c762aa1..2f83d08 100644
  
      auto *rimeState = state(&ic);
      std::string currentSchema;
-@@ -438,7 +440,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
+@@ -438,7 +461,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
  void RimeEngine::updateStatusArea(RimeSessionId session) {
      instance_->inputContextManager().foreachFocused(
          [this, session](InputContext *ic) {
@@ -196,7 +271,7 @@ index c762aa1..2f83d08 100644
                  return true;
              }
              if (auto *state = this->state(ic)) {
-@@ -561,8 +563,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -561,8 +584,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      const int timeout = 3000;
      bool blockMessage = false;
      if (messageType == "deploy") {
@@ -207,7 +282,7 @@ index c762aa1..2f83d08 100644
          if (messageValue == "start") {
              message = _("Rime is under maintenance. It may take a few "
                          "seconds. Please wait until it is finished...");
-@@ -589,8 +591,28 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -589,8 +612,28 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      } else if (messageType == "schema") {
          // Schema is changed either via status area or shortcut
          refreshStatusArea(session);
@@ -236,7 +311,7 @@ index c762aa1..2f83d08 100644
      auto *notifications = this->notifications();
      const auto current = now(CLOCK_MONOTONIC);
      if (message && notifications && current > silenceNotificationUntil_ &&
-@@ -631,7 +653,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
+@@ -631,7 +674,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
  
  std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
                                          InputContext &ic) {
@@ -245,7 +320,7 @@ index c762aa1..2f83d08 100644
      if (!factory_.registered()) {
          return result;
      }
-@@ -639,14 +661,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
+@@ -639,14 +682,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
      if (state) {
          state->getStatus([this, &ic, &result](const RimeStatus &status) {
              if (status.is_disabled) {
@@ -263,32 +338,68 @@ index c762aa1..2f83d08 100644
              }
          });
      }
+@@ -781,11 +820,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
+     }
+ }
+ 
+-bool RimeEngine::isCapsLockOn(InputContext *ic) const {
++bool RimeEngine::isCapsLockOn([[maybe_unused]] InputContext *ic) const {
++#ifdef WANXIANG_HAVE_FCITX_XKB_STATE_MASK
+     if (auto xkbState = instance_->xkbStateMask(ic->display())) {
+         auto lockedMods = std::get<2>(*xkbState);
+         return lockedMods & static_cast<uint32_t>(KeyState::CapsLock);
+     }
++#endif
+     return false;
+ }
+ 
 diff --git a/src/rimeengine.h b/src/rimeengine.h
-index 459e727..6f92889 100644
+index 459e727..d119994 100644
 --- a/src/rimeengine.h
 +++ b/src/rimeengine.h
-@@ -51,6 +51,11 @@
+@@ -24,7 +24,6 @@
+ #include <fcitx-utils/log.h>
+ #include <fcitx-utils/misc.h>
+ #include <fcitx-utils/signals.h>
+-#include <fcitx-utils/standardpaths.h>
+ #include <fcitx-utils/stringutils.h>
+ #include <fcitx/action.h>
+ #include <fcitx/addoninstance.h>
+@@ -36,6 +35,7 @@
+ #include <fcitx/inputmethodengine.h>
+ #include <fcitx/instance.h>
+ #include <fcitx/menu.h>
++#include <filesystem>
+ #include <list>
+ #include <memory>
+ #include <rime_api.h>
+@@ -51,6 +51,12 @@
  
  namespace fcitx::rime {
  
 +inline constexpr char kInputMethodId[] = "wanxiang-ime";
-+inline constexpr char kUserDirectory[] = "wanxiang";
 +inline constexpr char kAddonConfigPath[] = "conf/wanxiang-ime.conf";
 +inline constexpr char kActionPrefix[] = "wanxiang-ime-";
++
++std::filesystem::path wanxiangUserDataDir();
 +
  class RimeState;
  class RimeOptionAction;
  
-@@ -104,7 +109,7 @@ FCITX_CONFIGURATION(
+@@ -102,11 +108,7 @@ FCITX_CONFIGURATION(
+         this, "UserDataDir", _("User data dir"),
+         stringutils::concat(
              "xdg-open \"",
-             stringutils::replaceAll((StandardPaths::global().userDirectory(
-                                          StandardPathsType::PkgData) /
+-            stringutils::replaceAll((StandardPaths::global().userDirectory(
+-                                         StandardPathsType::PkgData) /
 -                                     "rime")
-+                                     kUserDirectory)
-                                         .string(),
-                                     "\"", "\"\"\""),
+-                                        .string(),
+-                                    "\"", "\"\"\""),
++            stringutils::replaceAll(wanxiangUserDataDir().string(), "\"", "\"\"\""),
              "\"")};
-@@ -137,7 +142,7 @@ public:
+     fcitx::Option<fcitx::KeyList> deploy{
+         this, "Deploy", _("Deploy"),
+@@ -137,7 +139,7 @@ public:
      const Configuration *getConfig() const override { return &config_; }
      void setConfig(const RawConfig &config) override {
          config_.load(config, true);
@@ -297,7 +408,7 @@ index 459e727..6f92889 100644
          updateConfig();
      }
      void setSubConfig(const std::string &path,
-@@ -208,6 +213,7 @@ private:
+@@ -208,6 +210,7 @@ private:
      SimpleAction separatorAction_;
      SimpleAction deployAction_;
      SimpleAction syncAction_;
@@ -305,6 +416,16 @@ index 459e727..6f92889 100644
  
      RimeEngineConfig config_;
      std::unordered_map<std::string, std::unordered_map<std::string, bool>>
+@@ -229,7 +232,9 @@ private:
+     RimeSessionPool sessionPool_;
+     std::thread::id mainThreadId_ = std::this_thread::get_id();
+     RimeState *currentKeyEventState_ = nullptr;
++#ifdef WANXIANG_HAVE_FCITX_XKB_STATE_MASK
+     ScopedConnection xkbStateChangedConnection_;
++#endif
+ };
+ } // namespace fcitx::rime
+ 
 diff --git a/src/rimefactory.cpp b/src/rimefactory.cpp
 index a66cc1f..0d9b684 100644
 --- a/src/rimefactory.cpp

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 project(fcitx5-wanxiang LANGUAGES C CXX)
 
 include(GNUInstallDirs)
-find_package(Fcitx5Core 5.1.22 CONFIG REQUIRED)
+find_package(Fcitx5Core 5.1.12 CONFIG REQUIRED)
 find_package(Fcitx5Module REQUIRED COMPONENTS DBus Notifications)
 find_package(Gettext REQUIRED)
 find_package(Threads REQUIRED)
@@ -51,6 +51,12 @@ target_compile_definitions(wanxiang-ime PRIVATE
     FCITX_GETTEXT_DOMAIN="fcitx5-wanxiang"
     FCITX_INSTALL_LOCALEDIR="${FCITX_INSTALL_LOCALEDIR}"
     FCITX_RIME_VERSION="${WANXIANG_VERSION}")
+# The older packages use the Fcitx ABI provided by their distribution.
+set(WANXIANG_FCITX_RUNTIME_VERSION "${Fcitx5Core_VERSION}")
+if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL "5.1.22")
+    set(WANXIANG_FCITX_RUNTIME_VERSION "5.1.22")
+    target_compile_definitions(wanxiang-ime PRIVATE WANXIANG_HAVE_FCITX_XKB_STATE_MASK)
+endif()
 target_link_libraries(wanxiang-ime PRIVATE Fcitx5::Core Fcitx5::Config
     Fcitx5::Module::DBus Fcitx5::Module::Notifications Threads::Threads rime-static)
 # Keep the embedded Rime API and engine globals local to this addon.

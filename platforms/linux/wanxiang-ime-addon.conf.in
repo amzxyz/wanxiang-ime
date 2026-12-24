@@ -12,7 +12,7 @@ OnDemand=True
 Configurable=True
 
 [Addon/Dependencies]
-0=core:5.1.22
+0=core:@WANXIANG_FCITX_RUNTIME_VERSION@
 
 [Addon/OptionalDependencies]
 0=notifications

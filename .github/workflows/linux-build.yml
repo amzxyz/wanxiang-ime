@@ -1,8 +1,8 @@
-name: "开发测试｜Linux 安装包"
+name: "开发测试｜Linux 安装包（兼供正式发行）"
 
 on:
   push:
-    branches: [dev, wanxiang, 'codex/linux-*']
+    branches: [dev, 'codex/linux-*']
     paths:
       - 'platforms/linux/**'
       - 'shared/brand/wanxiang.svg'
@@ -16,12 +16,17 @@ on:
       - '.github/workflows/linux-build.yml'
       - '!**/*.md'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: wanxiang-linux-${{ github.ref }}
+  group: wanxiang-linux-${{ inputs.source_sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -44,6 +49,12 @@ jobs:
           - distro: Arch-Linux
             image: archlinux:base-devel
             format: arch
+          - distro: Debian-trixie
+            image: debian:trixie
+            format: DEB
+          - distro: Ubuntu-26.04
+            image: ubuntu:26.04
+            format: DEB
           - distro: Debian-forky
             image: debian:forky
             format: DEB
@@ -76,6 +87,7 @@ jobs:
           useradd --create-home builder
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
       - name: Build native package
         run: |

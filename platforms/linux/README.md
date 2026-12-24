@@ -4,13 +4,17 @@
 
 ## 下载和安装
 
-在 [GitHub Actions 的 Linux 安装包任务](https://github.com/amzxyz/wanxiang-ime/actions/workflows/linux-build.yml) 中按系统选择构建产物。首批支持 x86_64，要求系统提供 Fcitx5 5.1.22 或更新版本。
+正式版在 [GitHub Release](https://github.com/amzxyz/wanxiang-ime/releases) 按发行版下载，开发版可从 [Linux 安装包任务](https://github.com/amzxyz/wanxiang-ime/actions/workflows/linux-build.yml) 获取。当前提供 x86_64 安装包，请选择与系统对应的构建产物。
 
-| 构建环境 | 安装包 | 安装命令 |
+| 构建环境 | Fcitx5 下限 | 安装命令 |
 | --- | --- | --- |
-| Arch Linux | .pkg.tar.zst | `sudo pacman -U ./fcitx5-wanxiang-*.pkg.tar.zst` |
-| Debian 14（forky） | .deb | `sudo apt install ./fcitx5-wanxiang_*.deb` |
-| Fedora 44 | .rpm | `sudo dnf install ./fcitx5-wanxiang-*.rpm` |
+| Arch Linux | 5.1.22 | `sudo pacman -U ./fcitx5-wanxiang-*.pkg.tar.zst` |
+| Debian 13（trixie） | 5.1.12 | `sudo apt install ./fcitx5-wanxiang_*.deb` |
+| Ubuntu 26.04（resolute） | 5.1.19 | `sudo apt install ./fcitx5-wanxiang_*.deb` |
+| Debian 14（forky） | 5.1.22 | `sudo apt install ./fcitx5-wanxiang_*.deb` |
+| Fedora 44 | 5.1.22 | `sudo dnf install ./fcitx5-wanxiang-*.rpm` |
+
+Fcitx5 5.1.22 起支持跟随 Caps Lock 更新托盘的英文大小写图标。针对更早版本构建的安装包使用普通英文图标。
 
 安装后在 Fcitx5 配置器里添加「万象拼音」。首次启用会部署随包方案，运行时设置在托盘的「万象设置」里打开。个人数据默认位于 `~/.local/share/fcitx5/wanxiang`，配置默认在 `~/.config/fcitx5/conf/wanxiang-ime.conf`。
 
@@ -18,7 +22,7 @@
 
 ## 构建与验证
 
-Arch 在本目录执行 `makepkg -s`。Debian 和 Fedora 在各自环境中安装 CI 列出的构建依赖，再执行 `bash build-package.sh DEB 输出目录` 或 `bash build-package.sh RPM 输出目录`。三种包使用仓库根目录的 `version.txt` 和同一组源码提交及归档校验值。
+Arch 在本目录执行 `makepkg -s`。Debian、Ubuntu 和 Fedora 在各自环境中安装 CI 列出的构建依赖，再执行 `bash build-package.sh DEB 输出目录` 或 `bash build-package.sh RPM 输出目录`。三种包使用仓库根目录的 `version.txt` 和同一组源码提交及归档校验值。
 
 安装测试包后，运行 `dbus-run-session -- python3 tests/coexist.py /`。测试要求同时安装 `fcitx5-rime`、朙月拼音、Python D-Bus 和 PyGObject，在临时配置里检查双输入法切换、候选上屏及运行时设置。
 

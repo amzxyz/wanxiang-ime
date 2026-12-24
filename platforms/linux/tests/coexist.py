@@ -163,7 +163,7 @@ def check(prefix, addon_dir, root, log):
         raise RuntimeError("Run this test under a fresh dbus-run-session")
 
     process = subprocess.Popen(
-        ["fcitx5", "-D", "-k", "-s", "0", "--disable=all",
+        ["fcitx5", "-D", "-s", "0", "--disable=all",
          "--enable=dbus,dbusfrontend,keyboard,rime,wanxiang-ime"],
         env=env, stdout=log, stderr=subprocess.STDOUT,
     )
