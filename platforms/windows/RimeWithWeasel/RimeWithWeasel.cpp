@@ -1205,6 +1205,10 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   body.append(L"config.inline_preedit=")
       .append(std::to_wstring((int)session_status.style.inline_preedit))
       .append(L"\n");
+  body.append(L"config.inline_candidate_anchor=")
+      .push_back(InlineCandidateAnchorWireValue(
+          session_status.style.inline_candidate_anchor));
+  body.push_back(L'\n');
 
   // style
   if (!session_status.__synced) {
@@ -1472,6 +1476,11 @@ void LoadWeaselUIStyle(RimeConfig* config,
                  style.candidate_abbreviate_length, 0, 0, _abs);
   _RimeGetBool(config, "style/inline_preedit", initialize,
                style.inline_preedit);
+  if (const auto* anchor = rime_api->config_get_cstring(
+          config, "style/inline_candidate_anchor")) {
+    if (const auto parsed = ParseInlineCandidateAnchor(anchor))
+      style.inline_candidate_anchor = *parsed;
+  }
   _RimeGetBool(config, "style/vertical_auto_reverse", initialize,
                style.vertical_auto_reverse);
   static constexpr Array<UIStyle::PreeditType, 3> _preeditArr = {

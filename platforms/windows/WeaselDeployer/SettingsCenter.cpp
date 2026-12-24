@@ -3437,6 +3437,13 @@ class SettingsCenter {
     BehaviorChoice("inline_preedit", L"行内预编辑", on_off, width, y,
         L"应用专属行内预编辑优先；全屏横排或竖直候选窗口不启用行内预编辑。");
     GeneralSection(L"候选窗口交互", width, y);
+    BehaviorChoice(
+        "inline_candidate_anchor", L"候选窗对齐",
+        {{"auto", L"自动"},
+         {"preedit_start", L"预编辑起点"},
+         {"caret", L"输入光标"}},
+        width, y,
+        L"仅在行内预编辑时生效。选预编辑起点后，拼音变长时候选窗仍对齐开头。");
     BehaviorChoice("paging_on_scroll", L"鼠标滚轮行为",
         {{"true", L"翻页"}, {"false", L"逐项选择"}}, width, y);
     BehaviorChoice("hover_type", L"鼠标悬停行为",
