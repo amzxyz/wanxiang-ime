@@ -1176,7 +1176,7 @@ function Invoke-InputRequest($pipe, [uint32]$command, [uint32]$parameter = 0,
         Body = [Text.Encoding]::Unicode.GetString($buffer, 4, $read.Result - 4)
     }
 }
-function Test-InputSession([switch]$CommitWord) {
+function Test-InputSession([switch]$CommitWord, [switch]$ReportId) {
     $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $servicePipeName,
         [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
     try {
@@ -1207,6 +1207,7 @@ function Test-InputSession([switch]$CommitWord) {
                 }
                 Write-Host 'Committed a real candidate for the statistics regression.'
             }
+            if ($ReportId) { return $session }
         } finally {
             [void](Invoke-InputRequest $pipe 0x8003 0 $session)
         }
@@ -1402,6 +1403,7 @@ function Check-ServiceRestartAndMenuDeploy {
         if (-not $old.WaitForExit(25000)) { throw 'Restart did not stop the old service process' }
         $current = Wait-ServiceReady $first
         if ($current -ne $restart.Id) { throw 'Restart did not activate the new service process' }
+        $retiredSession = Test-InputSession -ReportId
         $stamp = Join-Path $build '.wanxiang-deployed'
         $before = (Get-Item -LiteralPath $stamp).LastWriteTimeUtc
         # Send the real TSF menu command over the existing IPC wire protocol.
@@ -1436,7 +1438,10 @@ function Check-ServiceRestartAndMenuDeploy {
         if ((Wait-ServiceReady) -ne $current) {
             throw 'TSF menu deployment unexpectedly restarted the input service'
         }
-        Write-Host 'Verified native service restart and real IPC menu deployment.'
+        if ((Test-InputSession -ReportId) -eq $retiredSession) {
+            throw 'Deployment reissued a retired IPC session ID'
+        }
+        Write-Host 'Verified service restart, IPC menu deployment and fresh session IDs.'
     } finally {
         $old.Dispose()
         $restart.Dispose()

@@ -23,11 +23,6 @@
 using namespace weasel;
 
 static RimeApi* rime_api;
-WeaselSessionId _GenerateNewWeaselSessionId(SessionStatusMap sm, DWORD pid) {
-  if (sm.empty())
-    return (WeaselSessionId)(pid + 1);
-  return (WeaselSessionId)(sm.rbegin()->first + 1);
-}
 
 int expand_ibus_modifier(int m) {
   return (m & 0xff) | ((m & 0xff00) << 16);
@@ -44,15 +39,15 @@ RimeWithWeaselHandler::RimeWithWeaselHandler(UI* ui)
   m_ui->InServer() = true;
   rime_api = rime_get_api();
   assert(rime_api);
-  m_pid = GetCurrentProcessId();
+  m_last_session_id = GetCurrentProcessId();
   uint16_t msbit = 0;
   for (auto i = 31; i >= 0; i--) {
-    if (m_pid & (1 << i)) {
+    if (m_last_session_id & (DWORD{1} << i)) {
       msbit = i;
       break;
     }
   }
-  m_pid = (m_pid << (31 - msbit));
+  m_last_session_id <<= 31 - msbit;
   LOG(INFO) << "setting up Rime traits";
   _Setup();
   LOG(INFO) << "RimeWithWeaselHandler constructed";
@@ -346,8 +341,11 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
     LOG(ERROR) << "Rime could not create an input session.";
     return 0;
   }
-  WeaselSessionId ipc_id =
-      _GenerateNewWeaselSessionId(m_session_status_map, m_pid);
+  // Clients can retain their IDs after maintenance clears the session map.
+  do {
+    ++m_last_session_id;
+  } while (!m_last_session_id || m_session_status_map.count(m_last_session_id));
+  const WeaselSessionId ipc_id = m_last_session_id;
   DLOG(INFO) << "Add session: created session_id = " << session_id
              << ", ipc_id = " << ipc_id;
   SessionStatus& session_status = new_session_status(ipc_id);
