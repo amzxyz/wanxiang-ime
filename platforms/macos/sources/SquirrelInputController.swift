@@ -18,6 +18,7 @@ final class SquirrelInputController: IMKInputController {
   private var caretPos: Int = 0
   private var lastModifiers: NSEvent.ModifierFlags = .init()
   private var session: RimeSessionId = 0
+  private var backspaceGuard = WXBackspaceGuard()
   private var schemaId: String = ""
   private var appearanceRevision = -1
   private var inlinePreedit = false
@@ -51,6 +52,7 @@ final class SquirrelInputController: IMKInputController {
 
     self.client ?= sender as? IMKTextInput
     if let app = client?.bundleIdentifier(), currentApp != app {
+      backspaceGuard = WXBackspaceGuard()
       currentApp = app
       updateAppOptions()
     }
@@ -60,6 +62,7 @@ final class SquirrelInputController: IMKInputController {
 
     switch event.type {
     case .flagsChanged:
+      backspaceGuard = WXBackspaceGuard()
       if lastModifiers == modifiers {
         handled = true
         break
@@ -103,6 +106,7 @@ final class SquirrelInputController: IMKInputController {
     case .keyDown:
       // Let client apps handle Command shortcuts.
       if modifiers.contains(.command) {
+        backspaceGuard = WXBackspaceGuard()
         break
       }
 
@@ -119,7 +123,7 @@ final class SquirrelInputController: IMKInputController {
                                                            caps: modifiers.contains(.capsLock))
         if rimeKeycode != 0 {
           let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
-          handled = processKey(rimeKeycode, modifiers: rimeModifiers)
+          handled = processKey(rimeKeycode, modifiers: rimeModifiers, isRepeat: event.isARepeat)
           rimeUpdate()
         }
       }
@@ -190,6 +194,7 @@ final class SquirrelInputController: IMKInputController {
   }
 
   override func activateServer(_ sender: Any!) {
+    backspaceGuard = WXBackspaceGuard()
     self.client ?= sender as? IMKTextInput
     var keyboardLayout = NSApp.squirrelAppDelegate.config?.getString("keyboard_layout") ?? ""
     if keyboardLayout == "last" || keyboardLayout == "" {
@@ -235,6 +240,7 @@ final class SquirrelInputController: IMKInputController {
   }
 
   override func deactivateServer(_ sender: Any!) {
+    backspaceGuard = WXBackspaceGuard()
     NSApp.squirrelAppDelegate.endFocus(session)
     hidePalettes()
     commitComposition(sender)
@@ -390,6 +396,7 @@ private extension SquirrelInputController {
   }
 
   func createSession() {
+    backspaceGuard = WXBackspaceGuard()
     if NSApp.squirrelAppDelegate.managingDictionary {
       session = 0
       return
@@ -452,7 +459,7 @@ private extension SquirrelInputController {
     clearChord()
   }
 
-  func processKey(_ rimeKeycode: UInt32, modifiers rimeModifiers: UInt32) -> Bool {
+  func processKey(_ rimeKeycode: UInt32, modifiers rimeModifiers: UInt32, isRepeat: Bool = false) -> Bool {
     if let panel = NSApp.squirrelAppDelegate.panel {
       if panel.linear != rimeAPI.get_option(session, "_linear") {
         rimeAPI.set_option(session, "_linear", panel.linear)
@@ -462,7 +469,8 @@ private extension SquirrelInputController {
       }
     }
 
-    let handled = rimeAPI.process_key(session, Int32(rimeKeycode), Int32(rimeModifiers))
+    let handled = WXProcessDesktopKey(&backspaceGuard, rime_get_api_stdbool(), session,
+                                      Int32(rimeKeycode), Int32(rimeModifiers), isRepeat)
 
     if !handled {
       let isVimBackInCommandMode = rimeKeycode == XK_Escape || ((rimeModifiers & kControlMask.rawValue != 0) && (rimeKeycode == XK_c || rimeKeycode == XK_C || rimeKeycode == XK_bracketleft))

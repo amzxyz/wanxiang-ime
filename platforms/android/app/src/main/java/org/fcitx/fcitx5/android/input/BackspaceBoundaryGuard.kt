@@ -7,25 +7,8 @@ package org.fcitx.fcitx5.android.input
 import android.os.SystemClock
 
 /**
- * 退格边界保护（Backspace boundary guard）。
- *
- * 还原万象拼音 `super_processor/enable_backspace_limit` 的语义：长按/连续退格把编码区
- * 删空之后，在**手指一直按着退格键**的整个过程中，后续退格不应继续向前删除已经提交的
- * 正文；直到手指抬起（退格按住序列结束）才恢复正常删除。
- *
- * 桌面 Lua 的实现要点（`handle_backspace`）：
- * - 记录连续退格序列中每次到达时的输入长度；
- * - 当"上一次长度 1 → 本次长度 0"时返回 kAccepted，**并且在此之前就 return，
- *   因此 `bs_prev_len` 一直保持 1** —— 于是同一按住序列里随后的每一次重复退格
- *   都持续命中同一个条件，全部被吞；而不是只吞一次；
- * - 按键 release 或按下别的键时复位序列，之后新的退格才恢复删正文。
- *
- * 为什么必须在应用层重做：
- * - Lua 侧的拦截分支带 `not is_mobile_device() and not is_special_desktop()` 平台守卫，
- *   Fcitx5 Android 上恒不命中；
- * - 本项目的链路里，空 composing 的 BackSpace 会经 `AndroidFrontend::keyEvent` 回调到
- *   Java（引擎未 accept），再由 `FcitxInputMethodService.handleBackspaceDirectly`
- *   直接删除编辑器正文 —— 这一步必须由应用层拦。
+ * 长按退格删空编码后，拦住同一次按压中回落到编辑器的重复退格，避免误删正文。
+ * 按压边界来自触摸事件，编码状态来自异步引擎回调。
  *
  * 驱动信号：
  * - [onComposingStateChanged]：`ClientPreeditEvent` / `InputPanelEvent` 到达时喂入

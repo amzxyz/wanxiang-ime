@@ -26,6 +26,8 @@ bool ConvertKeyEvent(UINT vkey,
 
   if (kinfo.isKeyUp)
     result.mask |= ibus::RELEASE_MASK;
+  else if (vkey == VK_BACK && kinfo.prevKeyState)
+    result.mask |= ibus::REPEAT_MASK;
 
   if (vkey == VK_CAPITAL && !kinfo.isKeyUp) {
     // NOTE: rime assumes XK_Caps_Lock to be sent before modifier changes,

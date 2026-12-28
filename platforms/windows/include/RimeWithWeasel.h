@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include <rime_api.h>
+#include "../../../shared/desktop/backspace.h"
 
 struct CaseInsensitiveCompare {
   bool operator()(const std::string& str1, const std::string& str2) const {
@@ -28,6 +29,7 @@ struct SessionStatus {
   weasel::UIStyle style;
   bool pending_schema_notice = false;
   bool caps_lock = false;
+  WXBackspaceGuard backspace_guard{};
   bool __synced;
   RimeSessionId session_id;
   std::string app_name;

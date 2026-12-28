@@ -6,6 +6,7 @@
 #include <rime_api_stdbool.h>
 #include <rime_levers_api.h>
 #include <rime/key_table.h>
+#include "../../../shared/desktop/backspace.h"
 #include "../../../shared/brand/settings-palette.h"
 
 typedef struct {

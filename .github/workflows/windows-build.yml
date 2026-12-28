@@ -7,6 +7,7 @@ on:
     paths: &build_paths
       - 'platforms/windows/**'
       - 'shared/common/**'
+      - 'shared/desktop/backspace.h'
       - 'shared/brand/**'
       - 'shared/tools/test_brand_assets.py'
       - 'shared/windows/**'

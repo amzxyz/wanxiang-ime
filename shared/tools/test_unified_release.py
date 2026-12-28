@@ -30,6 +30,7 @@ class UnifiedReleaseTest(unittest.TestCase):
         self.assertEqual(release.affected("version.txt"), set())
         self.assertEqual(release.affected("CHANGELOG.md"), set())
         self.assertEqual(release.affected("platforms/windows/WeaselTSF/Composition.cpp"), {"windows"})
+        self.assertEqual(release.affected("shared/desktop/backspace.h"), {"windows"})
         for path in ("shared/tools/bundle-wanxiang-scheme.py",
                      "shared/tools/test_bundle_wanxiang_scheme.py",
                      "shared/manifests/wanxiang-scheme.json"):

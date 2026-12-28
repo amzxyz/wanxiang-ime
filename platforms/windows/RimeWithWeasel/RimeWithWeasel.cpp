@@ -485,8 +485,11 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   if (!keyEvent.keycode)
     keyEvent.mask &= ~ibus::LOCK_MASK;
   RimeSessionId session_id = session.session_id;
-  Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
-                                       expand_ibus_modifier(keyEvent.mask));
+  const bool repeat = (keyEvent.mask & ibus::REPEAT_MASK) != 0;
+  keyEvent.mask &= ~ibus::REPEAT_MASK;
+  const bool handled = WXProcessDesktopKey(
+      &session.backspace_guard, rime_api, session_id, keyEvent.keycode,
+      expand_ibus_modifier(keyEvent.mask), repeat);
   // vim_mode when keydown only
   if (!handled && !(keyEvent.mask & ibus::Modifier::RELEASE_MASK)) {
     bool isVimBackInCommandMode =
@@ -564,8 +567,9 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
              << ", client_caps = " << client_caps;
   if (m_disabled)
     return;
-  get_session_status(ipc_id).caps_lock =
-      (client_caps & weasel::CLIENT_CAPS_LOCK_ON) != 0;
+  auto& session = get_session_status(ipc_id);
+  session.backspace_guard = {};
+  session.caps_lock = (client_caps & weasel::CLIENT_CAPS_LOCK_ON) != 0;
   _UpdateUI(ipc_id);
   m_active_session = ipc_id;
 }
@@ -575,6 +579,8 @@ void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   if (m_ui)
     m_ui->Hide();
   m_active_session = 0;
+  if (auto it = m_session_status_map.find(ipc_id); it != m_session_status_map.end())
+    it->second.backspace_guard = {};
   SetEditorContext(ipc_id, nullptr);
   if (!m_disabled && RIME_API_AVAILABLE(rime_api, cleanup_stale_sessions))
     rime_api->cleanup_stale_sessions();

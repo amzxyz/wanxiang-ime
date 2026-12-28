@@ -60,6 +60,8 @@ enum InstallationCheck {
       try expect("你好", for: "nihao", in: id, using: rime)
     }
 
+    try checkBackspace(session, using: rime)
+
     let groups = RimePreferences.settings(schema: "wanxiang", session: session) ?? []
     guard let ways = groups.first(where: { $0.id == "input_types" }),
           let natural = ways.choices.first(where: { $0.label == "自然码" }),
@@ -105,6 +107,21 @@ enum InstallationCheck {
     try require(!RimePreferences.select(schema: "wanxiang", group: correction.id, values: [alternateCorrection],
                                        sessions: [english]), "reject applying a setting to a different active schema")
     print("PASS: full pinyin, Natural Code, two live sessions, persisted single/multiple/boolean settings and separate English schema")
+  }
+
+  private static func checkBackspace(_ session: RimeSessionId, using rime: RimeApi_stdbool) throws {
+    var guardState = WXBackspaceGuard()
+    func press(_ key: Int32, repeating: Bool = false) -> Bool {
+      WXProcessDesktopKey(&guardState, rime_get_api_stdbool(), session, key, 0, repeating)
+    }
+    rime.clear_composition(session)
+    try require(press(XK_a) && press(XK_b), "start composing ab")
+    try require(press(XK_BackSpace) && press(XK_BackSpace, repeating: true) &&
+                rime.get_input(session)?.pointee == 0, "hold Backspace to clear the input")
+    try require(press(XK_BackSpace, repeating: true) && press(XK_BackSpace, repeating: true),
+                "holding Backspace must stop at the composition boundary")
+    try require(!press(XK_BackSpace) && !press(XK_BackSpace, repeating: true),
+                "a new Backspace press without key-up must reach the client")
   }
 
   private static func checkSettingsWindow(_ rime: RimeApi_stdbool) throws {

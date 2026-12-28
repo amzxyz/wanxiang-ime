@@ -358,12 +358,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var editorContext: InputEditorContext? = null
 
     /**
-     * 万象退格保护的 Android 应用层实现（持按住序列，直到手指抬起）。
-     *
-     * 背景见 [BackspaceBoundaryGuard] 类文档：Lua 侧的
-     * `super_processor/enable_backspace_limit` 在移动端恒不拦截，且空 composing 的
-     * BackSpace 在本链路会回落到 Java 直删编辑器正文。这里在"删空编码"之后接管退格，
-     * 同一按住序列内的重复退格全部吞掉，直到手指抬起。
+     * 引擎未消费的退格会直接删除正文，先由 [BackspaceBoundaryGuard] 判断是否仍在长按。
      *
      * 状态机输入（全部在 IME 主线程，详见 guard 类文档）：
      * - ClientPreeditEvent/InputPanelEvent → composing 状态（合并两部分后喂入）；

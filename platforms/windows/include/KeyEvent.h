@@ -240,6 +240,7 @@ enum Modifier {
   META_MASK = 1 << 12,   // 28
 
   RELEASE_MASK = 1 << 14,  // 30
+  REPEAT_MASK = 1 << 15,   // TSF to Weasel only, stripped before passing to Rime
 
   MODIFIER_MASK = 0x2fff
 };

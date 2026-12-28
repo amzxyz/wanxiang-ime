@@ -82,6 +82,8 @@ def affected(path):
         return set(PLATFORMS)
     if path.startswith("shared/android/") or path == ".github/workflows/android-release.yml":
         return {"android"}
+    if path == "shared/desktop/backspace.h":
+        return {"windows"}
     if path.startswith("shared/windows/") or path == ".github/workflows/windows-build.yml":
         return {"windows"}
     if path.startswith("shared/tools/") and not path.endswith(("prepare-unified-release.py", "test_unified_release.py", "import-weasel.sh")):

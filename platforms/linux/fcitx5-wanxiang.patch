@@ -564,3 +564,80 @@ index a5e8920..cf0c98b 100644
  
      RimeEngine *engine_;
  };
+diff --git a/src/rimestate.cpp b/src/rimestate.cpp
+index 1d18afe..bb0c13c 100644
+--- a/src/rimestate.cpp
++++ b/src/rimestate.cpp
+@@ -67,12 +67,16 @@ RimeSessionId RimeState::session(bool requestNewSession) {
+ }
+
+ void RimeState::clear() {
++    backspaceGuard_ = {};
+     if (auto session = this->session()) {
+         engine_->api()->clear_composition(session);
+     }
+ }
+
+-void RimeState::activate() { maybeSyncProgramNameToSession(); }
++void RimeState::activate() {
++    backspaceGuard_ = {};
++    maybeSyncProgramNameToSession();
++}
+
+ std::string RimeState::asciiModeName(bool abbrev) {
+     std::string result = _("Latin Mode");
+@@ -172,6 +176,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+         !event.isRelease()) {
+         auto compose =
+             engine_->instance()->processComposeString(&ic_, event.key().sym());
++        if (!compose || !compose->empty()) {
++            backspaceGuard_ = {};
++        }
+         if (!compose) {
+             event.filterAndAccept();
+             return;
+@@ -221,9 +228,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+             clear();
+         }
+     } else {
+-        auto result =
+-            api->process_key(session, event.rawKey().sym(), intStates);
+-        if (result) {
++        const bool repeat = event.rawKey().states().test(KeyState::Repeat);
++        if (WXProcessDesktopKey(&backspaceGuard_, api, session,
++                                event.rawKey().sym(), intStates, repeat)) {
+             event.filterAndAccept();
+         }
+     }
+@@ -432,7 +439,10 @@ void RimeState::updateUI(InputContext *ic) {
+     ic->updateUserInterface(UserInterfaceComponent::InputPanel);
+ }
+
+-void RimeState::release() { session_.reset(); }
++void RimeState::release() {
++    backspaceGuard_ = {};
++    session_.reset();
++}
+
+ void RimeState::commitInput(InputContext *ic) {
+     if (auto *api = engine_->api()) {
+diff --git a/src/rimestate.h b/src/rimestate.h
+index d1ba1e4..e478da8 100644
+--- a/src/rimestate.h
++++ b/src/rimestate.h
+@@ -6,6 +6,7 @@
+ #ifndef _FCITX_RIMESTATE_H_
+ #define _FCITX_RIMESTATE_H_
+
++#include "backspace.h"
+ #include "rimesession.h"
+ #include <fcitx-utils/key.h>
+ #include <fcitx/event.h>
+@@ -65,6 +66,7 @@ private:
+     RimeEngine *engine_;
+     InputContext &ic_;
+     std::shared_ptr<RimeSessionHolder> session_;
++    WXBackspaceGuard backspaceGuard_{};
+
+     std::string savedCurrentSchema_;
+     std::vector<std::string> savedOptions_;

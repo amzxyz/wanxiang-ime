@@ -77,6 +77,25 @@ def input_method(bus, process, controller, context, name, path, interface, schem
     print(f"{name} ({schema}) candidate and commit: {word}", flush=True)
 
 
+def backspace_boundary(context):
+    backspace = 0xff08
+    repeat = 1 << 31  # fcitx::KeyState::Repeat
+    context.Reset()
+
+    def press(key, states=0):
+        return bool(context.ProcessKeyEvent(
+            dbus.UInt32(key), dbus.UInt32(0), dbus.UInt32(states), False, dbus.UInt32(0)
+        ))
+
+    if not all(press(key) for key in (ord("a"), ord("b"), backspace)):
+        raise AssertionError("failed to start erasing the composition")
+    if not all(press(backspace, repeat) for _ in range(3)):
+        raise AssertionError("held Backspace crossed the composition boundary")
+    if press(backspace) or press(backspace, repeat):
+        raise AssertionError("fresh Backspace without a release must reach the application")
+    print("Backspace stopped on empty preedit and resumed on a new press", flush=True)
+
+
 def runtime_settings(bus, context, menus, process):
     service = dbus.Interface(
         bus.get_object(SERVICE, "/wanxiang_ime", introspect=False),
@@ -369,6 +388,7 @@ def check(prefix, addon_dir, root, log, standalone):
         controller.Activate()
         input_method(bus, process, controller, context, "wanxiang-ime", "/wanxiang_ime",
                      "org.fcitx.Fcitx.WanxiangIme1", "wanxiang", menus, commits)
+        backspace_boundary(context)
         runtime_settings(bus, context, menus, process)
 
         def check_english():
