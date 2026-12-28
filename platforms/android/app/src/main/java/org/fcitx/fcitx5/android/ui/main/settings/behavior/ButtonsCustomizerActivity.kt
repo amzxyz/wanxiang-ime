@@ -1074,7 +1074,7 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
                 ?: toolbarToggleConfig,
             hideKeyboardButton = systemItems.find { it.button.id == "hide_keyboard" }?.button
                 ?: hideKeyboardConfig,
-            statusAreaVersion = ButtonsLayoutConfig.STATUS_AREA_VERSION
+            statusAreaVersion = ButtonsLayoutConfig.LAYOUT_VERSION
         )
     }
 
@@ -1147,7 +1147,7 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
                     .map { it.normalizedIcon() },
                 toolbarToggleButton = toolbarToggleButton.normalizedIcon(),
                 hideKeyboardButton = hideKeyboardButton.normalizedIcon(),
-                statusAreaVersion = ButtonsLayoutConfig.STATUS_AREA_VERSION
+                statusAreaVersion = ButtonsLayoutConfig.LAYOUT_VERSION
             )
 
             val jsonContent = prettyJson.encodeToString(config) + "\n"

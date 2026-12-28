@@ -73,18 +73,42 @@ class ButtonsLayoutConfigTest {
         assertEquals("☺", restored.displayedStatusAreaButtons().last().text)
     }
 
-    @Test fun newDefaultsIncludeTheControlAndLegacyMoreDoesNotReplaceSavedButtons() {
-        assertEquals("emoji", ButtonsLayoutConfig.default().displayedKawaiiBarButtons().first().id)
+    @Test fun defaultToolbarPlacesEmojiAfterClipboardAndLegacyMoreKeepsSavedButtons() {
+        assertEquals(
+            listOf("undo", "redo", "cursor_move", "floating_toggle", "clipboard", "emoji"),
+            ButtonsLayoutConfig.default().displayedKawaiiBarButtons().map { it.id }
+        )
         val configured = listOf(ConfigurableButton("clipboard", text = "剪"), ConfigurableButton("theme_toggle", text = "☀"))
         val config = ButtonsLayoutConfig(configured + ConfigurableButton("more"), emptyList())
         assertEquals(configured, config.displayedKawaiiBarButtons())
         assertTrue(config.copy(kawaiiBarButtons = emptyList()).displayedKawaiiBarButtons().isEmpty())
     }
 
+    @Test fun savedEmojiFirstDefaultsUpgradeWhileCustomizedButtonsKeepTheirOrder() {
+        val defaults = ButtonsLayoutConfig.default()
+        val emojiFirst = listOf("emoji", "undo", "redo", "cursor_move", "floating_toggle", "clipboard")
+            .map { ConfigurableButton(it) }
+        val previous = defaults.copy(kawaiiBarButtons = emojiFirst, statusAreaVersion = 2)
+        val restored = Json.decodeFromString<ButtonsLayoutConfig>(Json.encodeToString(previous))
+        assertEquals(defaults.kawaiiBarButtons, restored.displayedKawaiiBarButtons())
+
+        val customized = previous.copy(
+            kawaiiBarButtons = listOf(ConfigurableButton("emoji", label = "Faces")) + emojiFirst.drop(1)
+        )
+        assertEquals(customized.kawaiiBarButtons, customized.displayedKawaiiBarButtons())
+        val reordered = previous.copy(kawaiiBarButtons = emojiFirst.reversed())
+        assertEquals(reordered.kawaiiBarButtons, reordered.displayedKawaiiBarButtons())
+
+        val saved = previous.copy(statusAreaVersion = ButtonsLayoutConfig.LAYOUT_VERSION)
+        assertEquals(emojiFirst, Json.decodeFromString<ButtonsLayoutConfig>(Json.encodeToString(saved))
+            .displayedKawaiiBarButtons())
+    }
+
     @Test fun untouchedPreviousDefaultsMigrateWhileEditedButtonsKeepTheirSettings() {
         val defaults = ButtonsLayoutConfig.default()
         val previous = defaults.copy(
-            kawaiiBarButtons = defaults.kawaiiBarButtons.drop(1) + ConfigurableButton("theme_toggle"),
+            kawaiiBarButtons = listOf("undo", "redo", "cursor_move", "floating_toggle", "clipboard", "theme_toggle")
+                .map { ConfigurableButton(it) },
             statusAreaButtons = defaults.statusAreaButtons.map {
                 if (it.id == "theme_toggle") ConfigurableButton("theme") else it
             },

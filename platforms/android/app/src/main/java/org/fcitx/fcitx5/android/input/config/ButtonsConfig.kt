@@ -107,23 +107,24 @@ data class ButtonsLayoutConfig(
     @SerialName("hideKeyboardButton")
     val hideKeyboardButton: ConfigurableButton = ConfigurableButton("hide_keyboard"),
 
-    /** Version of the launcher defaults stored in this layout. */
+    /** Version of the layout defaults, stored under the original field name. */
     val statusAreaVersion: Int = 0
 ) {
     companion object {
         const val STATUS_AREA_VERSION = 2
+        const val LAYOUT_VERSION = 3
 
         /**
          * Default unified button configuration.
          */
         fun default(): ButtonsLayoutConfig = ButtonsLayoutConfig(
             kawaiiBarButtons = listOf(
-                ConfigurableButton("emoji"),
                 ConfigurableButton("undo"),
                 ConfigurableButton("redo"),
                 ConfigurableButton("cursor_move"),
                 ConfigurableButton("floating_toggle"),
-                ConfigurableButton("clipboard")
+                ConfigurableButton("clipboard"),
+                ConfigurableButton("emoji")
             ),
             statusAreaButtons = listOf(
                 ConfigurableButton("theme_toggle"),
@@ -131,13 +132,17 @@ data class ButtonsLayoutConfig(
                 ConfigurableButton("rime_sync"),
                 ConfigurableButton("reload_config")
             ),
-            statusAreaVersion = STATUS_AREA_VERSION
+            statusAreaVersion = LAYOUT_VERSION
         )
     }
 }
 
 private val previousToolbarDefaults = listOf(
     "undo", "redo", "cursor_move", "floating_toggle", "clipboard", "theme_toggle"
+).map { ConfigurableButton(it) }
+
+private val emojiFirstToolbarDefaults = listOf(
+    "emoji", "undo", "redo", "cursor_move", "floating_toggle", "clipboard"
 ).map { ConfigurableButton(it) }
 
 /** Removed from the expanded menu, but their old action IDs remain executable by saved macros. */
@@ -150,11 +155,12 @@ private val previousStatusDefaults = listOf(
 /** Update only untouched defaults from an older configuration. */
 fun ButtonsLayoutConfig.displayedKawaiiBarButtons(): List<ConfigurableButton> {
     val buttons = kawaiiBarButtons.filterNot { it.id == "more" || it.id == "voice_input" }
-    return if (statusAreaVersion < ButtonsLayoutConfig.STATUS_AREA_VERSION && buttons == previousToolbarDefaults) {
-        ButtonsLayoutConfig.default().kawaiiBarButtons
-    } else {
-        buttons
+    val usesPreviousDefaults = when {
+        statusAreaVersion < ButtonsLayoutConfig.STATUS_AREA_VERSION -> buttons == previousToolbarDefaults
+        statusAreaVersion == ButtonsLayoutConfig.STATUS_AREA_VERSION -> buttons == emojiFirstToolbarDefaults
+        else -> false
     }
+    return if (usesPreviousDefaults) ButtonsLayoutConfig.default().kawaiiBarButtons else buttons
 }
 
 /**

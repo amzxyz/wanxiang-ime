@@ -55,12 +55,12 @@
   /* ButtonsConfig.kt:107-124 default()：kawaiiBarButtons / statusAreaButtons。
      行首 toolbarToggleButton、行尾 hideKeyboardButton 固定存在（:92 / :101）。 */
   TB.KAWAII_BUTTONS = [
-    { id: 'emoji', label: '表情键盘', slot: 'keys.emoji' },
     { id: 'undo', label: '撤销', slot: 'toolbar.undo' },
     { id: 'redo', label: '重做', slot: 'toolbar.redo' },
     { id: 'cursor_move', label: '文本编辑', slot: 'toolbar.cursor_move' },
     { id: 'floating_toggle', label: '浮动键盘', slot: 'toolbar.floating_toggle' },
-    { id: 'clipboard', label: '剪贴板', slot: 'toolbar.clipboard' }
+    { id: 'clipboard', label: '剪贴板', slot: 'toolbar.clipboard' },
+    { id: 'emoji', label: '表情键盘', slot: 'keys.emoji' }
   ];
 
   TB.STATUS_BUTTONS = [
