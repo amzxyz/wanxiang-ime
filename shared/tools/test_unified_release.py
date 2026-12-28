@@ -240,7 +240,10 @@ class UnifiedReleaseTest(unittest.TestCase):
                 artifact.mkdir()
                 package = artifact / f"fcitx5-wanxiang{separator}0.1.24-11{arch}{extension}"
                 package.write_text(distro)
-            linux = release.linux_packages(root, "0.1.24")
+                (artifact / "sources.json").write_text(json.dumps({"scheme": "a"*40}))
+            linux = release.linux_packages(root, "0.1.24", {"scheme": "a"*40})
+            with self.assertRaisesRegex(ValueError, "snapshot mismatch"):
+                release.linux_packages(root, "0.1.24", {"scheme": "b"*40})
             self.assertEqual(len({name for _, name in linux.values()}), 5)
             installer = root / "wanxiang-ime-windows-0.1.24-installer.exe"
             installer.write_bytes(b"installer")
@@ -257,3 +260,63 @@ class UnifiedReleaseTest(unittest.TestCase):
             linux["Ubuntu-26.04"][0].unlink()
             with self.assertRaisesRegex(ValueError, "Expected one Linux package for Ubuntu"):
                 release.linux_packages(root, "0.1.24")
+
+    def test_macos_release_uses_the_verified_universal_package(self):
+        common = {"core": "1"*40, "lua": "2"*40, "octagram": "3"*40, "scheme": "4"*40}
+        english = "wanxiang_english.schema.yaml"
+        desktop = {"repository": "amzxyz/rime-wanxiang", "branch": "rime-wanxiang-for-librime-evo",
+                   "commit": common["scheme"], "file_hashes": {
+                       english: {"size": 50, "sha256": "a"*64},
+                       "wanxiang.schema.yaml": {"size": 100, "sha256": "b"*64}}}
+        scheme = {**desktop, "source_english": desktop["file_hashes"][english],
+                  "file_hashes": {**desktop["file_hashes"], english: {"size": 20, "sha256": "c"*64}}}
+        sources = {"amzxyz/librime-evo": common["core"], "amzxyz/librime-evo-lua": common["lua"],
+                   "amzxyz/librime-evo-octagram": common["octagram"], "rime/librime-predict": "5"*40}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pkg = root / "wanxiang-ime-macos-0.1.37-universal.pkg"
+            pkg.write_bytes(b"xar!test")
+            (root / "SHA256SUMS.txt").write_text(f"{release.digest(pkg)}  {pkg.name}\n")
+            receipt = root / "evo-receipt.json"
+            receipt.write_text(json.dumps({"sources": sources}))
+            data = root / "wanxiang-scheme-manifest.json"
+            data.write_text(json.dumps(scheme))
+            check = lambda: release.macos_package(root, "0.1.37", common, desktop)
+            installer = root / "installer.exe"
+            installer.write_bytes(b"windows")
+            manifest = {}
+            output = root / "dist"
+            release.stage_public_assets(output, [], installer, manifest, macos=check())
+            self.assertEqual(manifest["macos"]["package"], pkg.name)
+            self.assertEqual(set(manifest["packages"]), {pkg.name, installer.name})
+            self.assertFalse((output / receipt.name).exists())
+            release.verify_checksums(output, [output / pkg.name, output / installer.name])
+            with self.assertRaisesRegex(ValueError, "macOS installer"):
+                release.macos_package(root, "0.1.38", common, desktop)
+            with self.assertRaisesRegex(ValueError, "macOS EVO"):
+                release.macos_package(root, "0.1.37", {**common, "core": "6"*40}, desktop)
+            data.write_text(json.dumps({**scheme, "commit": "7"*40}))
+            with self.assertRaisesRegex(ValueError, "macOS scheme source"):
+                check()
+            data.write_text(json.dumps({**scheme, "source_english": {"size": 1, "sha256": "8"*64}}))
+            with self.assertRaisesRegex(ValueError, "macOS scheme resources"):
+                check()
+            pkg.write_bytes(b"damaged")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                check()
+            pkg.unlink()
+            with self.assertRaisesRegex(ValueError, "macOS installer"):
+                check()
+
+    def test_macos_notes_include_installer_and_separate_platform_changes(self):
+        manifest = {"sources": {k: "a"*40 for k in release.UPSTREAM_REPOS},
+                    "macos": {"package": "wanxiang-ime-macos-0.1.37-universal.pkg"},
+                    **release.change_status("0.1.37", {"android": "a"*64, "windows": "b"*64})}
+        commit = "f"*40
+        with patch.object(release, "run", side_effect=[
+                commit + "\tfix(macos): 退格处理", "platforms/macos/sources/SquirrelInputController.swift"]):
+            body = release.notes("amzxyz/wanxiang-ime", "v0.1.37", commit, None, manifest)
+        self.assertIn("### macOS", body)
+        self.assertIn("退格处理", body.split("### macOS")[1])
+        self.assertIn("/releases/download/v0.1.37/wanxiang-ime-macos-0.1.37-universal.pkg", body)
+        self.assertEqual(release.note_entry("fix: 退格", ["shared/desktop/backspace.h"]), ("common", "退格"))

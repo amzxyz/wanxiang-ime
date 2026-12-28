@@ -1,4 +1,4 @@
-name: "开发测试｜macOS 安装包"
+name: "开发测试｜macOS 安装包（兼供正式发行）"
 
 on:
   push:
@@ -39,6 +39,9 @@ on:
       source_sha:
         type: string
         required: true
+      use_release_snapshot:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,12 +68,23 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m pip install PyYAML==6.0.3
+      - uses: actions/download-artifact@v7
+        if: inputs.use_release_snapshot == true
+        with:
+          name: wanxiang-evo-build-snapshot
+          path: ${{ runner.temp }}/evo-snapshot
       - name: Resolve matching EVO libraries and scheme
         id: sources
         run: |
           set -euo pipefail
-          python3 platforms/macos/tools/resolve-sdk.py "$RUNNER_TEMP/macos-sdk"
-          sha=$(python3 shared/tools/bundle-wanxiang-scheme.py --resolve)
+          if [[ "${{ inputs.use_release_snapshot }}" == true ]]; then
+            lock="$RUNNER_TEMP/evo-snapshot/manifest.json"
+            python3 platforms/macos/tools/resolve-sdk.py "$RUNNER_TEMP/macos-sdk" "$lock"
+            sha=$(jq -er '.scheme.commit' "$lock")
+          else
+            python3 platforms/macos/tools/resolve-sdk.py "$RUNNER_TEMP/macos-sdk"
+            sha=$(python3 shared/tools/bundle-wanxiang-scheme.py --resolve)
+          fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           printf 'scheme=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
@@ -85,7 +99,7 @@ jobs:
         run: |
           python3 shared/tools/bundle-wanxiang-scheme.py --source .ci/macos-scheme \
             --expected-commit "$SCHEME_SHA" --output "$RUNNER_TEMP/macos-scheme" >/dev/null
-      - name: Build and sign the app for testing
+      - name: Build and ad-hoc sign the universal app
         run: |
           set -euo pipefail
           xcodebuild -version
@@ -103,6 +117,7 @@ jobs:
           path: ${{ runner.temp }}/wanxiang-macos/dist/
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
           retention-days: 3
 
   install:
@@ -126,7 +141,7 @@ jobs:
           bash platforms/macos/tools/check-package.sh "$RUNNER_TEMP/wanxiang-macos"
 
   verified-package:
-    name: 已验证测试包
+    name: 双架构验证通过的安装包
     needs: install
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -141,3 +156,4 @@ jobs:
           path: dist/
           if-no-files-found: error
           compression-level: 0
+          overwrite: true

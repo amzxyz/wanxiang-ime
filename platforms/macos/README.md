@@ -2,9 +2,11 @@
 
 基于鼠须管的 Swift / InputMethodKit 前端，内置 EVO、Lua、Octagram、Predict 和万象桌面方案。源码基线见 [macOS 上游记录](../../shared/manifests/macos-upstream.json)。
 
-## 安装测试版
+## 安装
 
-从 [macOS 构建](https://github.com/amzxyz/wanxiang-ime/actions/workflows/macos-build.yml) 下载通过双架构验证的 `wanxiang-ime-macos-universal` 构建产物。解压后双击 `wanxiang-ime-macos-*-universal.pkg`。测试包内的应用使用临时签名，安装器未做 Apple 公证。macOS 拦截可信测试包时，可在「系统设置 → 隐私与安全性」查看系统提供的允许安装入口。[Apple 安装说明](https://support.apple.com/zh-cn/102445)
+在 [正式发行](https://github.com/amzxyz/wanxiang-ime/releases) 下载 `wanxiang-ime-macos-版本号-universal.pkg`，Apple Silicon 和 Intel 共用一个安装包。
+
+开发版可从 [macOS 构建](https://github.com/amzxyz/wanxiang-ime/actions/workflows/macos-build.yml) 下载通过双架构验证的 `wanxiang-ime-macos-universal` 构建产物。解压后双击 `wanxiang-ime-macos-*-universal.pkg`。正式版和开发版的应用都使用临时签名，安装器未做 Apple 公证。确认文件来源可信后，如果 macOS 拦截安装，可在「系统设置 → 隐私与安全性」查看系统提供的允许安装入口。[Apple 安装说明](https://support.apple.com/zh-cn/102445)
 
 安装完成后，在「系统设置 → 键盘 → 输入法」添加「万象拼音」，再从输入法菜单选择。首次安装后系统未刷新输入源时，注销并重新登录。安装与升级使用 `/Library/Input Methods/Wanxiang.app`，用户数据默认在 `~/Library/Wanxiang/`。应用、输入源和安装收据均使用独立标识，可与鼠须管并存。
 

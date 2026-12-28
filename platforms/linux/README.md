@@ -22,7 +22,7 @@ Fcitx5 5.1.22 起支持跟随 Caps Lock 更新托盘的英文大小写图标。�
 
 ## 构建与验证
 
-Arch 在本目录执行 `makepkg -s`。Debian、Ubuntu 和 Fedora 在各自环境中安装 CI 列出的构建依赖，再执行 `bash build-package.sh DEB 输出目录` 或 `bash build-package.sh RPM 输出目录`。三种包使用仓库根目录的 `version.txt` 和同一组源码提交及归档校验值。
+Arch 在本目录执行 `makepkg -s`。Debian、Ubuntu 和 Fedora 在各自环境中安装 CI 列出的构建依赖，再执行 `bash build-package.sh DEB 输出目录` 或 `bash build-package.sh RPM 输出目录`。构建前需要安装 Git 和 Python 3。三种包共用根目录的 `version.txt`，本地构建从 EVO、Lua、Octagram 的 `main` 和万象 EVO 专用方案分支获取最新提交。开发版 CI 为所有发行版只取一次源码，正式版与其他平台共用本次发布的版本清单。安装后可在 `/usr/share/wanxiang-ime/sources.json` 查看实际使用的提交。
 
 安装测试包后，运行 `dbus-run-session -- python3 tests/coexist.py /`。测试要求同时安装 `fcitx5-rime`、朙月拼音、Python D-Bus 和 PyGObject，在临时配置里检查双输入法切换、候选上屏及运行时设置。
 

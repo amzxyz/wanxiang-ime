@@ -1,6 +1,6 @@
 # 万象拼音 · Wanxiang IME
 
-万象拼音是一款基于 [Rime 中州韵输入法引擎](https://github.com/rime/librime) 的开源跨平台输入法。本仓库维护 Android、Windows 和 Linux 前端，旨在让万象拼音更易安装、更易配置、更易使用，让用户无需自行搭建复杂的输入法环境，也能获得完整的输入体验。
+万象拼音是一款基于 [Rime 中州韵输入法引擎](https://github.com/rime/librime) 的开源跨平台输入法。本仓库维护 Android、Windows、macOS 和 Linux 前端，旨在让万象拼音更易安装、更易配置、更易使用，让用户无需自行搭建复杂的输入法环境，也能获得完整的输入体验。
 
 **内置万象拼音，但不局限于万象拼音。** 前端默认集成适配 EVO 内核的万象方案，用户也可以导入、修改或自行设计兼容的 Rime 输入方案，使用自己的词库、编码规则和功能配置。
 
@@ -10,10 +10,10 @@
 | --- | --- | --- | --- |
 | Android | Android 11 及以上 | arm64-v8a、x86_64 | [Android](platforms/android/) |
 | Windows | Windows 10 / 11 | x86、x64 | [Windows](platforms/windows/) |
-| macOS | macOS 13 及以上 | Apple Silicon、Intel | [macOS 测试版](platforms/macos/) |
-| Linux | Fcitx5 5.1.22 及以上 | x86_64（CI 测试包） | [Linux](platforms/linux/) |
+| macOS | macOS 13 及以上 | Apple Silicon、Intel | [macOS](platforms/macos/) |
+| Linux | [按发行版选择 Fcitx5 版本](platforms/linux/README.md) | x86_64 | [Linux](platforms/linux/) |
 
-各平台使用 [version.txt](version.txt) 管理版本号。Android 和 Windows 统一发布正式版，Linux 与 macOS 测试安装包由 CI 生成。
+各平台使用 [version.txt](version.txt) 管理版本号。正式发布时，四端共用同一份 EVO 内核、插件和方案版本清单，安装包及校验值随同一个 GitHub Release 提供。
 
 方案可以用 `rime_api.get_distribution_code_name()` 区分前端。Android 上报 `wanxiang-ime-android`，Windows 上报 `wanxiang-ime-windows`，Linux 上报 `wanxiang-ime-linux`，macOS 上报 `wanxiang-ime-macos`。旧版分别上报 `wanxiang.pinyin.ime` 和 `wanxiang-ime`。新平台统一使用 `wanxiang-ime-<平台小写名>`，应用包名和用户目录保持独立。
 

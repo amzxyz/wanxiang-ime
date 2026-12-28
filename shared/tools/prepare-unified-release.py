@@ -193,6 +193,12 @@ def product_path(path):
         return set(PLATFORMS)
     if path.startswith("platforms/linux/"):
         return {"linux"}
+    if path.startswith("platforms/macos/"):
+        return {"macos"}
+    if path == "shared/desktop/backspace.h":
+        return {"windows", "macos", "linux"}
+    if path.startswith("shared/desktop/"):
+        return {"macos", "linux"}
     return affected(path)
 
 
@@ -302,7 +308,7 @@ def upstream_notes(current, previous):
 
 def notes(repository, tag, target, previous_tag, manifest, previous=None):
     base = f"https://github.com/{repository}"
-    grouped = {p: [] for p in (*PLATFORMS, "linux", "common", "maintenance")}
+    grouped = {p: [] for p in (*PLATFORMS, "macos", "linux", "common", "maintenance")}
     revision = f"refs/tags/{previous_tag}..{target}" if previous_tag else target
     log_args = ["git", "log", "--no-merges", "--format=%H%x09%s"]
     if not previous_tag:
@@ -335,6 +341,13 @@ def notes(repository, tag, target, previous_tag, manifest, previous=None):
             rows += ["本平台无独立的前端功能改动。"]
         rows += [""]
 
+    if macos := manifest.get("macos"):
+        rows += ["### macOS", "", *limited(grouped["macos"])]
+        if grouped["macos"]:
+            rows += [""]
+        rows += [f"- [下载通用安装包（Apple Silicon 和 Intel）]({base}/releases/download/{tag}/{macos['package']})",
+                 f"- 安装包未经 Apple 公证，请参阅[安装说明]({base}/blob/{target}/platforms/macos/README.md)。", ""]
+
     if linux := manifest.get("linux"):
         rows += ["### Linux", "", *limited(grouped["linux"])]
         if grouped["linux"]:
@@ -343,7 +356,7 @@ def notes(repository, tag, target, previous_tag, manifest, previous=None):
             f"- [{distro}]({base}/releases/download/{tag}/{filename})"
             for distro, filename in linux["packages"].items()
         ]
-        rows += ["", f"[Linux 源码版本]({base}/blob/{target}/platforms/linux/build-common.sh)", ""]
+        rows += ["", f"[各平台构建版本清单]({base}/releases/download/{tag}/release-manifest.json)", ""]
 
     if grouped["common"]:
         rows += ["**公共变更**", "", *limited(grouped["common"]), ""]
@@ -369,7 +382,36 @@ def notes(repository, tag, target, previous_tag, manifest, previous=None):
     return "\n".join(rows) + "\n"
 
 
-def linux_packages(directory, version):
+def macos_package(directory, version, common, desktop):
+    expected = f"wanxiang-ime-macos-{version}-universal.pkg"
+    package = directory / expected
+    if (list(directory.glob("*.pkg")) != [package] or not package.is_file()
+            or package.stat().st_size == 0):
+        raise ValueError(f"Expected one macOS installer named {expected}")
+    verify_checksums(directory, [package])
+    receipt = read(directory / "evo-receipt.json")
+    for key in ("core", "lua", "octagram"):
+        repo = "amzxyz/" + UPSTREAM_REPOS[key][0]
+        if receipt["sources"].get(repo) != common[key]:
+            raise ValueError(f"macOS EVO snapshot mismatch: {key}")
+    predict = receipt["sources"].get("rime/librime-predict", "")
+    if not SHA.fullmatch(predict):
+        raise ValueError("Invalid macOS Predict source")
+    scheme = read(directory / "wanxiang-scheme-manifest.json")
+    if any(scheme[key] != desktop[key] for key in ("repository", "branch", "commit")):
+        raise ValueError("macOS scheme source mismatch")
+    # macOS strips mobile keyboard choices from the standalone English scheme.
+    files = dict(scheme["file_hashes"])
+    english = "wanxiang_english.schema.yaml"
+    if not HASH.fullmatch(files[english]["sha256"]) or files[english]["size"] <= 0:
+        raise ValueError("Invalid macOS English scheme")
+    files[english] = scheme["source_english"]
+    if files != desktop["file_hashes"]:
+        raise ValueError("Inconsistent macOS scheme resources")
+    return package, predict
+
+
+def linux_packages(directory, version, expected_sources=None):
     packages = {}
     for distro, (separator, arch, extension) in LINUX_PACKAGE_FORMATS.items():
         artifact = directory / f"fcitx5-wanxiang-{distro}-x86_64"
@@ -384,14 +426,21 @@ def linux_packages(directory, version):
                 or not re.fullmatch(r"[0-9][a-zA-Z0-9.+~]*", revision)
                 or package.stat().st_size == 0):
             raise ValueError(f"Invalid {distro} Linux package: {package.name}")
+        if expected_sources is not None and read(artifact / "sources.json") != expected_sources:
+            raise ValueError(f"{distro} source snapshot mismatch")
         packages[distro] = (package, f"{package.name.removesuffix(extension)}-{distro.lower()}{extension}")
     return packages
 
 
-def stage_public_assets(output, apks, installer, manifest, linux=None):
+def stage_public_assets(output, apks, installer, manifest, linux=None, macos=None):
     """Keep build receipts internal; publish only installables and the unified manifest."""
     output.mkdir(parents=True, exist_ok=True)
     assets = [(source, source.name) for source in (*apks, installer)]
+    if macos:
+        package, predict = macos
+        assets.append((package, package.name))
+        manifest["macos"] = {"package": package.name, "architectures": ["arm64", "x86_64"],
+                             "predict_commit": predict}
     if linux:
         assets.extend(linux.values())
         manifest["linux"] = {"packages": {distro: name for distro, (_, name) in linux.items()}}
@@ -462,11 +511,12 @@ def assemble(args):
         raise ValueError(f"Expected one Windows installer named {expected}")
     verify_checksums(args.android, apks)
     verify_checksums(args.windows, installers)
+    macos = macos_package(args.macos, version, common, desktop)
+    linux = linux_packages(args.linux, version, common)
     prior_tag, previous = previous_release(args.repository, args.tag, args.source)
     manifest = {"schema_version": 1, "version": version, "source_commit": args.source,
                 "sources": common, **change_status(version, fingerprints(args.source, lock), previous)}
-    linux = linux_packages(args.linux, version) if args.linux else None
-    stage_public_assets(args.output, apks, installers[0], manifest, linux)
+    stage_public_assets(args.output, apks, installers[0], manifest, linux, macos)
     args.notes.write_text(notes(args.repository, args.tag, args.source, prior_tag, manifest, previous),
                           encoding="utf-8")
 
@@ -478,5 +528,6 @@ if __name__ == "__main__":
     parser.add_argument("--repository", required=True)
     for name in ("snapshot", "android", "windows", "output", "notes"):
         parser.add_argument("--" + name, required=True, type=Path)
-    parser.add_argument("--linux", type=Path)
+    parser.add_argument("--linux", required=True, type=Path)
+    parser.add_argument("--macos", required=True, type=Path)
     assemble(parser.parse_args())

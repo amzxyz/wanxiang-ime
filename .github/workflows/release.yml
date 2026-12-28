@@ -1,4 +1,4 @@
-name: "正式发行入口｜版本 PR 与安卓、Windows、Linux 同步发布"
+name: "正式发行入口｜版本 PR 与安卓、Windows、Linux、macOS 同步发布"
 
 on:
   push:
@@ -53,6 +53,7 @@ jobs:
       tag: ${{ steps.target.outputs.tag }}
       sha: ${{ steps.target.outputs.sha }}
       linux: ${{ steps.target.outputs.linux }}
+      macos: ${{ steps.target.outputs.macos }}
     steps:
       - name: Maintain the single release PR
         id: rp
@@ -75,6 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.retry_tag || steps.rp.outputs.tag_name }}
+          RETRY_TAG: ${{ inputs.retry_tag }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -86,8 +88,11 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           # An older draft must still be retryable using the tools in its own tag.
-          if git grep -q -F -e '--linux' "$sha" -- shared/tools/prepare-unified-release.py; then
+          if [[ -z "$RETRY_TAG" ]] || git grep -q -F -e '--linux' "$sha" -- shared/tools/prepare-unified-release.py; then
             echo "linux=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -z "$RETRY_TAG" ]] || git grep -q -F -e '--macos' "$sha" -- shared/tools/prepare-unified-release.py; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
           fi
 
   sources:
@@ -102,7 +107,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Resolve one published main SDK for both platforms
+      - name: Resolve the common EVO and scheme revisions for all platforms
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -138,19 +143,29 @@ jobs:
       use_release_snapshot: true
 
   linux:
-    needs: release-please
+    needs: [release-please, sources]
     if: needs.release-please.outputs.linux == 'true'
     uses: ./.github/workflows/linux-build.yml
     with:
       source_sha: ${{ needs.release-please.outputs.sha }}
+      use_release_snapshot: true
+
+  macos:
+    needs: [release-please, sources]
+    if: needs.release-please.outputs.macos == 'true'
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      source_sha: ${{ needs.release-please.outputs.sha }}
+      use_release_snapshot: true
 
   publish:
-    needs: [release-please, sources, android, windows, linux]
+    needs: [release-please, sources, android, windows, linux, macos]
     if: >-
       ${{ !cancelled() && needs.release-please.outputs.tag != ''
           && needs.sources.result == 'success'
           && needs.android.result == 'success' && needs.windows.result == 'success'
-          && (needs.release-please.outputs.linux != 'true' || needs.linux.result == 'success') }}
+          && (needs.release-please.outputs.linux != 'true' || needs.linux.result == 'success')
+          && (needs.release-please.outputs.macos != 'true' || needs.macos.result == 'success') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -185,20 +200,29 @@ jobs:
           pattern: fcitx5-wanxiang-*-x86_64
           merge-multiple: false
           path: .ci/release-input/linux
+      - uses: actions/download-artifact@v7
+        if: needs.release-please.outputs.macos == 'true'
+        with:
+          name: wanxiang-ime-macos-universal
+          path: .ci/release-input/macos
       - name: Verify packages and prepare unified release
         env:
           HAS_LINUX: ${{ needs.release-please.outputs.linux }}
+          HAS_MACOS: ${{ needs.release-please.outputs.macos }}
         run: |
           set -euo pipefail
           python3 -m unittest discover -s shared/tools -p 'test_unified_release.py'
-          linux_args=()
+          desktop_args=()
           if [[ "$HAS_LINUX" == true ]]; then
-            linux_args=(--linux .ci/release-input/linux)
+            desktop_args+=(--linux .ci/release-input/linux)
+          fi
+          if [[ "$HAS_MACOS" == true ]]; then
+            desktop_args+=(--macos .ci/release-input/macos)
           fi
           python3 shared/tools/prepare-unified-release.py --tag "$TAG" --source "$SOURCE_SHA" \
             --repository "$GITHUB_REPOSITORY" --snapshot .ci/release-input/sources/manifest.json --android .ci/release-input/android \
             --windows .ci/release-input/windows --output .ci/release-dist \
-            --notes "$RUNNER_TEMP/release-notes.md" "${linux_args[@]}"
+            --notes "$RUNNER_TEMP/release-notes.md" "${desktop_args[@]}"
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the verified packages
         run: |

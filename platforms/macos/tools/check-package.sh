@@ -10,6 +10,9 @@ expanded=$(mktemp -d "$RUNNER_TEMP/macos-payload.XXXXXX")
 pkgutil --expand-full "$pkg" "$expanded/expanded"
 app="$expanded/expanded/Wanxiang-component.pkg/Payload/Wanxiang.app"
 test -x "$app/Contents/MacOS/Wanxiang"
+for receipt in evo-receipt.json wanxiang-scheme-manifest.json; do
+  cmp "$receipt" "$app/Contents/Resources/$receipt"
+done
 test ! -d "$expanded/expanded/Wanxiang-component.pkg/Payload/Squirrel.app"
 grep -q 'install-location="/Library/Input Methods"' "$expanded/expanded/Wanxiang-component.pkg/PackageInfo"
 codesign --verify --deep --strict "$app"

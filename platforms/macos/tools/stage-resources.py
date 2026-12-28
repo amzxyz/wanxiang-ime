@@ -55,6 +55,7 @@ def stage(project, sdk, scheme, app, version):
         archive.extractall(shared, [n for n in archive.namelist() if n not in mobile])
     packaged = {key: value for key, value in manifest["file_hashes"].items() if key not in mobile}
     english = "wanxiang_english.schema.yaml"
+    manifest["source_english"] = packaged[english]
     data = desktop_english((shared / english).read_text(encoding="utf-8")).encode("utf-8")
     (shared / english).write_bytes(data)
     packaged[english] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}

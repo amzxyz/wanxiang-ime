@@ -92,6 +92,9 @@ configure_file(org.wanxiang.IME.Settings.desktop org.wanxiang.IME.Settings.deskt
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.wanxiang.IME.Settings.desktop"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 
+if(WANXIANG_SOURCE_RECEIPT)
+    install(FILES "${WANXIANG_SOURCE_RECEIPT}" DESTINATION "${CMAKE_INSTALL_DATADIR}/wanxiang-ime")
+endif()
 set(shared_data "${CMAKE_INSTALL_DATADIR}/wanxiang-ime/rime-data")
 file(GLOB scheme_configs CONFIGURE_DEPENDS
     "${WANXIANG_SCHEME_SOURCE}/wanxiang*.yaml"

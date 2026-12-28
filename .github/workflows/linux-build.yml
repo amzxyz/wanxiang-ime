@@ -6,6 +6,8 @@ on:
     paths: &build_paths
       - 'platforms/linux/**'
       - 'shared/tools/desktop_scheme.py'
+      - 'shared/tools/bundle-wanxiang-scheme.py'
+      - 'shared/manifests/wanxiang-scheme.json'
       - 'shared/desktop/**'
       - 'platforms/windows/include/WanxiangResourcePatch.h'
       - 'platforms/windows/include/WanxiangWebDav*.h'
@@ -22,16 +24,61 @@ on:
       source_sha:
         type: string
         required: true
+      use_release_snapshot:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  package:
+  sources:
     # A base change emits edited. The ci:run label also works for older PRs.
     if: >-
       (github.event.action != 'edited' || github.event.changes.base != null) &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:run')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      prepared: ${{ steps.snapshot.outputs.prepared }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        if: inputs.use_release_snapshot == true
+        with:
+          name: wanxiang-evo-build-snapshot
+          path: ${{ runner.temp }}/evo-snapshot
+      - name: Resolve one source tree for every distribution
+        id: snapshot
+        run: |
+          set -euo pipefail
+          # Earlier draft releases carry their own fixed source recipes.
+          if [[ "${{ inputs.use_release_snapshot }}" == true && ! -f platforms/linux/fetch-sources.py ]] &&
+             ! grep -qF -- '--macos' shared/tools/prepare-unified-release.py; then
+            exit 0
+          fi
+          args=()
+          if [[ "${{ inputs.use_release_snapshot }}" == true ]]; then
+            args+=(--snapshot "$RUNNER_TEMP/evo-snapshot/manifest.json")
+          fi
+          python3 platforms/linux/fetch-sources.py "$RUNNER_TEMP/linux-sources" "${args[@]}"
+          tar -C "$RUNNER_TEMP/linux-sources" -cf "$RUNNER_TEMP/linux-sources.tar" .
+          echo "prepared=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.snapshot.outputs.prepared == 'true'
+        with:
+          name: wanxiang-linux-sources
+          path: ${{ runner.temp }}/linux-sources.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 3
+          overwrite: true
+
+  package:
+    needs: sources
     concurrency:
       group: wanxiang-linux-${{ inputs.source_sha || github.ref }}-${{ matrix.distro }}
       cancel-in-progress: true
@@ -93,11 +140,17 @@ jobs:
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
+      - uses: actions/download-artifact@v7
+        if: needs.sources.outputs.prepared == 'true'
+        with:
+          name: wanxiang-linux-sources
+          path: .ci/linux
       - name: Check resource lifecycle and WebDAV on loopback
         if: matrix.distro == 'Arch-Linux'
         run: runuser -u builder -- bash shared/desktop/tests/run.sh
       - name: Build native package
         run: |
+          export WANXIANG_LINUX_SOURCES="$GITHUB_WORKSPACE/.ci/linux/linux-sources.tar"
           mkdir -p dist
           chown -R builder:builder "$GITHUB_WORKSPACE"
           if [[ "$PACKAGE_FORMAT" == arch ]]; then
@@ -123,6 +176,11 @@ jobs:
           esac
           test -x /usr/bin/wanxiang-settings
           test -f /usr/share/applications/org.wanxiang.IME.Settings.desktop
+      - name: Verify the installed source receipt
+        if: needs.sources.outputs.prepared == 'true'
+        run: |
+          tar -xOf .ci/linux/linux-sources.tar ./sources.json > dist/sources.json
+          cmp dist/sources.json /usr/share/wanxiang-ime/sources.json
       - name: Verify typing and runtime settings in an isolated Fcitx5 session
         run: runuser -u builder -- dbus-run-session -- python3 platforms/linux/tests/coexist.py /
       - uses: actions/upload-artifact@v7
@@ -132,5 +190,7 @@ jobs:
             dist/*.pkg.tar.zst
             dist/*.deb
             dist/*.rpm
+            dist/sources.json
           if-no-files-found: error
           compression-level: 0
+          overwrite: true

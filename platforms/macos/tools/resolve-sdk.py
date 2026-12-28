@@ -43,7 +43,7 @@ def unpack(asset, output):
         stream.extractall(output, filter="data")
 
 
-def main(output):
+def main(output, snapshot=None):
     output.mkdir(parents=True, exist_ok=False)
     release = api(f"repos/{REPOSITORY}/releases/tags/latest")
     assets = {asset["name"]: asset for asset in release["assets"]}
@@ -51,6 +51,9 @@ def main(output):
     if len(names) != 1:
         raise ValueError("Expected one universal macOS EVO release archive")
     name = names[0]
+    lock = json.loads(snapshot.read_text()) if snapshot else None
+    if lock and not lock["commit"].startswith(name.split("-")[1]):
+        raise ValueError("macOS SDK does not match the release commit")
     deps = name.replace("rime-", "rime-deps-", 1)
     unpack(assets[name], output)
     unpack(assets[deps], output)
@@ -68,6 +71,11 @@ def main(output):
     if any(not re.fullmatch(r"[0-9a-f]{40}", sha) or not sha.startswith(sources[repo])
            for repo, sha in source_commits.items()):
         raise ValueError("Cannot resolve published source revisions")
+
+    if lock is not None:
+        for prefix in ("", "lua_", "octagram_"):
+            if source_commits[lock[prefix + "repository"]] != lock[prefix + "commit"]:
+                raise ValueError("macOS SDK does not match the release sources")
 
     for library in PLUGINS.values():
         if not (output / "dist/lib/rime-plugins" / library).is_file():
@@ -87,4 +95,4 @@ def main(output):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

@@ -8,11 +8,12 @@ arch=('x86_64')
 url='https://github.com/amzxyz/wanxiang-ime'
 license=('LGPL-2.1-or-later' 'GPL-2.0-or-later' 'BSD-3-Clause' 'MIT' 'CC-BY-4.0')
 depends=('fcitx5>=5.1.22' 'glibc' 'gcc-libs' 'leveldb' 'marisa' 'yaml-cpp' 'qt6-base' 'qt6-svg' 'curl' 'libxml2' 'libsecret')
-makedepends=('boost' 'cmake' 'gettext' 'ninja' 'python-yaml')
+makedepends=('git' 'boost' 'cmake' 'gettext' 'ninja' 'python-yaml')
 options=('!debug' '!lto')
 
 source=("${linux_sources[@]}"
     'build-common.sh'
+    'fetch-sources.py'
     'CMakeLists.txt'
     'packaging.cmake'
     'fcitx5-wanxiang.patch'
@@ -31,8 +32,9 @@ source=("${linux_sources[@]}"
     'org.wanxiang.IME.Settings.desktop'
 )
 sha256sums=("${linux_source_sha256[@]}"
-    'dc9a23c8816b01ed5318b08711e8f2ecbd515e5334ceca36e85ff35beb1e1a46'
-    '3bfabd1a59e4d4a204c3adc24f3c6e83954350054755616d14dd5d29fcf581ca'
+    '39d42dee67f1c6d390cd75af0dfd33cd4eefa7c30bae82be6555369f3d58b19d'
+    'b1ef6c99cdacd21a9bdbc4bae6f1926bd05ec076a6a30944eb1fb77dfeb27e95'
+    '18ebb315d8f9f3ef8d405b692d07c6c5814f24fc732ef98b79cbb84223920ca7'
     '1a8148b6e7a9db3ac58dcfbfcee03191ff2a730e4676364a602fee150fd124eb'
     '684e16ce3509d8d0c4f36a8c8683577f88a5153175babab2d80c0e3717862e8e'
     'b7b308fe5bd62713d527cbf0184ac1cab278ce6b49bf0764d03618a7ccea620d'
