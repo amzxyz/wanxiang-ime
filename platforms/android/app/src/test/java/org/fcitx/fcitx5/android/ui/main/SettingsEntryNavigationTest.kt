@@ -2,6 +2,8 @@
 package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Looper
@@ -24,6 +26,8 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SwitchPreferenceCompat
+import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -102,6 +106,20 @@ class SettingsEntryNavigationTest {
         ?: entries().filterIsInstance<PreferenceGroup>().firstNotNullOfOrNull { group ->
             runCatching { group.find(title) }.getOrNull()
         } ?: error("Missing preference: $title")
+
+    @Test fun returnBarKeepsThePageSurfaceWhenTheTitleCollapses() = page { activity, current ->
+        fun checkHeader() {
+            val root = current().requireView()
+            val bar = root.findViewById<AppBarLayout>(R.id.app_bar)
+            assertFalse(bar.isLiftOnScroll)
+            val title = root.findViewById<CollapsingToolbarLayout>(R.id.collapsing_toolbar)
+            title.setScrimsShown(true, false)
+            assertEquals(Color.TRANSPARENT, (title.contentScrim as ColorDrawable).color)
+        }
+        checkHeader()
+        current().preferenceScreen.find(activity.getString(R.string.emoji_and_symbols)).performClick()
+        checkHeader()
+    }
 
     @Test fun catalogsOpenAsSeparatePagesAndReturnToTheirParent() = page { activity, current ->
         val home = current().preferenceScreen

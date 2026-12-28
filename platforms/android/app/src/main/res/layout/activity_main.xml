@@ -5,7 +5,7 @@
     android:id="@+id/main_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurfaceContainer"
+    android:background="?attr/colorSurface"
     tools:context=".ui.main.MainActivity">
 
     <androidx.fragment.app.FragmentContainerView
