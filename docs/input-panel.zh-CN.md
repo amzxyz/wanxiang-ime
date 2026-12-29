@@ -1,6 +1,6 @@
 # 输入面板与回归步骤
 
-桌面客户端通过 [EVO 输入面板接口](https://github.com/amzxyz/librime-evo/blob/main/docs/panel.zh-CN.md) 获取当前会话的快照。需要含 `RIME_EVO_PANEL` 的 SDK、配套的 EVO Lua 和 EVO 专用方案。排查时先核对打包记录里的内核、插件和方案提交。Windows 使用已发布的 main SDK，发布进度有时落后于源码。
+桌面客户端通过 [EVO 输入面板接口](https://github.com/amzxyz/librime-evo/blob/main/docs/panel.zh-CN.md) 获取当前会话的快照。需要含 `RIME_EVO_PANEL` 的 SDK、配套的 EVO Lua 和 EVO 专用方案。排查时先核对打包记录里的内核、插件和方案提交。Windows 和 macOS 使用已发布的 main SDK，打包时检查面板接口。内核仓库提交后，需等 Release CI 发布新 SDK。
 
 ## 输入与选择
 
@@ -10,6 +10,8 @@
 - 左修饰键加 ↓ 展开，加 ↑ 收起。展开后用 ↑ 和 ↓ 换行，数字选择高亮所在行。空格仍可选择当前项。
 - Esc 先退出表情库，再解除辅助焦点、收起展开。没有面板状态可退出时沿用方案原行为。
 - 「辅助区位置」支持跟随编码和靠右。独立的快捷键开关只控制新增的左修饰键操作。关闭后仍可点选。
+
+Windows 安装后切到中文，输入 `ni`，有主候选时右侧应提供上一页、下一页、表情库和展开。首页的上一页置灰，关闭面板快捷键不影响这些按钮。
 
 Windows 使用 TSF 和原有候选窗口，macOS 使用 IMK 和 AppKit。Linux 由 Fcitx5 宿主排版，跟随和靠右分别映射到上、下辅助文字区。Fcitx5 只提供一个可交互候选列表，聚焦时显示辅助候选，松开恢复主列表。宿主菜单也能切换焦点、展开和打开表情库。具体位置、点击区域和按键上报受桌面、输入框及候选面板实现影响。
 

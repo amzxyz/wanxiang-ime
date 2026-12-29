@@ -74,6 +74,10 @@ foreach ($asset in $manifest.assets) {
             throw "SDK $arch is missing $required"
         }
     }
+    if (-not (Select-String -LiteralPath (Join-Path $dist 'include/rime_api.h') -Pattern '^#define\s+RIME_EVO_PANEL\s+1\b' -Quiet)) {
+        throw "EVO SDK $arch does not provide the input panel API. Publish the current main SDK before packaging."
+    }
+    Write-Host "Verified EVO panel API in $arch SDK"
     $sdkHeaders = @(Get-ChildItem -Path (Join-Path $dist 'include/rime*.h') -File)
     foreach ($header in $sdkHeaders) {
         $digest = (Get-FileHash -LiteralPath $header.FullName -Algorithm SHA256).Hash

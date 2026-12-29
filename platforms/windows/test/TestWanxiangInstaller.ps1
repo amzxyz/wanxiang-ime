@@ -1224,6 +1224,44 @@ function Assert-LiveCandidatePage($response, [int]$size, [int]$page) {
     & $CandidateVerifier $temp $size $page
     if ($LASTEXITCODE -ne 0) { throw "Incorrect live candidate page: expected $size candidates, page $page" }
 }
+# Read the actual installed server response, including when ni has no auxiliary matches.
+function Get-LivePanel($response) {
+    $line = [regex]::Match($response.Body, '(?m)^ctx\.panel=1 ([1-9]\d*) (\d+) (\d+) ([01]) ([01]) ([01]) ([01]) ([01]) (\d+) ')
+    if (-not $line.Success) { throw 'Missing or malformed EVO input panel in the installed server response' }
+    [pscustomobject]@{
+        Revision = $line.Groups[1].Value
+        Columns = [int]$line.Groups[2].Value
+        First = [int]$line.Groups[3].Value
+        Expanded = $line.Groups[4].Value -eq '1'
+        Emoji = $line.Groups[6].Value -eq '1'
+        AuxiliaryCount = [int]$line.Groups[9].Value
+    }
+}
+function Invoke-LivePanelAction($pipe, $session, $panel, [int]$command) {
+    $request = "1 $($panel.Revision) $command 0"
+    $reply = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
+    if ($reply.Value -ne 1) { throw "The installed panel rejected command $command" }
+    return (Get-LivePanel $reply)
+}
+function Test-LivePanelControls($pipe, $session, $initial) {
+    $panel = Get-LivePanel $initial
+    if ($panel.Columns -ne 6 -or $panel.First -ne 0) { throw 'Unexpected initial input panel page' }
+    # PanelCommand values from PanelWire.h. Use the new revision on each click.
+    $panel = Invoke-LivePanelAction $pipe $session $panel 4
+    if ($panel.First -ne 6) { throw 'Next did not move the input panel' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 3
+    if ($panel.First -ne 0) { throw 'Previous did not restore the first page' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 5
+    if (-not $panel.Emoji -or $panel.AuxiliaryCount -eq 0) { throw 'Emoji library did not open' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 5
+    if ($panel.Emoji) { throw 'Emoji library did not close' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 6
+    if (-not $panel.Expanded) { throw 'Input panel did not expand' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 7
+    if ($panel.Expanded) { throw 'Input panel did not collapse' }
+    Write-Host 'Verified live EVO panel paging, emoji library, expansion and collapse with the installed server.'
+}
+
 function Set-LiveCandidatePageSize($pipe, [int]$size) {
     $text = [string]::Join([string][char]0, @('wanxiang', 'page_size', [string]$size, ''))
     $result = Invoke-InputRequest $pipe 0x8011 $text.Length 1 ([Text.Encoding]::Unicode.GetBytes($text))
@@ -1253,6 +1291,7 @@ function Check-LiveCandidatePageSize {
             [void](Invoke-InputRequest $pipe 0x8004 110 $session)
             $initial = Invoke-InputRequest $pipe 0x8004 105 $session
             Assert-LiveCandidatePage $initial 6 0
+            Test-LivePanelControls $pipe $session $initial
             # No new input, session recreation, or deployment: read the same
             # composition from the native candidate response after each change.
             Set-LiveCandidatePageSize $pipe 10

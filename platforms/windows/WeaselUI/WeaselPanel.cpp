@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <resource.h>
 #include <InputModeIcon.h>
@@ -31,6 +32,38 @@ wstring FormatCandidateLabel(const wstring& label, const wchar_t* format) {
   wchar_t buffer[128];
   swprintf_s<128>(buffer, format, label.c_str());
   return wstring(buffer);
+}
+
+// Keep the controls independent of the user's font and inline preedit settings.
+void DrawPanelControl(ID2D1RenderTarget* dc, ID2D1Brush* brush, const CRect& rect,
+                      PanelCommand command) {
+  const float unit = static_cast<float>(MIN(rect.Width(), rect.Height())) / 24.f;
+  if (unit <= 0 || !brush)
+    return;
+  const auto mid = rect.CenterPoint();
+  const auto point = [&](float x, float y) {
+    return D2D1::Point2F(mid.x + x * unit, mid.y + y * unit);
+  };
+  const float stroke = 1.65f * unit;
+  if (command == PanelCommand::Emoji) {
+    dc->DrawEllipse(D2D1::Ellipse(point(0, 0), 8 * unit, 8 * unit), brush, stroke);
+    for (const float x : {-2.7f, 2.7f})
+      dc->FillEllipse(D2D1::Ellipse(point(x, -2), unit, unit), brush);
+    const D2D1_POINT_2F smile[] = {
+        point(-3.5f, 1.5f), point(-2, 3), point(0, 3.6f),
+        point(2, 3), point(3.5f, 1.5f)};
+    for (size_t i = 1; i < std::size(smile); ++i)
+      dc->DrawLine(smile[i - 1], smile[i], brush, stroke);
+    return;
+  }
+  const bool vertical = command == PanelCommand::Expand || command == PanelCommand::Collapse;
+  const float sign = command == PanelCommand::Previous || command == PanelCommand::Collapse
+                         ? -1.f : 1.f;
+  for (const float side : {-5.f, 5.f}) {
+    const auto base = vertical ? point(side, -2.5f * sign) : point(-2.5f * sign, side);
+    const auto tip = vertical ? point(0, 2.5f * sign) : point(2.5f * sign, 0);
+    dc->DrawLine(base, tip, brush, stroke);
+  }
 }
 }  // namespace
 
@@ -259,8 +292,9 @@ void WeaselPanel::_LayoutPanel() {
   const int inset = MAX(gap, DPI_SCALE(abs(m_style.margin_x)));
   const auto measure = [&](const std::wstring& text) {
     CSize extent(0, 0);
-    if (!text.empty())
-      m_pD2D->GetTextSize(text, text.size(), m_pD2D->pPreeditFormat, &extent);
+    auto& format = m_pD2D->pPreeditFormat ? m_pD2D->pPreeditFormat : m_pD2D->pTextFormat;
+    if (format && !text.empty())
+      m_pD2D->GetTextSize(text, text.size(), format, &extent);
     return extent;
   };
   const bool inlineMode = m_layout->IsInlinePreedit();
@@ -355,16 +389,16 @@ void WeaselPanel::_LayoutPanel() {
   const auto row = m_layout->GetCandidateRect(0);
   const int mid = row.CenterPoint().y;
   const int height = MIN(target, row.Height() + 2 * gap);
-  const auto command = [&](PanelCommand action, const wchar_t* icon, bool enabled) {
+  const auto command = [&](PanelCommand action, bool enabled) {
     m_panelItems.push_back({CRect(start, mid - height / 2, start + target,
-                                  mid + (height + 1) / 2), icon, action, 0, enabled});
+                                  mid + (height + 1) / 2), {}, action, 0, enabled});
     start += target;
   };
-  command(PanelCommand::Previous, L"‹", p.first > 0);
-  command(PanelCommand::Next, L"›", !m_ctx.cinfo.is_last_page);
-  command(PanelCommand::Emoji, L"☺", true);
+  command(PanelCommand::Previous, p.first > 0);
+  command(PanelCommand::Next, !m_ctx.cinfo.is_last_page);
+  command(PanelCommand::Emoji, true);
   command(p.expanded ? PanelCommand::Collapse : PanelCommand::Expand,
-          p.expanded ? L"⌃" : L"⌄", p.expanded || p.can_expand);
+          p.expanded || p.can_expand);
 }
 
 void WeaselPanel::_DrawPanel() {
@@ -412,9 +446,7 @@ void WeaselPanel::_DrawPanel() {
         dc->FillRectangle(band, brush.Get());
     }
   }
-  auto& format = m_pD2D->pPreeditFormat;
-  if (!format)
-    return;
+  auto& format = m_pD2D->pPreeditFormat ? m_pD2D->pPreeditFormat : m_pD2D->pTextFormat;
   const auto draw = [&](const std::wstring& text, CRect r, uint32_t ink) {
     if (r.IsRectEmpty() || text.empty())
       return;
@@ -432,31 +464,38 @@ void WeaselPanel::_DrawPanel() {
   for (const auto& item : m_panelItems) {
     auto r = _PanelRect(item);
     auto ink = static_cast<uint32_t>(m_style.text_color);
-    if (item.command == PanelCommand::Auxiliary) {
-      if (!item.enabled && item.text == L"›") {
-        const auto mid = r.CenterPoint();
-        const auto dx = 2.5f * m_pD2D->m_dpiScaleLayout;
-        const auto dy = 4.5f * m_pD2D->m_dpiScaleLayout;
-        m_pD2D->SetBrushColor(accent);
-        const auto tip = D2D1::Point2F(mid.x + dx, static_cast<float>(mid.y));
-        for (const float sign : {-1.f, 1.f})
-          dc->DrawLine(D2D1::Point2F(mid.x - dx, mid.y + dy * sign), tip,
-                       m_pD2D->m_pBrush.Get(), 1.6f * m_pD2D->m_dpiScaleLayout);
-        continue;
-      }
-      if (item.enabled && item.index < p.auxiliary.size()) {
-        CSize label(0, 0);
-        m_pD2D->GetTextSize(L"0", 1, format, &label);
-        auto number = r;
-        number.right = r.left + label.cx + DPI_SCALE(5);
-        r.left = number.right;
-        if (p.focused)
-          draw(p.auxiliary[item.index].label, number, ink);
-      }
-    } else if (!item.enabled) {
-      ink = (ink & 0xffffff) | 0x63000000;
-    } else if (item.command == PanelCommand::Emoji && p.emoji) {
-      ink = accent;
+    if (item.command != PanelCommand::Auxiliary) {
+      if (COLORTRANSPARENT(ink))
+        ink = m_style.candidate_text_color;
+      if (!item.enabled)
+        ink = (ink & 0xffffff) | 0x63000000;
+      else if (item.command == PanelCommand::Emoji && p.emoji)
+        ink = accent;
+      m_pD2D->SetBrushColor(ink);
+      DrawPanelControl(dc, m_pD2D->m_pBrush.Get(), r, item.command);
+      continue;
+    }
+    if (!format)
+      continue;
+    if (!item.enabled && item.text == L"›") {
+      const auto mid = r.CenterPoint();
+      const auto dx = 2.5f * m_pD2D->m_dpiScaleLayout;
+      const auto dy = 4.5f * m_pD2D->m_dpiScaleLayout;
+      m_pD2D->SetBrushColor(accent);
+      const auto tip = D2D1::Point2F(mid.x + dx, static_cast<float>(mid.y));
+      for (const float sign : {-1.f, 1.f})
+        dc->DrawLine(D2D1::Point2F(mid.x - dx, mid.y + dy * sign), tip,
+                     m_pD2D->m_pBrush.Get(), 1.6f * m_pD2D->m_dpiScaleLayout);
+      continue;
+    }
+    if (item.enabled && item.index < p.auxiliary.size()) {
+      CSize label(0, 0);
+      m_pD2D->GetTextSize(L"0", 1, format, &label);
+      auto number = r;
+      number.right = r.left + label.cx + DPI_SCALE(5);
+      r.left = number.right;
+      if (p.focused)
+        draw(p.auxiliary[item.index].label, number, ink);
     }
     draw(item.text, r, ink);
   }
