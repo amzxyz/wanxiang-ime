@@ -180,11 +180,11 @@ def sync(root):
     install.write_text("installation_id: desktop\nother: 12\n")
     local = root / "sync"
     (local / "desktop").mkdir(parents=True)
-    backup = b"#@/db_name\tzc\n#@/db_type\tuserdb\n#@/record_count\t0\n#-------------------\n"
+    backup = b"#@/db_name\tzc\n#@/db_type\tuserdb\n#@/record_count\t0\n#---\n"
     (local / "desktop/zc.userdb.tsv").write_bytes(backup)
     (local / "desktop/private.txt").write_text("ignored")
     peer = "/home/rime-sync/phone/zc.userdb.tsv"
-    Dav.files[peer] = backup.replace(b"\n", b"\r\n")
+    Dav.files[peer] = backup.replace(b"#---\n", b"").replace(b"\n", b"\r\n")
     Dav.files["/home/rime-sync/phone/private.txt"] = b"ignored"
     with HTTPServer(("127.0.0.1", 0), Dav) as server:
         Thread(target=server.serve_forever, daemon=True).start()
@@ -224,6 +224,30 @@ def sync(root):
     print("PASS WebDAV two profiles, CRLF, TSV only, incremental and conditional writes, ID rollback")
 
 
+def default_webdav_ports(root):
+    root.mkdir()
+    profile = bytes(root)
+
+    def run(op, data=None, fail=False):
+        return parse(lib.WXWebDAV(profile, op.encode(), json.dumps(data or {}).encode()), fail)
+
+    config = dict(host="example.com", folder="home/rime-sync", account="demo",
+                  password="port-fixture", enabled=True, mode=0, minutes=0)
+    for scheme, default_port in (("http", 80), ("https", 443)):
+        run("save", dict(config, scheme=scheme, port=default_port))
+        assert run("load")["port"] == default_port
+        # Clearing the default port should reuse the saved password for the same endpoint.
+        run("save", dict(config, scheme=scheme, password=""))
+        assert run("load")["port"] is None
+        run("save", dict(config, scheme=scheme, port=5006))
+        assert run("load")["port"] == 5006
+        for invalid in (0, 65536, "invalid"):
+            run("save", dict(config, scheme=scheme, port=invalid), fail=True)
+        assert run("load")["port"] == 5006
+    print("PASS WebDAV implicit HTTP and HTTPS ports, credential reuse and custom port validation")
+
+
 with tempfile.TemporaryDirectory() as path:
     resources(Path(path))
     sync(Path(path))
+    default_webdav_ports(Path(path) / "ports")

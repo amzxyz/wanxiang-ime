@@ -8,6 +8,7 @@
 #include <libxml/parser.h>
 #include <map>
 #include <memory>
+#include <optional>
 #include <strings.h>
 #include <regex>
 #include <set>
@@ -21,20 +22,24 @@ constexpr size_t maxSnapshot = 128ULL << 20;
 
 struct Settings {
     string scheme, host, folder, account;
-    int port;
+    std::optional<int> port;
     bool enabled;
     Schedule schedule;
     Names segments;
     explicit Settings(const YAML::Node &n)
         : scheme(n["scheme"].as<string>()), host(n["host"].as<string>()),
           folder(n["folder"].as<string>()), account(n["account"].as<string>()),
-          port(n["port"].as<int>()), enabled(n["enabled"].as<bool>()),
+          enabled(n["enabled"].as<bool>()),
           schedule{static_cast<ScheduleMode>(n["mode"].as<unsigned>()), n["minutes"].as<unsigned>()} {
         check(scheme == "https" || scheme == "http", "请选择 https 或 http");
         check(std::regex_match(host, std::regex("([A-Za-z0-9][a-zA-Z0-9.-]*|\\[[a-fA-F0-9:]+\\])")) &&
                   host.size() <= 253,
               "服务器只填主机名或 IP，请分开填写协议、端口和目录");
-        check(port > 0 && port <= 65535, "端口应在 1 到 65535 之间");
+        if (const auto configured = n["port"]; configured && !configured.IsNull()) {
+            const auto value = configured.as<int>(0);
+            check(value >= 1 && value <= 65535, "端口应在 1 到 65535 之间");
+            port = value;
+        }
         check(!folder.empty() && folder.front() != '/' && folder.back() != '/' && folder.size() <= 1024,
               "请填写相对目录，例如 home/rime-sync，首尾不加斜杠");
         check(!account.empty() && account.size() <= 256 &&
@@ -50,11 +55,14 @@ struct Settings {
             segments.push_back(part);
         }
     }
-    string server() const { return scheme + "://" + host + ":" + std::to_string(port); }
+    string server() const {
+        const int effective_port = port.value_or(scheme == "https" ? 443 : 80);
+        return scheme + "://" + host + ":" + std::to_string(effective_port);
+    }
     string key() const { return server() + "/" + EncodeSegment(account); }
     string json() const {
         return "{\"scheme\":" + quote(scheme) + ",\"host\":" + quote(host) +
-               ",\"port\":" + std::to_string(port) + ",\"folder\":" + quote(folder) +
+               ",\"port\":" + (port ? std::to_string(*port) : "null") + ",\"folder\":" + quote(folder) +
                ",\"account\":" + quote(account) + ",\"enabled\":" + flag(enabled) +
                ",\"mode\":" + std::to_string(static_cast<unsigned>(schedule.mode)) +
                ",\"minutes\":" + std::to_string(schedule.minutes) + "}";
@@ -236,12 +244,31 @@ bool snapshot(const string &name) {
     return safeName(name) && SnapshotName(std::wstring(name.begin(), name.end()));
 }
 void validate(const string &data, const string &name) {
-    const auto end = data.find("#-------------------");
-    const auto key = "#@/db_name\t" + name.substr(0, name.size() - 11);
-    const auto header = std::string_view(data).substr(0, end);
-    check(SnapshotHeader(header) && end != string::npos && data.find('\0') == string::npos &&
-              (header.find(key + "\n") != header.npos || header.find(key + "\r\n") != header.npos),
-          "快照格式或词典名不匹配，请检查 " + name);
+    constexpr std::string_view name_key = "#@/db_name\t";
+    constexpr std::string_view suffix = ".userdb.tsv";
+    const auto expected = std::string_view(name).substr(0, name.size() - suffix.size());
+    const auto error = "快照格式或词典名不匹配，请检查 " + name;
+    check(SnapshotHeader(data) && data.find('\0') == string::npos, error);
+
+    // EVO treats separator lines as comments and can export without one.
+    bool named = false;
+    std::string_view remaining(data);
+    while (!remaining.empty()) {
+        const auto newline = remaining.find('\n');
+        if (newline == remaining.npos)
+            break;
+        auto line = remaining.substr(0, newline);
+        remaining.remove_prefix(newline + 1);
+        if (!line.empty() && line.back() == '\r')
+            line.remove_suffix(1);
+        if (!line.empty() && line.front() != '#')
+            break;
+        if (line.substr(0, name_key.size()) == name_key) {
+            check(!named && line.substr(name_key.size()) == expected, error);
+            named = true;
+        }
+    }
+    check(named, error);
 }
 
 string sync(Client &client, const fs::path &user, const fs::path &state) {

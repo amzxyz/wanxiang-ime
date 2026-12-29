@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URI
 
 class WebDavConfigTest {
     @Test
@@ -17,6 +18,17 @@ class WebDavConfigTest {
         ).resolve()
         assertEquals(WebDavAddress("http", "nas.example.com", "5005", "home/资料/rime-sync"), resolved)
         assertEquals("http://nas.example.com:5005/", resolved?.origin)
+    }
+
+    @Test
+    fun blankPortUsesTheProtocolDefault() {
+        for ((scheme, defaultPort) in listOf("http" to 80, "https" to 443)) {
+            val fields = WebDavAddress(scheme, "nas.example.com", directory = "home/rime-sync")
+            val resolved = requireNotNull(fields.resolve())
+            assertEquals("", resolved.port)
+            assertEquals(defaultPort, URI(resolved.origin).toURL().defaultPort)
+            assertEquals("5006", fields.copy(port = "5006").resolve()?.port)
+        }
     }
 
     @Test

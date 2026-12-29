@@ -78,6 +78,7 @@ constexpr UINT kDeployStage = WM_APP + 52;
 constexpr UINT kModelProgress = WM_APP + 55;
 constexpr UINT kModelDownloadDone = WM_APP + 56;
 constexpr UINT kPageRebuildWake = WM_APP + 58;
+constexpr UINT kResourcePreloadDone = WM_APP + 59;
 static_assert(kPageRebuildWake != kActivateWanxiangSettings &&
               kPageRebuildWake != kRequestBackgroundMaintenance);
 constexpr UINT_PTR kModelInstallTimer = 8;
@@ -812,6 +813,8 @@ class SettingsCenter {
     }
     if (worker_.joinable())
       worker_.join();
+    if (resource_preload_.joinable())
+      resource_preload_.join();
     if (font_) DeleteObject(font_);
     if (small_) DeleteObject(small_);
     if (title_) DeleteObject(title_);
@@ -879,6 +882,7 @@ class SettingsCenter {
       return 1;
     ShowWindow(hwnd_, SW_SHOW);
     UpdateWindow(hwnd_);
+    PreloadResourceCatalog();
     if (download_model) StartModelDownload(false);
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
@@ -1484,7 +1488,7 @@ class SettingsCenter {
         CW_USEDEFAULT, CW_USEDEFAULT, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (tooltip_)
       SendMessageW(tooltip_, TTM_SETMAXTIPWIDTH, 0, Px(520));
-    page_hwnd_ = CreateWindowExW(WS_EX_CONTROLPARENT, kPageClass, L"",
+    page_hwnd_ = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_COMPOSITED, kPageClass, L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN,
         0, 0, 1, 1, hwnd_, nullptr, GetModuleHandleW(nullptr), this);
     for (size_t i = 0; i < nav_.size(); ++i) {
@@ -1538,7 +1542,7 @@ class SettingsCenter {
     // Height changes only require scrolling; defer rebuilding during a resize
     // gesture or a core operation, then restore the focused control.
     if (busy_ || sizing_ || PageWidth() == built_width_) {
-      ScrollTo(scroll_);
+      ScrollTo(scroll_, true);
       UpdateChrome();
     } else {
       RebuildLayout();
@@ -1585,6 +1589,7 @@ class SettingsCenter {
   void ClearPage() {
     KillTimer(hwnd_, kUserDictionaryRefreshTimer);
     dictionary_combo_ = nullptr;
+    webdav_port_ = nullptr;
     dictionary_buttons_.clear();
     app_search_ = app_list_ = app_detail_ = app_path_ = app_custom_name_ =
         app_custom_state_ = app_custom_list_ = app_custom_add_ = app_custom_remove_ = nullptr;
@@ -1615,28 +1620,34 @@ class SettingsCenter {
     model_label_ = nullptr;
   }
 
-  void ScrollTo(int position) {
-    RECT r;
-    GetClientRect(page_hwnd_, &r);
-    int view = Logical(r.bottom);
-    scroll_ = (std::max)(0, (std::min)(position, (std::max)(0, content_height_ - view)));
+  void ScrollTo(int position, bool relayout = false) {
+    RECT rect{};
+    GetClientRect(page_hwnd_, &rect);
+    const int view = Logical(rect.bottom);
+    const int next = std::clamp(position, 0, (std::max)(0, content_height_ - view));
+    if (!relayout && next == scroll_) return;
+    scroll_ = next;
     SCROLLINFO si = {sizeof(si), SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL};
     si.nMin = 0;
     si.nMax = (std::max)(0, content_height_ - 1);
     si.nPage = static_cast<UINT>((std::max)(1, view));
     si.nPos = scroll_;
     SetScrollInfo(page_hwnd_, SB_VERT, &si, TRUE);
+
+    // Move the controls and the card backgrounds before presenting the next frame.
+    const UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW |
+                       (relayout ? 0 : SWP_NOSIZE);
     HDWP batch = children_.empty() ? nullptr : BeginDeferWindowPos(static_cast<int>(children_.size()));
     for (const auto& child : children_) {
       if (!batch) break;
       batch = DeferWindowPos(batch, child.window, nullptr, Px(child.x), Px(child.y - scroll_),
-                            Px((std::max)(1, child.w)), Px(child.h),
-                            SWP_NOZORDER | SWP_NOACTIVATE);
+                            Px((std::max)(1, child.w)), Px(child.h), flags);
     }
     if (!batch || !EndDeferWindowPos(batch))
       for (const auto& child : children_)
-        Place(child.window, child.x, child.y - scroll_, child.w, child.h);
-    InvalidateRect(page_hwnd_, nullptr, FALSE);
+        SetWindowPos(child.window, nullptr, Px(child.x), Px(child.y - scroll_),
+                     Px((std::max)(1, child.w)), Px(child.h), flags);
+    RedrawWindow(page_hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
   }
 
   void DeferPageRebuild() {
@@ -1684,10 +1695,9 @@ class SettingsCenter {
       case Page::About: BuildAbout(width, y); break;
     }
     content_height_ = y + 24;
-    ScrollTo(old_scroll);
     EnableWindow(page_hwnd_, !busy_ || page_ == Page::Deploy || runtime_saving_);
     SendMessageW(page_hwnd_, WM_SETREDRAW, TRUE, 0);
-    RedrawWindow(page_hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    ScrollTo(old_scroll, true);
     UpdateChrome();
     if (page_ == Page::WanxiangUpdate && model_phase_.load() != ModelPhase::Idle)
       UpdateDownloadUi();
@@ -1868,9 +1878,7 @@ class SettingsCenter {
     }
     BuildPage();
     if (page == Page::Applications && !busy_) ScanApplications();
-    if (page == Page::Dictionaries && dictionary_view_ != DictionaryView::UserWords &&
-        !resource_loaded_ && !busy_)
-      ReloadResourceCatalog(false);
+    LoadResourceCatalogIfNeeded();
   }
 
   Page NormalEntryPage(bool dictionary) const {
@@ -3834,6 +3842,7 @@ class SettingsCenter {
     runtime_.clear();
     resources_ = {};
     resource_loaded_ = false;
+    resource_preload_valid_ = false;
     attach_target_.reset();
   }
 
@@ -4113,6 +4122,47 @@ class SettingsCenter {
     } else {
       InvalidateDeploymentMetadata();
     }
+  }
+
+  bool ShowingResourceCatalog() const {
+    return page_ == Page::Dictionaries && dictionary_view_ != DictionaryView::UserWords;
+  }
+
+  void LoadResourceCatalogIfNeeded() {
+    if (ShowingResourceCatalog() && !resource_loaded_ && !busy_ &&
+        !resource_preload_.joinable())
+      ReloadResourceCatalog(false);
+  }
+
+  void PreloadResourceCatalog() {
+    if (!ready_ || deployment_pending_ || wizard_ || resource_loaded_) return;
+    const HWND hwnd = hwnd_;
+    try {
+      resource_preload_ = std::thread([this, hwnd] {
+        try {
+          prefetched_resources_ = resource_imports::ReadCatalog();
+        } catch (...) {
+          // A read requested from the page can retry and report the error.
+        }
+        PostMessageW(hwnd, kResourcePreloadDone, 0, 0);
+      });
+      resource_preload_valid_ = true;
+    } catch (...) {
+      // Keep the on-demand loader if the worker could not start.
+    }
+  }
+
+  void FinishResourcePreload() {
+    if (!resource_preload_.joinable()) return;
+    resource_preload_.join();
+    if (resource_preload_valid_ && !resource_loaded_ && prefetched_resources_ &&
+        prefetched_resources_->error.empty()) {
+      resources_ = std::move(*prefetched_resources_);
+      resource_loaded_ = true;
+      if (ShowingResourceCatalog()) DeferPageRebuild();
+    }
+    prefetched_resources_.reset();
+    LoadResourceCatalogIfNeeded();
   }
 
   void ReloadResourceCatalog(bool refresh) {
@@ -4631,6 +4681,7 @@ class SettingsCenter {
       const auto protocol = Combo({L"https", L"http"}, draft.address.secure ? 0 : 1,
           field_x, y + 1, protocol_width, true, [this, update_preview](int index) {
             webdav_draft_->address.secure = index == 0;
+            UpdateWebDavPortHint();
             update_preview();
           });
       const auto host = edit(draft.address.host, field_x + protocol_width + 8,
@@ -4639,7 +4690,8 @@ class SettingsCenter {
       const int port_x = left + inner - port_width;
       Label(L"端口", port_x + 8, y + 5, 32, 26);
       const auto port = edit(draft.address.port, port_x + 44, port_width - 44, 5, ES_NUMBER);
-      SendMessageW(port, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"默认"));
+      webdav_port_ = port;
+      UpdateWebDavPortHint();
       y += 42;
 
       Label(L"远端目录", left, y + 5, label_width - 8, 26);
@@ -4663,6 +4715,7 @@ class SettingsCenter {
           if (!address) return;
           fields = *address;
           SendMessageW(protocol, CB_SETCURSEL, fields.secure ? 0 : 1, 0);
+          UpdateWebDavPortHint();
           if (ControlText(ctl) != fields.host) SetWindowTextW(ctl, fields.host.c_str());
           if (ControlText(port) != fields.port) SetWindowTextW(port, fields.port.c_str());
           if (ControlText(directory) != fields.directory)
@@ -4758,6 +4811,12 @@ class SettingsCenter {
     y += 16;
   }
 
+  void UpdateWebDavPortHint() {
+    if (!webdav_port_) return;
+    const wchar_t* port = webdav_draft_->address.secure ? L"443" : L"80";
+    SendMessageW(webdav_port_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(port));
+  }
+
   std::optional<weasel::webdav::Settings> ReadWebDavConfig(bool allow_clear = false) {
     if (busy_ || !webdav_draft_) return std::nullopt;
     const auto& draft = *webdav_draft_;
@@ -4767,7 +4826,7 @@ class SettingsCenter {
     const auto directory = address ? address->RelativeDirectory() : std::nullopt;
     if (!address || !directory) {
       SetStatus(address ? L"远端目录请填写相对路径，开头不能加 /"
-                        : L"请填写有效的服务器地址和端口（1–65535）", StatusKind::Error);
+                        : L"请检查服务器地址。端口可留空，填写时须为 1–65535", StatusKind::Error);
       UpdateChrome();
       return std::nullopt;
     }
@@ -5455,6 +5514,7 @@ class SettingsCenter {
               std::function<void(bool)> completion, bool runtime_job = false) {
     if (busy_) return;
     busy_ = true;
+    resource_preload_valid_ = false;
     runtime_saving_ = runtime_job;
     SetStatus(status, StatusKind::Busy);
     completion_ = std::move(completion);
@@ -5504,6 +5564,8 @@ class SettingsCenter {
     if (close_after_maintenance_ && !busy_) {
       close_after_maintenance_ = false;
       PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+    } else {
+      LoadResourceCatalogIfNeeded();
     }
   }
 
@@ -6013,6 +6075,9 @@ class SettingsCenter {
       case kModelDownloadDone:
         FinishModelDownload();
         return 0;
+      case kResourcePreloadDone:
+        FinishResourcePreload();
+        return 0;
       case kJobDone:
         FinishJob(w == 0);
         return 0;
@@ -6144,7 +6209,9 @@ class SettingsCenter {
   DictionaryView dictionary_view_ = DictionaryView::Resources;
   std::map<DictionaryView, int> dictionary_scroll_;
   resource_imports::Catalog resources_;
-  bool resource_loaded_ = false;
+  std::optional<resource_imports::Catalog> prefetched_resources_;
+  std::thread resource_preload_;
+  bool resource_loaded_ = false, resource_preload_valid_ = false;
   std::string resource_scheme_;
   std::optional<ResourceRequest> attach_target_;
   std::vector<std::wstring> dictionaries_;
@@ -6152,6 +6219,7 @@ class SettingsCenter {
   bool dictionary_scan_failed_ = false;
   bool webdav_open_ = false;
   std::optional<WebDavForm> webdav_draft_;
+  HWND webdav_port_ = nullptr;
   HWND dictionary_combo_ = nullptr;
   std::vector<HWND> dictionary_buttons_;
   std::thread worker_;

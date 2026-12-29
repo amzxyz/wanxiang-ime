@@ -9,6 +9,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFutureWatcher>
+#include <QIntValidator>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -275,18 +276,25 @@ class WebDavForm final : public QWidget {
     QCheckBox *enabled = new QCheckBox(tr("同步时使用 WebDAV"));
     QComboBox *protocol = new SettingCombo, *mode = new SettingCombo;
     QLineEdit *host = new QLineEdit, *folder = new QLineEdit, *account = new QLineEdit,
-              *password = new QLineEdit;
-    QSpinBox *port = new QSpinBox, *interval = new QSpinBox;
+              *password = new QLineEdit, *port = new QLineEdit;
+    QSpinBox *interval = new QSpinBox;
     QTimeEdit *time = new QTimeEdit;
     QLabel *status = new QLabel;
     QByteArray root;
     std::function<void()> changed, run;
     void send(bool test, bool now = false) {
         auto op = test ? "test" : (!enabled->isChecked() ? "disable" : "save");
+        const auto portText = port->text().trimmed();
+        bool portValid = false;
+        const int portNumber = portText.toInt(&portValid);
+        if ((test || enabled->isChecked()) && !portText.isEmpty() &&
+            (!portValid || portNumber < 1 || portNumber > 65535)) {
+            status->setText(tr("端口应在 1 到 65535 之间"));
+            return;
+        }
         QJsonObject options{{"scheme", protocol->currentText()},
                             {"host", host->text().trimmed()},
                             {"folder", folder->text().trimmed()},
-                            {"port", port->value()},
                             {"account", account->text().trimmed()},
                             {"password", password->text()},
                             {"enabled", enabled->isChecked()},
@@ -295,6 +303,8 @@ class WebDavForm final : public QWidget {
                                             ? time->time().msecsSinceStartOfDay() / 60000
                                         : mode->currentIndex() == 1 ? interval->value()
                                                                     : 0}};
+        if (portValid)
+            options["port"] = portNumber;
         auto watcher = new QFutureWatcher<QJsonObject>(this);
         setEnabled(false);
         status->setText(test ? tr("正在测试…") : tr("正在保存…"));
@@ -327,11 +337,13 @@ class WebDavForm final : public QWidget {
         auto form = new QFormLayout;
         protocol->addItems({"https", "http"});
         host->setPlaceholderText("example.com");
-        port->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        port->setValidator(new QIntValidator(1, 65535, port));
+        port->setPlaceholderText("443");
+        connect(protocol, &QComboBox::currentTextChanged, this, [this](const QString &scheme) {
+            port->setPlaceholderText(scheme == "http" ? "80" : "443");
+        });
         interval->setButtonSymbols(QAbstractSpinBox::NoButtons);
         time->setButtonSymbols(QAbstractSpinBox::NoButtons);
-        port->setRange(1, 65535);
-        port->setValue(5006);
         folder->setPlaceholderText("home/rime-sync");
         password->setEchoMode(QLineEdit::Password);
         password->setPlaceholderText(tr("留空沿用已保存的密码"));
@@ -391,12 +403,13 @@ class WebDavForm final : public QWidget {
             report(value["error"].toString());
             return;
         }
+        const auto portNumber = value["port"].toInt();
+        port->setText(portNumber > 0 ? QString::number(portNumber) : QString{});
         if (value.isEmpty())
             return;
         protocol->setCurrentText(value["scheme"].toString());
         host->setText(value["host"].toString());
         folder->setText(value["folder"].toString());
-        port->setValue(value["port"].toInt());
         account->setText(value["account"].toString());
         enabled->setChecked(value["enabled"].toBool());
         mode->setCurrentIndex(value["mode"].toInt());

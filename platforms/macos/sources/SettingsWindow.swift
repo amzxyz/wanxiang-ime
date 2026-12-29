@@ -32,6 +32,7 @@ final class SettingsWindow: ObservableObject {
   @Published private(set) var syncID = ""
   @Published private(set) var resources = ResourceCatalog()
   @Published var remote = RemoteSettings()
+  @Published var remotePort = ""
   private var loadedRemote = false
   private var editingRemote = false
   private var resourceGeneration = 0
@@ -329,6 +330,7 @@ final class SettingsWindow: ObservableObject {
     if !loadedRemote, let path = RimePreferences.userDirectory?.path {
       do {
         remote = try DesktopData.options(path)
+        remotePort = remote.port.map { String($0) } ?? ""
         loadedRemote = true
       } catch { message = error.localizedDescription }
     }
@@ -456,7 +458,20 @@ final class SettingsWindow: ObservableObject {
 
   func saveRemote(test: Bool = false, now: Bool = false) {
     guard !busy, let user = RimePreferences.userDirectory?.path else { return }
-    let settings = remote
+    var draft = remote
+    if test || draft.enabled {
+      let input = remotePort.trimmingCharacters(in: .whitespacesAndNewlines)
+      if input.isEmpty {
+        draft.port = nil
+      } else {
+        guard let port = Int(input), (1...65535).contains(port) else {
+          message = "端口应在 1 到 65535 之间"
+          return
+        }
+        draft.port = port
+      }
+    }
+    let settings = draft
     editingRemote = true
     busy = true
     message = test ? "正在测试连接…" : "正在保存…"

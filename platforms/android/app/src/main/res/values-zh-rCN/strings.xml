@@ -1375,7 +1375,7 @@
     <string name="webdav_sync_no_local_dir">无法访问 Rime 当前同步目录</string>
     <string name="webdav_sync_merge_failed">用户词库已下载，Rime 合并失败</string>
     <string name="webdav_sync_empty_local">本地 sync 目录为空，请先在 Rime 中执行一次同步</string>
-    <string name="webdav_sync_invalid_url">请填写有效的服务器地址和端口（1–65535）</string>
+    <string name="webdav_sync_invalid_url">请检查服务器地址。端口可留空，填写时须为 1–65535</string>
     <string name="webdav_sync_invalid_remote_dir">请填写相对路径，开头不能加 /</string>
     <string name="webdav_sync_local_info">词典快照：%1$d · 上次同步：%2$s</string>
     <string name="webdav_sync_never">从未同步</string>

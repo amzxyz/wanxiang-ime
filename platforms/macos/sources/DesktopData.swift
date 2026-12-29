@@ -28,7 +28,7 @@ struct ResourceCatalog: Decodable {
 struct RemoteSettings: Codable {
   var scheme = "https"
   var host = ""
-  var port = 5006
+  var port: Int?
   var folder = "home/rime-sync"
   var account = ""
   var enabled = false

@@ -970,7 +970,7 @@ private struct WebDavEditor: View {
         TextField("example.com", text: $model.remote.host)
       }
       LabeledContent("端口") {
-        TextField("5006", value: $model.remote.port, format: .number.grouping(.never)).frame(width: 96)
+        TextField(model.remote.scheme == "http" ? "80" : "443", text: $model.remotePort).frame(width: 96)
       }
       LabeledContent("远端相对目录") { TextField("home/rime-sync", text: $model.remote.folder) }
       LabeledContent("账号") { TextField("用户名", text: $model.remote.account) }

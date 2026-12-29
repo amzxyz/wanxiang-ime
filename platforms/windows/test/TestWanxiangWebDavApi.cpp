@@ -27,6 +27,13 @@ int wmain(int argc, wchar_t** argv) {
     assert(output.good());
   }
 
+  for (const bool secure : {false, true}) {
+    const auto implicit = detail::ResolveAddress({secure, L"example.com", L"", L"home/rime-sync"});
+    assert(implicit && implicit->port.empty());
+    assert(detail::ParseEndpoint(Settings{implicit->Origin(), L"", L"", L""}).port ==
+           (secure ? 443 : 80));
+  }
+
   Settings settings;
   const auto pasted = detail::ResolveAddress({true, argv[1], L"", L""});
   assert(pasted && !pasted->secure && pasted->directory == L"dav");

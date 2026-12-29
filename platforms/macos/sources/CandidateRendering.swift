@@ -108,7 +108,10 @@ extension SquirrelView {
       text.append(line)
     }
 
-    textView.textContentStorage?.attributedString = text
+    let storage = textContentStorage
+    storage.performEditingTransaction {
+      storage.attributedString = text
+    }
     textView.setLayoutOrientation(vertical ? .vertical : .horizontal)
 
     textContainer.widthTracksTextView = false

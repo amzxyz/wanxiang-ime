@@ -53,6 +53,7 @@ class WebDavSyncActivity : SettingsUiActivity() {
     private lateinit var serverField: TextInputEditText
     private lateinit var protocolField: MaterialSpinner
     private lateinit var portField: TextInputEditText
+    private lateinit var portLayout: TextInputLayout
     private lateinit var remoteDirField: TextInputEditText
     private lateinit var remoteDirLayout: TextInputLayout
     private lateinit var urlPreview: TextView
@@ -307,6 +308,10 @@ class WebDavSyncActivity : SettingsUiActivity() {
         layout.addView(field, LinearLayout.LayoutParams(-1, -2))
         parent.addView(layout, params)
         if (labelRes == R.string.webdav_sync_remote_dir_label) remoteDirLayout = layout
+        if (labelRes == R.string.webdav_sync_port) {
+            portLayout = layout
+            layout.isExpandedHintEnabled = false
+        }
         return field
     }
 
@@ -339,6 +344,8 @@ class WebDavSyncActivity : SettingsUiActivity() {
 
     private fun updateAddressPreview() {
         val draft = currentAddress()
+        val defaultPort = if (draft.scheme == "http") "80" else "443"
+        if (portLayout.placeholderText != defaultPort) portLayout.placeholderText = defaultPort
         val address = draft.resolve()
         val directory = address?.relativeDirectory()
         val badDirectory = draft.directory.isNotBlank() && draft.relativeDirectory() == null

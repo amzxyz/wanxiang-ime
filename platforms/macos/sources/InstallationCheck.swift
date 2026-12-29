@@ -407,11 +407,17 @@ enum InstallationCheck {
     sample.render(preedit: "", selection: .empty, candidates: ["万象拼音", "你好", "测试"],
                   comments: ["", "", ""], labels: ["1", "2", "3"], highlighted: 0,
                   reversed: true, page: 0, lastPage: true, size: sample.bounds.size)
-    try require(sample.hilightedIndex == 2 && sample.candidateRanges.count == 3 &&
-                sample.textView.string.hasPrefix("3. 测试") && sample.textView.string.contains("1. 万象…") &&
+    let contents = sample.textContentStorage.attributedString ?? NSAttributedString(string: "")
+    let rows = sample.candidateRanges.compactMap { row -> String? in
+      guard NSMaxRange(row) <= contents.length else { return nil }
+      return contents.attributedSubstring(from: row).string.trimmingCharacters(in: .whitespaces)
+    }
+    try require(rows == ["3. 测试", "2. 你好", "1. 万象…"],
+                "reversed preview row text: \(rows)")
+    try require(sample.hilightedIndex == 2 &&
                 SquirrelView.candidateIndex(0, count: 3, reversed: true) == 2 &&
                 SquirrelView.candidateIndex(0, count: 3, reversed: false) == 0,
-                "reversed preview keeps selection numbers and maps clicked rows to engine indices")
+                "reversed preview maps the highlighted candidate and clicked rows to engine indices")
     let saved = FrontendSettings(style)
     try require(saved.statusOptions == ["schema", "ascii_mode"], "persist selected status options")
     var restored = saved
