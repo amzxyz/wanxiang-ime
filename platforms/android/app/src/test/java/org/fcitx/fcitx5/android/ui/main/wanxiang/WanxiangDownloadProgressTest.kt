@@ -4,8 +4,16 @@ package org.fcitx.fcitx5.android.ui.main.wanxiang
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class WanxiangDownloadProgressTest {
+    @Test fun fileSizesUseBinaryUnitsAndTheDisplayLocale() {
+        assertEquals("287.7 MiB", WanxiangDownloadProgress.formatSize(301_655_516, Locale.US))
+        assertEquals("287,7 MiB", WanxiangDownloadProgress.formatSize(301_655_516, Locale.GERMANY))
+        assertEquals("1.5 KiB", WanxiangDownloadProgress.formatSize(1536, Locale.US))
+        assertEquals("0 B", WanxiangDownloadProgress.formatSize(0, Locale.US))
+    }
+
     @Test fun knownLengthsStartAtZeroAndAdvanceWithoutRoundingUp() {
         assertEquals(0, WanxiangDownloadProgress.percent(0, 100))
         assertEquals(25, WanxiangDownloadProgress.percent(25, 100))

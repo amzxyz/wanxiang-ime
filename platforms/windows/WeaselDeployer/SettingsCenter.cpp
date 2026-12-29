@@ -365,6 +365,7 @@ bool IsReparse(const fs::path& path) {
 // The same EVO model asset and header contract used by Android's WanxiangPackages
 // and WanxiangPayload.evoModel. Never accept the legacy .gram file.
 constexpr wchar_t kEvoModelName[] = L"wanxiang-lts-zh-hans.dlm";
+constexpr double kBytesPerMiB = 1024.0 * 1024.0;
 constexpr char kEvoModelMagic[] = "Rime::EvoGrammar/2";
 
 struct HttpHandle {
@@ -5002,9 +5003,13 @@ class SettingsCenter {
     std::error_code ec;
     const auto size = fs::is_regular_file(model, ec) && !IsReparse(model)
         ? fs::file_size(model, ec) : 0;
-    Label(!ec && size ? L"当前用户模型：" + std::to_wstring(size / (1024 * 1024)) + L" MiB"
-                       : L"尚未安装用户模型（可能使用内置模型）",
-          x, y, (std::max)(100, inner_width - 104), 32, false, true);
+    std::wstring model_status = L"尚未安装用户模型（可能使用内置模型）";
+    if (!ec && size) {
+      wchar_t detail[64]{};
+      swprintf_s(detail, _countof(detail), L"当前用户模型：%.1f MiB", size / kBytesPerMiB);
+      model_status = detail;
+    }
+    Label(model_status, x, y, (std::max)(100, inner_width - 104), 32, false, true);
     IconButton(Glyph::Copy, L"复制路径", x + inner_width - 94, y, 94, 30,
                [this, model] { CopyText(model.wstring()); });
     y += 40;
@@ -5067,13 +5072,12 @@ class SettingsCenter {
     } else if (!model_total_) {
       text = L"正在连接发布服务器…";
     } else {
-      const double mib = 1024.0 * 1024.0;
       const double seconds = (std::max)(0.001, (GetTickCount64() - model_started_) / 1000.0);
       wchar_t detail[160]{};
       swprintf_s(detail, _countof(detail), L"%.1f / %.1f MiB   ·   %u%%   ·   %.1f MiB/s",
-                 model_written_ / mib, model_total_ / mib,
+                 model_written_ / kBytesPerMiB, model_total_ / kBytesPerMiB,
                  static_cast<unsigned>(static_cast<std::uint64_t>(model_written_) * 100 / model_total_),
-                 (model_written_ - model_start_written_) / mib / seconds);
+                 (model_written_ - model_start_written_) / kBytesPerMiB / seconds);
       text = detail;
     }
     if (model_taskbar_) {

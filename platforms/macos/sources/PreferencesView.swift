@@ -907,7 +907,9 @@ struct PreferencesView: View {
     card("语法模型（DLM）") {
       if let file = model.modelFile { pathRow(file) }
       if let size = model.modelBytes {
-        LabeledContent("用户模型", value: ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+        let mebibytes = Double(size) / 1_048_576
+        let formattedSize = String(format: "%.1f MiB", locale: Locale.current, mebibytes)
+        LabeledContent("用户模型", value: formattedSize)
       } else {
         Text("用户目录中尚无语法模型").foregroundStyle(.secondary)
       }

@@ -1,8 +1,28 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.wanxiang
 
+import java.text.NumberFormat
+import java.util.Locale
+
 /** Current-file progress only. An unknown or inconsistent length is never a percentage. */
 internal object WanxiangDownloadProgress {
+    private const val BYTES_PER_KIB = 1024L
+    private const val BYTES_PER_MIB = BYTES_PER_KIB * 1024
+    private const val BYTES_PER_GIB = BYTES_PER_MIB * 1024
+
+    fun formatSize(bytes: Long, locale: Locale): String {
+        val (divisor, unit) = when {
+            bytes >= BYTES_PER_GIB -> BYTES_PER_GIB to "GiB"
+            bytes >= BYTES_PER_MIB -> BYTES_PER_MIB to "MiB"
+            bytes >= BYTES_PER_KIB -> BYTES_PER_KIB to "KiB"
+            else -> 1L to "B"
+        }
+        val format = NumberFormat.getNumberInstance(locale).apply {
+            maximumFractionDigits = 1
+        }
+        return "${format.format(bytes.toDouble() / divisor)} $unit"
+    }
+
     fun percent(bytes: Long, total: Long): Int? {
         if (total <= 0 || bytes < 0 || bytes > total) return null
         if (bytes == total) return 100
