@@ -236,11 +236,11 @@ bool snapshot(const string &name) {
     return safeName(name) && SnapshotName(std::wstring(name.begin(), name.end()));
 }
 void validate(const string &data, const string &name) {
-    const auto end = data.find("#-------------------");
+    static const std::regex separator(R"(\n#-*\r?\n)");
     const auto key = "#@/db_name\t" + name.substr(0, name.size() - 11);
-    const auto header = std::string_view(data).substr(0, end);
-    check(SnapshotHeader(header) && end != string::npos && data.find('\0') == string::npos &&
-              (header.find(key + "\n") != header.npos || header.find(key + "\r\n") != header.npos),
+    check(SnapshotHeader(data) && std::regex_search(data, separator) 
+          && data.find('\0') == string::npos && (data.find(key + "\n") != string::npos
+          || data.find(key + "\r\n") != string::npos),
           "快照格式或词典名不匹配，请检查 " + name);
 }
 
