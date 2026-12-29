@@ -36,6 +36,11 @@ for icon in palette sliders keyboard layers folder info chevron-down chevron-rig
 done
 rsvg-convert -f pdf -w 16 -h 16 "$brand" > "$resources/wanxiang.pdf"
 
+# Bash 3.2 treats an empty array as unset under nounset.
+swift_flags=(-swift-version 5 -parse-as-library -enable-bare-slash-regex)
+if grep -q '^#define RIME_EVO_PANEL ' "$sdk/dist/include/rime_api.h"; then
+  swift_flags+=(-D WANXIANG_PANEL)
+fi
 for arch in arm64 x86_64; do
   native=()
   for source in "$project"/../../shared/desktop/{resources,schedule,webdav,model_download}.cpp "$project"/sources/Credentials.mm; do
@@ -47,11 +52,7 @@ for arch in arm64 x86_64; do
       -I"$sdk/include" "${flags[@]}" -c "$source" -o "$object"
     native+=("$object")
   done
-  panel_flags=()
-  if grep -q '^#define RIME_EVO_PANEL ' "$sdk/dist/include/rime_api.h"; then
-    panel_flags+=(-D WANXIANG_PANEL)
-  fi
-  xcrun --sdk macosx swiftc "${panel_flags[@]}" -swift-version 5 -parse-as-library -enable-bare-slash-regex \
+  xcrun --sdk macosx swiftc "${swift_flags[@]}" \
     -O -whole-module-optimization -module-name Wanxiang -sdk "$macos_sdk" -target "$arch-apple-macos$minimum" \
     -import-objc-header "$project/sources/WanxiangRime.h" -I "$sdk/dist/include" -I "$sdk/include" \
     -F "$macos_sdk/System/Library/Frameworks" -L "$frameworks" -lrime.1 \
