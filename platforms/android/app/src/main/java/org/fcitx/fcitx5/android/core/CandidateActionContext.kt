@@ -7,6 +7,12 @@ data class CandidateActionContext(val inputSession: Long, val version: Long)
 /** Capture both the source index and its meaning before a candidate reaches the UI. */
 data class CandidateSelectionTarget(val context: CandidateActionContext, val index: Int, val global: Boolean)
 
+/** Auxiliary actions are bound to the exact displayed EVO panel, independently of page changes. */
+data class AuxiliaryTarget(val inputSession: Long, val revision: Long, val index: Int)
+data class AuxiliaryCandidate(val type: String, val text: String, val comment: String, val target: AuxiliaryTarget)
+data class PanelTip(val level: String, val text: String)
+data class AuxiliaryPanel(val tips: List<PanelTip>, val candidates: List<AuxiliaryCandidate>)
+
 /** The editor and native tab target set to which a displayed tab belongs. */
 data class CandidateTabActionContext(val inputSession: Long, val version: Long)
 

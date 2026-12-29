@@ -154,7 +154,8 @@ bool Snapshot::canReusePresentation(const Snapshot& previous) const {
         preedit == previous.preedit && schema == previous.schema && schemaName == previous.schemaName &&
         preview == previous.preview && candidates == previous.candidates && comments == previous.comments &&
         tabs == previous.tabs && labels == previous.labels &&
-        tabAliases == previous.tabAliases;
+        tabAliases == previous.tabAliases && panelRevision == previous.panelRevision &&
+        panelTips == previous.panelTips && auxiliaryCandidates == previous.auxiliaryCandidates;
 }
 bool Snapshot::canCachePresentation() const {
     if (gate != Ready) return false;
@@ -167,7 +168,7 @@ bool Snapshot::canCachePresentation() const {
     };
     for (const auto* text : {&commit, &preedit, &schema, &schemaName, &preview})
         if (!fits(*text)) return false;
-    for (const auto* values : {&candidates, &comments, &tabs, &labels, &tabAliases}) {
+    for (const auto* values : {&candidates, &comments, &tabs, &labels, &tabAliases, &panelTips, &auxiliaryCandidates}) {
         if (values->size() > maxStrings - strings) return false;
         strings += values->size();
         for (const auto& text : *values) if (!fits(text)) return false;
@@ -324,7 +325,53 @@ Gate Engine::gate(int64_t generation) const {
     if (!active_ || !session_ || !api_->find_session(session_)) return NoSession;
     return Ready;
 }
+void Engine::configurePanel() {
+    panelEnabled_ = false;
+    panelRevision_ = 0;
+    auxiliaryCount_ = 0;
+#ifdef RIME_EVO_PANEL
+    // Touch selection only. Leave hardware Alt shortcuts and main paging to Android.
+    panelEnabled_ = RIME_API_AVAILABLE(api_, panel_action) &&
+        RIME_API_AVAILABLE(api_, configure_panel) && RIME_API_AVAILABLE(api_, get_panel_snapshot) &&
+        RIME_API_AVAILABLE(api_, free_panel_snapshot) &&
+        api_->configure_panel(session_, RIME_PANEL_ENABLED);
+#endif
+}
+
+void Engine::readPanel([[maybe_unused]] Snapshot& s) {
+    panelRevision_ = 0;
+    auxiliaryCount_ = 0;
+#ifdef RIME_EVO_PANEL
+    if (!panelEnabled_) return;
+    const auto* panel = api_->get_panel_snapshot(session_);
+    if (!panel) return;
+    ScopeExit cleanup([&] { api_->free_panel_snapshot(panel); });
+    if (panel->session_id != session_) return;
+    for (size_t i = 0; panel->tips && i < panel->num_tips; ++i) {
+        s.panelTips.push_back(safe(panel->tips[i].level));
+        s.panelTips.push_back(safe(panel->tips[i].text));
+    }
+    if (!panel->revision || !panel->aux || !panel->num_aux) return;
+    for (size_t i = 0; i < panel->num_aux; ++i) {
+        const auto& item = panel->aux[i];
+        if (item.action != RIME_PANEL_SELECT_AUX || item.index != i ||
+            !(item.capabilities & RIME_PANEL_SELECTABLE)) {
+            // Keep the original index even if another kind of action is added.
+            s.auxiliaryCandidates.resize(s.auxiliaryCandidates.size() + 3);
+            continue;
+        }
+        s.auxiliaryCandidates.push_back(safe(item.type));
+        s.auxiliaryCandidates.push_back(safe(item.text));
+        s.auxiliaryCandidates.push_back(safe(item.comment));
+    }
+    auxiliaryCount_ = panel->num_aux;
+    panelRevision_ = s.panelRevision = static_cast<int64_t>(panel->revision);
+#endif
+}
+
 void Engine::clearSession() {
+    panelRevision_ = 0;
+    auxiliaryCount_ = 0;
     invalidateStatusCache();
     clearCodeChoices();
     if (!session_) return;
@@ -370,6 +417,7 @@ Snapshot Engine::begin(int64_t generation, const std::string& program, bool noLe
             }
         }
         if (session_) {
+            configurePanel();
             sessionProgram_ = program;
             sessionNoLearning_ = noLearning;
             api_->set_option(session_, "_no_learning", noLearning);
@@ -451,7 +499,7 @@ void Engine::rememberCodeChoice(const Tab& choice) {
     }
 }
 Snapshot Engine::action(int64_t generation, int64_t revision, int action, int index, const std::string& value, bool statistics) {
-    Trace trace(action == 1 || action == 11 ? "rime.direct.select_candidate" : "rime.direct.action");
+    Trace trace(action == 1 || action == 11 || action == 16 ? "rime.direct.select_candidate" : "rime.direct.action");
     owner();
     timing_.fill(0);
     if (gate(generation) != Ready) return snapshot(generation);
@@ -467,6 +515,7 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
         handled = api_->select_schema(session_, value.c_str());
         if (handled) {
             clearCodeChoices();
+            configurePanel();
             api_->set_option(session_, "ascii_mode", false);
         }
         break;
@@ -505,6 +554,15 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
     case 10: api_->commit_composition(session_); break;
     case 11: if (index >= 0) api_->select_candidate(session_, index); break;
     case 12: if (index >= 0 && RIME_API_AVAILABLE(api_, delete_candidate)) api_->delete_candidate(session_, index); break;
+    case 16: // Select an item from the auxiliary row, never the main menu.
+        handled = false;
+#ifdef RIME_EVO_PANEL
+        if (panelEnabled_ && panelRevision_ && index >= 0 &&
+            static_cast<size_t>(index) < auxiliaryCount_)
+            handled = api_->panel_action(session_, static_cast<uint64_t>(panelRevision_),
+                                         RIME_PANEL_SELECT_AUX, static_cast<size_t>(index));
+#endif
+        break;
     case 13: break; // Read current output without moving the caret or recomposing.
     case 14: case 15: {
         handled = false;
@@ -665,6 +723,7 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
             s.comments.push_back(safe(context.menu.candidates[i].comment));
         }
       } }
+    readPanel(s);
     std::vector<Tab> nextTabs;
     { TimedTrace tabsTrace("rime.direct.read_code_choices", timing_[4]);
 #ifdef RIME_EVO_CODE_CHOICE_GRAPH

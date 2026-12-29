@@ -33,6 +33,11 @@ class Snapshot(
     val selStartBytes: Int = 0,
     val selEndBytes: Int = 0,
     val tabAliases: Array<String> = emptyArray(),
+    val panelRevision: Long = 0,
+    /** JNI sends pairs of level and text. Null avoids allocating empty arrays on every key. */
+    val panelTips: Array<String>? = null,
+    /** Type, text and comment for each zero-based auxiliary action. */
+    val auxiliaryCandidates: Array<String>? = null,
 ) {
     companion object {
         /** JNI has compared all display fields. Keep prior snapshots immutable and never replay their commit. */
@@ -42,7 +47,7 @@ class Snapshot(
             previous.cursorBytes, previous.candidates, previous.comments, previous.tabs,
             previous.schemaName, previous.highlighted, previous.preview, previous.labels,
             inputStatistics, previous.tabsRevision, previous.selStartBytes, previous.selEndBytes,
-            previous.tabAliases,
+            previous.tabAliases, previous.panelRevision, previous.panelTips, previous.auxiliaryCandidates,
         )
     }
 
@@ -64,7 +69,8 @@ class Snapshot(
         lastPage == previous.lastPage && highlighted == previous.highlighted && preview == previous.preview &&
         candidates.contentEquals(previous.candidates) && comments.contentEquals(previous.comments) &&
         labels.contentEquals(previous.labels) && tabs.contentEquals(previous.tabs) &&
-        tabAliases.contentEquals(previous.tabAliases)
+        tabAliases.contentEquals(previous.tabAliases) && panelRevision == previous.panelRevision &&
+        panelTips.contentEquals(previous.panelTips) && auxiliaryCandidates.contentEquals(previous.auxiliaryCandidates)
 
     val ready get() = gate == 0
     val cursorUtf16: Int get() = utf16Offset(cursorBytes)

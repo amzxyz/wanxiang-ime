@@ -683,7 +683,8 @@ class DirectRimeBackend(context: Context) : InputEngine {
         value: (() -> String?)? = null,
     ): Snapshot? {
         val expected = snapshot ?: return null
-        val statisticsSource = if (action == 1 || action == 11) currentCoroutineContext()[InputStatisticsSource] else null
+        val isSelection = action == 1 || action == 11 || action == SELECT_AUXILIARY
+        val statisticsSource = if (isSelection) currentCoroutineContext()[InputStatisticsSource] else null
         val diagnosticTask = if (BuildConfig.INPUT_DIAGNOSTICS)
             currentCoroutineContext()[InputDiagnostics.ServiceTask] else null
         if (!interactionTargets.admitsAction(expected, candidateContext, tabContext)) return null
@@ -692,14 +693,14 @@ class DirectRimeBackend(context: Context) : InputEngine {
         val admittedAt = if (BuildConfig.INPUT_DIAGNOSTICS) SystemClock.elapsedRealtimeNanos() else 0L
         return onOwner {
             if (!interactionTargets.actionStillCurrent(expected, candidateContext, tabContext)) {
-                if (action == 1 || action == 11)
+                if (isSelection)
                     Logx.i(LogTag.RimeInputTiming, "select_rejected generation=${expected.generation} service_task=${diagnosticTask?.id ?: 0} reason=stale_snapshot")
                 null
             } else {
                 val argument = if (value == null) "" else value() ?: return@onOwner null
                 val ownerAt = if (BuildConfig.INPUT_DIAGNOSTICS) SystemClock.elapsedRealtimeNanos() else 0L
                 val result = act(action, index, argument, statisticsSource = statisticsSource)
-                if (action == 1 || action == 11) {
+                if (isSelection) {
                     bindingSelections++
                     if (BuildConfig.INPUT_DIAGNOSTICS && (bindingSelections <= 2 || SystemClock.elapsedRealtimeNanos() - ownerAt >= 100_000_000L))
                         Logx.i(LogTag.RimeInputTiming, "select generation=${expected.generation} ordinal=$bindingSelections service_task=${diagnosticTask?.id ?: 0} service_category=${diagnosticTask?.category ?: "none"} admission_wait_us=${(admittedAt - queuedAt) / 1000} owner_wait_us=${(ownerAt - admittedAt) / 1000} native_publish_us=${(SystemClock.elapsedRealtimeNanos() - ownerAt) / 1000} ${nativeTiming()}")
@@ -712,6 +713,17 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override suspend fun selectGlobal(idx: Int) = idx >= 0 && performAction(11, idx)?.ready == true
     override suspend fun selectCandidateIfCurrent(idx: Int, global: Boolean, expected: CandidateActionContext) =
         idx >= 0 && performAction(if (global) 11 else 1, idx, expected)?.ready == true
+    override suspend fun selectAuxiliaryIfCurrent(target: AuxiliaryTarget): Boolean {
+        if (target.index < 0 || target.revision == 0L) return false
+        val result = performAction(SELECT_AUXILIARY, target.index) {
+            // Evaluated on the engine owner, after the editor ticket and snapshot checks.
+            val current = snapshot ?: return@performAction null
+            if (current.generation == target.inputSession && current.panelRevision == target.revision &&
+                target.index < (current.auxiliaryCandidates?.size ?: 0) / 3
+            ) "" else null
+        }
+        return result?.ready == true && result.handled
+    }
     override suspend fun isEmpty() = onOwner { snapshot?.preedit.isNullOrEmpty() }
     override suspend fun reset() { onOwner { act(0) } }
     override suspend fun moveCursor(position: Int) { onOwner { interactionTargets.moveCursor(position, inputSession, null) } }
@@ -1391,3 +1403,5 @@ class DirectRimeBackend(context: Context) : InputEngine {
         }
     }
 }
+
+private const val SELECT_AUXILIARY = 16

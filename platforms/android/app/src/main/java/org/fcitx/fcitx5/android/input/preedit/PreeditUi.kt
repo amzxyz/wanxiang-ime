@@ -12,15 +12,17 @@ import android.os.SystemClock
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.text.Spanned
-import android.text.SpannedString
 import android.text.style.DynamicDrawableSpan
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import androidx.core.text.buildSpannedString
+import org.fcitx.fcitx5.android.core.AuxiliaryTarget
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.bar.ContinuousCornerGeometry
@@ -39,6 +41,7 @@ open class PreeditUi(
     private val setupTextView: (TextView.() -> Unit)? = null,
     private val cardTopRadiusProvider: () -> Float = { 0f },
     private val preeditRadiusProvider: () -> Float = { 0f },
+    onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {},
     private val onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
 ) : Ui {
 
@@ -101,6 +104,7 @@ open class PreeditUi(
         appliedFontGeneration = generation
         applyConfiguredFont(upView)
         applyConfiguredFont(downView)
+        applyConfiguredFont(statusView)
         // 度量变了，光标条重建；两个视图都要重新测高。
         cursorSpanCache = null
         upView.requestLayout()
@@ -111,9 +115,31 @@ open class PreeditUi(
 
     private val downView = createTextView()
 
-    private val content = verticalLayout {
+    private val statusView = createTextView()
+    private val strip = AuxiliaryStrip(ctx, theme, onAuxiliarySelected)
+    private val editor = verticalLayout {
+        add(statusView, lParams())
         add(upView, lParams())
         add(downView, lParams())
+    }
+
+    // Keep the interactive strip reachable even when the composition is long.
+    private val content = object : LinearLayout(ctx) {
+        init {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        override fun measureChildWithMargins(
+            child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int
+        ) {
+            val available = if (child === editor && strip.visibility == VISIBLE &&
+                MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+            ) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec) * 3 / 5, MeasureSpec.AT_MOST)
+            else widthSpec
+            super.measureChildWithMargins(child, available, widthUsed, heightSpec, heightUsed)
+        }
     }
 
     /**
@@ -273,25 +299,17 @@ open class PreeditUi(
             ColorUtils.calculateContrast(tintedText, ColorUtils.compositeColors(confirmedBackground, decorationColor)) >= 4.5
         ) tintedText else textColor
         val preedit = inputPanel.preedit.toSpannedString(activeBkg, remainderColor, confirmedBackground, confirmedText)
-        val upString: SpannedString
-        val upCursor: Int
-        if (inputPanel.auxUp.isEmpty()) {
-            upString = preedit
-            upCursor = inputPanel.preedit.cursor
-        } else {
-            upString = buildSpannedString {
-                append(inputPanel.auxUp.toSpannedString(activeBkg))
-                append(preedit)
-            }
-            upCursor = inputPanel.preedit.cursor.let {
-                if (it < 0) it
-                else inputPanel.auxUp.length + it
-            }
-        }
+        val upString = preedit
+        val upCursor = inputPanel.preedit.cursor
+        val hasStatus = inputPanel.auxUp.isNotEmpty()
+        updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
+        strip.bind(inputPanel.auxiliary)
         val downString = inputPanel.auxDown.toSpannedString(activeBkg)
         val hasUp = upString.isNotEmpty()
         val hasDown = downString.isNotEmpty()
-        visible = hasUp || hasDown
+        val hasEditor = hasStatus || hasUp || hasDown
+        editor.visibility = if (hasEditor) View.VISIBLE else View.GONE
+        visible = hasEditor || strip.visibility == View.VISIBLE
         if (!visible) {
             updateTextView(upView, "", false)
             updateTextView(downView, "", false)

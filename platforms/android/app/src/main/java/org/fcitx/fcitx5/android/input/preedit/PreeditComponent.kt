@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.preedit
 
 import android.view.View
+import org.fcitx.fcitx5.android.core.AuxiliaryTarget
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -30,6 +31,7 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
      * Set to false when preedit is displayed elsewhere (e.g., in floating CandidatesView).
      */
     var shouldDisplay = true
+    var onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {}
     var onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
 
     /**
@@ -54,6 +56,7 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             preeditRadiusProvider = {
                 context.dp(ThemeManager.prefs.preeditRadius.getValue()).toFloat()
             },
+            onAuxiliarySelected = { onAuxiliarySelected(it) },
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
             // 编码区胶囊：底部两侧的反向圆角与键盘卡片上方圆角在卡片顶边上相切接续，

@@ -23,6 +23,10 @@ struct Snapshot {
     int selStart = 0, selEnd = 0; // UTF-8 offsets into preedit.
     std::string commit, preedit, schema, schemaName, preview;
     std::vector<std::string> candidates, comments, tabs, labels, tabAliases;
+    // Pairs (level, text) and triples (type, text, comment). Auxiliary indices
+    // are separate from menu indices and valid only for this panel revision.
+    int64_t panelRevision = 0;
+    std::vector<std::string> panelTips, auxiliaryCandidates;
     bool canReusePresentation(const Snapshot& previous) const;
     bool canCachePresentation() const;
 };
@@ -128,6 +132,8 @@ private:
         std::vector<Tab> tabs;
     } picker_;
 #endif
+    void configurePanel();
+    void readPanel(Snapshot& snapshot);
     void clearSession();
     void initialize(bool fullCheck);
     bool hasDeployedSchema(const std::string& schema);
@@ -152,6 +158,9 @@ private:
     std::atomic<bool> deployDegraded_{false};
     std::atomic<int64_t> optionsRevision_{0};
     RimeSessionId session_ = 0;
+    bool panelEnabled_ = false;
+    int64_t panelRevision_ = 0;
+    size_t auxiliaryCount_ = 0;
     int64_t generation_ = 0, revision_ = 0, tabsRevision_ = 0;
     int64_t sessionsCreated_ = 0, sessionsReused_ = 0, sessionsEnded_ = 0;
     std::string sessionProgram_;

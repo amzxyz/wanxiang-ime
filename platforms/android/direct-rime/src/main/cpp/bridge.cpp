@@ -36,7 +36,7 @@ jmethodID rawInputConstructor = nullptr;
 jclass errorClass = nullptr;
 jmethodID errorConstructor = nullptr;
 constexpr auto snapshotSignature =
-    "(JJJZILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZIZI[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;[Ljava/lang/String;JJII[Ljava/lang/String;)V";
+    "(JJJZILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZIZI[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;[Ljava/lang/String;JJII[Ljava/lang/String;J[Ljava/lang/String;[Ljava/lang/String;)V";
 jobject newSnapshot(JNIEnv* env, const direct_rime::Snapshot& s) {
     // NewString copies its UTF-16 input before returning, so all presentation
     // fields can share one grow-only conversion buffer within this snapshot.
@@ -75,13 +75,18 @@ jobject newSnapshot(JNIEnv* env, const direct_rime::Snapshot& s) {
     if (!preview) return nullptr;
     LocalRef<jobjectArray> labels(env, strings(env, s.labels, decoded));
     if (!labels) return nullptr;
+    LocalRef<jobjectArray> tips(env, s.panelTips.empty() ? nullptr : strings(env, s.panelTips, decoded));
+    if (!s.panelTips.empty() && !tips) return nullptr;
+    LocalRef<jobjectArray> auxiliary(env, s.auxiliaryCandidates.empty() ? nullptr : strings(env, s.auxiliaryCandidates, decoded));
+    if (!s.auxiliaryCandidates.empty() && !auxiliary) return nullptr;
     auto result = env->NewObject(snapshotClass, snapshotConstructor, static_cast<jlong>(s.generation), static_cast<jlong>(s.revision), static_cast<jlong>(s.optionsRevision),
         static_cast<jboolean>(s.handled), static_cast<jint>(s.gate), commit.get(), preedit.get(),
         schema.get(), static_cast<jboolean>(s.ascii), static_cast<jint>(s.page),
         static_cast<jboolean>(s.lastPage), static_cast<jint>(s.cursor), candidates.get(),
         comments.get(), tabs.get(), schemaName.get(), static_cast<jint>(s.highlighted), preview.get(), labels.get(),
         static_cast<jlong>(s.inputStatistics), static_cast<jlong>(s.tabsRevision),
-        static_cast<jint>(s.selStart), static_cast<jint>(s.selEnd), tabAliases.get());
+        static_cast<jint>(s.selStart), static_cast<jint>(s.selEnd), tabAliases.get(),
+        static_cast<jlong>(s.panelRevision), tips.get(), auxiliary.get());
 #if INPUT_DIAGNOSTICS
     trace.finish();
 #endif

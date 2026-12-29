@@ -47,11 +47,33 @@ internal object DirectRimePresentation {
             auxUp,
             FormattedText.Empty,
             tabs,
+            auxiliary = if (directInput || !snapshot.ready) null else auxiliary(snapshot),
             statusHintId = if (snapshot.ready) statusHintId else 0,
             codeChoiceInputSession = snapshot.generation.takeIf {
                 snapshot.ready && !snapshot.ascii && (snapshot.preedit.isNotEmpty() || tabs.isNotEmpty())
             },
         )
+    }
+
+    internal fun auxiliary(snapshot: Snapshot): AuxiliaryPanel? {
+        val messages = snapshot.panelTips
+        val words = snapshot.auxiliaryCandidates
+        if (messages.isNullOrEmpty() && words.isNullOrEmpty()) return null
+        val tips = buildList {
+            if (messages != null) for (i in 0 until messages.size / 2) {
+                val text = messages[2 * i + 1]
+                if (text.isNotEmpty()) add(PanelTip(messages[2 * i], text))
+            }
+        }
+        val candidates = buildList {
+            if (words != null && snapshot.panelRevision != 0L) for (i in 0 until words.size / 3) {
+                val text = words[i * 3 + 1]
+                if (text.isEmpty()) continue
+                val target = AuxiliaryTarget(snapshot.generation, snapshot.panelRevision, i)
+                add(AuxiliaryCandidate(words[i * 3], text, words[i * 3 + 2], target))
+            }
+        }
+        return if (tips.isEmpty() && candidates.isEmpty()) null else AuxiliaryPanel(tips, candidates)
     }
 
     fun candidates(snapshot: Snapshot): Array<CandidateWord> = Array(snapshot.candidates.size) { index ->
@@ -96,7 +118,7 @@ internal object DirectRimePresentation {
         }
         strings.add(text.substring(start, end))
         flags.add(TextFormatFlag.Underline.flag)
-        // The suffix is outside the active selection; it can also contain a schema prompt.
+        // This suffix belongs only to the editable composition.
         if (end < text.length) {
             strings.add(text.substring(end))
             flags.add(TextFormatFlag.PreeditRemainder.flag)

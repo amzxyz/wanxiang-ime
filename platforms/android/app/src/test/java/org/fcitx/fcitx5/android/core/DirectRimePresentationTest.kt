@@ -27,6 +27,9 @@ class DirectRimePresentationTest {
         tabsRevision: Long = 30,
         selStartBytes: Int = 0,
         selEndBytes: Int = 0,
+        panelRevision: Long = 0,
+        tips: Array<String>? = null,
+        aux: Array<String>? = null,
     ) = Snapshot(
         generation,
         11,
@@ -50,7 +53,33 @@ class DirectRimePresentationTest {
         tabsRevision = tabsRevision,
         selStartBytes = selStartBytes,
         selEndBytes = selEndBytes,
+        panelRevision = panelRevision,
+        panelTips = tips,
+        auxiliaryCandidates = aux,
     )
+
+    @Test fun auxiliaryTargetsDoNotChangeEditorTextAndUseTheOriginalIndices() {
+        val source = snapshot(panelRevision = 42, tips = arrayOf("error", "日期错误"),
+            aux = arrayOf("", "", "", "emoji", "😀", "笑脸", "lookup", "扫描", ""))
+        fun panel(s: Snapshot, mode: String = "No", direct: Boolean = false) =
+            DirectRimePresentation.inputPanel(s, mode, direct, true, "状态", "", 9)
+        val displayed = panel(source)
+        assertEquals("a😀b", displayed.preedit.toString())
+        assertEquals(3, displayed.preedit.cursor)
+        assertEquals("状态", displayed.auxUp.toString())
+        val row = requireNotNull(displayed.auxiliary)
+        assertEquals(listOf(PanelTip("error", "日期错误")), row.tips)
+        assertEquals(listOf("😀", "扫描"), row.candidates.map { it.text })
+        assertEquals(AuxiliaryTarget(7, 42, 1), row.candidates.first().target)
+        assertEquals(AuxiliaryTarget(7, 42, 2), row.candidates.last().target)
+        val inline = panel(Snapshot.reusePresentation(source, 12), "ComposingText")
+        assertTrue(inline.preedit.isEmpty())
+        assertEquals(row, inline.auxiliary)
+        assertNull(panel(source, direct = true).auxiliary)
+        assertNull(panel(snapshot(gate = 1, tips = source.panelTips)).auxiliary)
+        assertFalse(snapshot(panelRevision = 43, tips = source.panelTips,
+            aux = source.auxiliaryCandidates).isUnchangedRelease(source))
+    }
 
     @Test fun mapsPreeditModesWithoutHoldingPresentationState() {
         val value = snapshot()

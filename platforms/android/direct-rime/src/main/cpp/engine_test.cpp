@@ -512,6 +512,54 @@ void testPositionedCodeChoices() {
 #endif
 }
 
+#ifdef RIME_EVO_PANEL
+void testAuxiliaryPanel() {
+    f = {};
+    auto a = api();
+    static int released, selected;
+    released = selected = 0;
+    a.configure_panel = [](RimeSessionId session, int flags) -> Bool {
+        return session == 7 && flags == RIME_PANEL_ENABLED;
+    };
+    a.get_panel_snapshot = [](RimeSessionId session) -> const RimePanelSnapshot* {
+        static RimePanelSnapshot panel{};
+        static RimePanelItem aux[2]{};
+        static const RimePanelTip tip{"date", "日期错误", "error", 0};
+        panel.session_id = session;
+        panel.revision = 81;
+        panel.tips = &tip;
+        panel.num_tips = 1;
+        // An unavailable item must not shift the following touch target.
+        aux[1].index = 1;
+        aux[1].action = RIME_PANEL_SELECT_AUX;
+        aux[1].capabilities = RIME_PANEL_SELECTABLE;
+        aux[1].type = "emoji";
+        aux[1].text = "😀";
+        panel.aux = aux;
+        panel.num_aux = 2;
+        return &panel;
+    };
+    a.free_panel_snapshot = [](const RimePanelSnapshot*) { ++released; };
+    a.panel_action = [](RimeSessionId session, uint64_t revision, RimePanelAction action, size_t index) -> Bool {
+        CHECK(session == 7 && revision == 81 && action == RIME_PANEL_SELECT_AUX && index == 1);
+        ++selected;
+        f.commit = "😀";
+        return true;
+    };
+    Engine engine(&a);
+    engine.start("shared", "user");
+    auto initial = engine.begin(1, "editor.one");
+    CHECK(initial.panelRevision == 81 && released == 1);
+    CHECK(initial.panelTips == std::vector<std::string>({"error", "日期错误"}));
+    CHECK(initial.auxiliaryCandidates == std::vector<std::string>({"", "", "", "emoji", "😀", ""}));
+    auto result = engine.action(1, initial.revision, 16, 1, "");
+    CHECK(result.handled && result.commit == "😀" && selected == 1 && released == 2);
+    engine.action(1, initial.revision, 16, 1, "");
+    engine.action(1, result.revision, 16, 2, "");
+    CHECK(selected == 1);
+}
+#endif
+
 void testInputContract() {
     f = {}; auto a = api(); Engine engine(&a); engine.start("shared", "user");
     auto initial = engine.begin(1, "editor.one"); CHECK(initial.gate == Ready);
@@ -1465,7 +1513,10 @@ int main(int argc, char** argv) {
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
         testUserDictionarySyncId();
         testEditorContext();
-        testInputContract(); testCodeChoiceDetails(); testLegacyCodeChoiceProgression(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testDeploymentPreservesGeneratedConfig(); testSupplementaryConfigsSkipSuccessfulDeployment(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+    #ifdef RIME_EVO_PANEL
+    testAuxiliaryPanel();
+#endif
+    testInputContract(); testCodeChoiceDetails(); testLegacyCodeChoiceProgression(); testPositionedCodeChoices(); testEngineLogLevel(); testMaintenanceAndAbi(); testDeploymentNotifications(); testFrontendExtensions(); testCandidateSequence(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testNativeSchemaSwitchSelection(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testDeploymentPreservesGeneratedConfig(); testSupplementaryConfigsSkipSuccessfulDeployment(); testUsableDeploymentWarning(); testNativePrewarm(); testRuntimeSettings(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

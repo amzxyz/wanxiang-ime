@@ -57,6 +57,17 @@ class WebDavConfigTest {
     }
 
     @Test
+    fun homeWithChineseFolderRoundTripsWithoutChangingTheServerRoot() {
+        val config = WebDavConfig("https://nas.example.com:5006/", "home/万象拼音/rime sync", "", "")
+        val file = "device/词.tsv"
+        val url = config.fileUrl(file)
+        assertEquals("https://nas.example.com:5006/home/%E4%B8%87%E8%B1%A1%E6%8B%BC%E9%9F%B3/rime%20sync/device/%E8%AF%8D.tsv", url)
+        assertEquals(file, config.relativePathOf(url))
+        assertEquals(file, config.relativePathOf(URI(url).rawPath.replace("%E4", "%e4")))
+        assertNull(config.relativePathOf(url.replace("/home/", "/Home/")))
+    }
+
+    @Test
     fun emptyRemoteDirFallsBackToBaseUrl() {
         val config = WebDavConfig("https://example.com/dav", " / ", "", "")
         assertEquals("https://example.com/dav/", config.rootUrl)

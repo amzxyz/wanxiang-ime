@@ -153,6 +153,7 @@ class CandidatesView(
     }
 
     private val preeditUi = PreeditUi(ctx, theme, setupTextView,
+        onAuxiliarySelected = { target -> service.postCandidateSelection { selectAuxiliaryIfCurrent(target) } },
         onStatusHintPresented = { id, frameTime -> fcitx.launchOnReady { it.statusHintPresented(id, frameTime) } })
 
     private val candidatesUi = PagedCandidatesUi(
@@ -192,6 +193,7 @@ class CandidatesView(
     private fun evaluateVisibility(): Boolean {
         return inputPanel.preedit.isNotEmpty() ||
                 paged.candidates.isNotEmpty() ||
+                inputPanel.auxiliary != null ||
                 inputPanel.auxUp.isNotEmpty() ||
                 inputPanel.auxDown.isNotEmpty()
     }
