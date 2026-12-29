@@ -49,6 +49,7 @@ class UI {
   UIStyle& style() { return style_; }
   UIStyle& ostyle() { return ostyle_; }
   bool GetIsReposition();
+  std::function<void(PanelRequest)> panelCallback;
   UICallbackFunc& uiCallback() { return _uiCallback; }
   // compatibility shim for existing call sites
   void SetUICallBack(const UICallbackFunc& func) { _uiCallback = func; }

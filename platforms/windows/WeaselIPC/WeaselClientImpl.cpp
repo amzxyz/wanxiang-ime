@@ -113,6 +113,14 @@ bool ClientImpl::HighlightCandidateOnCurrentPage(size_t index) {
   return ret != 0;
 }
 
+bool ClientImpl::PanelAction(const PanelRequest& request) {
+  if (!_Active()) return false;
+  auto payload = EncodePanelRequest(request);
+  channel << payload;
+  return _SendMessage(WEASEL_IPC_PANEL_ACTION, static_cast<DWORD>(payload.size()),
+                      session_id) != 0;
+}
+
 bool ClientImpl::ChangePage(bool backward) {
   if (!_Active())
     return false;
@@ -281,6 +289,10 @@ bool Client::SelectCandidateOnCurrentPage(size_t index) {
 
 bool Client::HighlightCandidateOnCurrentPage(size_t index) {
   return m_pImpl->HighlightCandidateOnCurrentPage(index);
+}
+
+bool Client::PanelAction(const PanelRequest& request) {
+  return m_pImpl->PanelAction(request);
 }
 
 bool Client::ChangePage(bool backward) {

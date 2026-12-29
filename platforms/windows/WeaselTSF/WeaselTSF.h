@@ -123,7 +123,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _IsComposing();
   BOOL _IsCurrentComposition(ITfComposition* pComposition);
   void _SetComposition(com_ptr<ITfComposition> pComposition);
-  void _SetCompositionPosition(const RECT& rc);
+  void _SetCompositionPosition(const RECT& rc, int inline_offset = 0);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
   // Publish UI data after the composition position has been updated.
   void _FlushPendingUI();
@@ -154,6 +154,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _InitDisplayAttributeGuidAtom();
 
   com_ptr<ITfThreadMgr> _GetThreadMgr() { return _pThreadMgr; }
+  void HandlePanelAction(weasel::PanelRequest request);
   void HandleUICallback(size_t* const sel,
                         size_t* const hov,
                         bool* const next,

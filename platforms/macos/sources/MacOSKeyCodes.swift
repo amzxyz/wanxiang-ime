@@ -9,6 +9,14 @@ import Carbon
 import AppKit
 
 struct SquirrelKeycode {
+  // The Option-modified character is a symbol on many keyboard layouts.
+  static let topRowDigits: [UInt16: UInt32] = [
+    UInt16(kVK_ANSI_1): 49, UInt16(kVK_ANSI_2): 50, UInt16(kVK_ANSI_3): 51,
+    UInt16(kVK_ANSI_4): 52, UInt16(kVK_ANSI_5): 53, UInt16(kVK_ANSI_6): 54,
+    UInt16(kVK_ANSI_7): 55, UInt16(kVK_ANSI_8): 56, UInt16(kVK_ANSI_9): 57,
+    UInt16(kVK_ANSI_0): 48
+  ]
+
 
   static func osxModifiersToRime(modifiers: NSEvent.ModifierFlags) -> UInt32 {
     var ret: UInt32 = 0

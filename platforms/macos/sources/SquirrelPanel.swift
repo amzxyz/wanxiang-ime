@@ -10,6 +10,15 @@ import AppKit
 final class SquirrelPanel: NSPanel {
   private let view: SquirrelView
   private let back: NSView
+  private let top = PanelAccessory(frame: .zero)
+  private let commands = PanelAccessory(frame: .zero)
+  var auxiliaryOffset: CGFloat = 0
+  private var snapshot: DesktopPanel? { inputController?.desktopPanel }
+  private var hasAccessory: Bool {
+    guard let s = snapshot else { return false }
+    return !s.tips.isEmpty || !s.auxiliary.isEmpty
+  }
+  var panelShortcuts: Bool { view.currentTheme.panelShortcuts }
   var inputController: SquirrelInputController?
 
   var position: NSRect
@@ -30,6 +39,7 @@ final class SquirrelPanel: NSPanel {
   private var cursorIndex: Int = 0
   private var reversed = false
   private var pressedIndex: Int?
+  private var pressedRevision: UInt64?
   private var scrollDirection: CGVector = .zero
   private var scrollTime: Date = .distantPast
   private var page: Int = 0
@@ -51,6 +61,8 @@ final class SquirrelPanel: NSPanel {
     contentView.addSubview(back)
     contentView.addSubview(view)
     contentView.addSubview(view.textView)
+    contentView.addSubview(top)
+    contentView.addSubview(commands)
     self.contentView = contentView
   }
 
@@ -86,6 +98,13 @@ final class SquirrelPanel: NSPanel {
 
   // swiftlint:disable:next cyclomatic_complexity
   override func sendEvent(_ event: NSEvent) {
+    if [.leftMouseDown, .leftMouseUp, .mouseMoved].contains(event.type),
+       [top, commands].contains(where: { !$0.isHidden && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }) {
+      pressedIndex = nil
+      pagingUp = nil
+      super.sendEvent(event)
+      return
+    }
     switch event.type {
     case .leftMouseDown:
       let (index, _, pagingUp) = hitTestCandidate()
@@ -95,7 +114,10 @@ final class SquirrelPanel: NSPanel {
         self.pagingUp = nil
       }
       pressedIndex = index
+      pressedRevision = snapshot?.revision
     case .leftMouseUp:
+      defer { pressedIndex = nil; pressedRevision = nil }
+      guard pressedRevision == snapshot?.revision else { return }
       let (index, preeditIndex, pagingUp) = hitTestCandidate()
 
       if let pagingUp, pagingUp == self.pagingUp {
@@ -110,7 +132,6 @@ final class SquirrelPanel: NSPanel {
           _ = inputController?.moveCaret(forward: false)
         }
       }
-      defer { pressedIndex = nil }
       if let index, index == pressedIndex && index >= 0 && index < candidates.count {
         _ = inputController?.selectCandidate(index)
       }
@@ -192,7 +213,7 @@ final class SquirrelPanel: NSPanel {
     }
     cursorIndex = index
 
-    if !candidates.isEmpty || !preedit.isEmpty {
+    if !candidates.isEmpty || !preedit.isEmpty || hasAccessory {
       if !deferStatusWhileTyping { statusMessage = "" }
       statusTimer?.invalidate()
       statusTimer = nil
@@ -214,7 +235,7 @@ final class SquirrelPanel: NSPanel {
   private func renderCandidates() {
     let theme = view.currentTheme
     let height = vertical ? screenRect.width - theme.edgeInset.width * 2 : screenRect.height - theme.edgeInset.height * 2
-    view.render(preedit: preedit, selection: selRange, candidates: candidates, comments: comments, labels: labels,
+    view.render(preedit: snapshot == nil ? preedit : "", selection: snapshot == nil ? selRange : .empty, candidates: candidates, comments: comments, labels: labels,
                 highlighted: cursorIndex, reversed: reversed, page: page, lastPage: lastPage,
                 size: NSSize(width: maxTextWidth(), height: height), inputController: inputController)
   }
@@ -353,9 +374,24 @@ private extension SquirrelPanel {
       }
     }
 
+    let frameData = candidatesVisible ? snapshot : nil
+    let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? 104 : 0
+    let headerHeight: CGFloat = frameData != nil && (!preedit.isEmpty || hasAccessory)
+      ? max(28, ceil(theme.preeditFont.ascender - theme.preeditFont.descender) + 10) : 0
+    if let data = frameData {
+      var mainWidth = vertical ? naturalPanelSize.height : naturalPanelSize.width
+      var mainHeight = vertical ? naturalPanelSize.width : naturalPanelSize.height
+      if candidates.isEmpty { mainWidth = 0; mainHeight = 0 }
+      let maxWidth = vertical ? maxAllowedHeight : maxAllowedWidth
+      let natural = PanelAccessory.measuredWidth(data, theme: theme, text: preedit)
+      let headerWidth = min(maxWidth, natural + min(max(0, maxWidth - natural), auxiliaryOffset))
+      let width = max(mainWidth + toolbarWidth, headerHeight > 0 ? headerWidth : 0, 60)
+      let height = max(mainHeight, candidates.isEmpty ? 0 : 54) + headerHeight
+      naturalPanelSize = vertical ? NSSize(width: height, height: width) : NSSize(width: width, height: height)
+    }
     var panelRect = NSRect.zero
 
-    if requiresFullScreen {
+    if requiresFullScreen || naturalPanelSize.width > maxAllowedWidth || naturalPanelSize.height > maxAllowedHeight {
       let scaleX = maxAllowedWidth / naturalPanelSize.width
       let scaleY = maxAllowedHeight / naturalPanelSize.height
       let scale = min(scaleX, scaleY)
@@ -411,7 +447,7 @@ private extension SquirrelPanel {
     }
 
     let aboveCaret = !requiresFullScreen && panelRect.minY >= position.maxY
-    let flip = candidatesVisible && !linear && (vertical ? theme.verticalLeftToRight : theme.autoReverse && aboveCaret)
+    let flip = candidatesVisible && frameData?.expanded != true && !linear && (vertical ? theme.verticalLeftToRight : theme.autoReverse && aboveCaret)
     if reversed != flip {
       reversed = flip
       pressedIndex = nil
@@ -439,12 +475,28 @@ private extension SquirrelPanel {
     view.textView.setBoundsOrigin(.zero)
 
     // Subviews must read the post-rotation bounds; Cocoa adjusts the origin and swaps dimensions in vertical mode.
-    let subviewFrame = contentView!.bounds
+    var subviewFrame = contentView!.bounds
+    top.isHidden = headerHeight == 0
+    commands.isHidden = toolbarWidth == 0
+    if let data = frameData {
+      subviewFrame.size.height -= headerHeight
+      subviewFrame.size.width -= toolbarWidth
+      if headerHeight > 0 {
+        top.frame = NSRect(x: 0, y: subviewFrame.height, width: contentView!.bounds.width, height: headerHeight)
+        top.header(data, theme: theme, text: preedit, selection: selRange, caret: caretPos,
+                   offset: auxiliaryOffset, controller: inputController)
+      }
+      if toolbarWidth > 0 {
+        commands.frame = NSRect(x: subviewFrame.width, y: 0, width: toolbarWidth, height: subviewFrame.height)
+        commands.controls(data, theme: theme, controller: inputController)
+      }
+    }
     view.frame = subviewFrame
 
     var textFrame = subviewFrame
     textFrame.size.width -= theme.pagingOffset
     textFrame.origin.x += theme.pagingOffset
+    textFrame.size.width = max(0, textFrame.width)
     view.textView.frame = textFrame
 
     if theme.translucency {

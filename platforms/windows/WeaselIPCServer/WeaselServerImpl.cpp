@@ -488,6 +488,19 @@ DWORD ServerImpl::OnHighlightCandidateOnCurrentPage(WEASEL_IPC_COMMAND uMsg,
   return 0;
 }
 
+DWORD ServerImpl::OnPanelAction(WEASEL_IPC_COMMAND, DWORD length, DWORD session) {
+  if (!m_pRequestHandler || length == 0 || length > 64 ||
+      channel->ReceivedBodyBytes() != length * sizeof(wchar_t)) return 0;
+  PanelRequest request;
+  if (!DecodePanelRequest(std::wstring(
+          reinterpret_cast<const wchar_t*>(channel->ReceivedBody()), length), request))
+    return 0;
+  return m_pRequestHandler->PanelAction(request, session, [this](std::wstring& msg) {
+    *channel << msg;
+    return true;
+  }) ? 1 : 0;
+}
+
 DWORD ServerImpl::OnChangePage(WEASEL_IPC_COMMAND uMsg,
                                DWORD wParam,
                                DWORD lParam) {
@@ -555,6 +568,7 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
                   OnSelectCandidateOnCurrentPage);
   PIPE_MSG_HANDLE(WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE,
                   OnHighlightCandidateOnCurrentPage);
+  PIPE_MSG_HANDLE(WEASEL_IPC_PANEL_ACTION, OnPanelAction);
   PIPE_MSG_HANDLE(WEASEL_IPC_CHANGE_PAGE, OnChangePage);
   PIPE_MSG_HANDLE(WEASEL_IPC_SELECT_RUNTIME_SETTING, OnSelectRuntimeSetting);
   PIPE_MSG_HANDLE(WEASEL_IPC_TRAY_COMMAND, OnCommand);

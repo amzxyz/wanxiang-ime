@@ -351,6 +351,11 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   SessionStatus& session_status = new_session_status(ipc_id);
   session_status.style = m_base_style;
   session_status.session_id = session_id;
+#ifdef RIME_EVO_PANEL
+  if (RIME_API_AVAILABLE(rime_api, panel_action))
+    rime_api->configure_panel(session_id, RIME_PANEL_ENABLED |
+        (session_status.style.panel_shortcuts ? RIME_PANEL_SHORTCUTS : 0));
+#endif
   _ReadClientInfo(ipc_id, buffer);
   const auto inherited = m_global_ascii.Inherit(_HasAppOption(session_status.app_name, "ascii_mode"));
   if (inherited && !!rime_api->get_option(session_id, "ascii_mode") != *inherited)
@@ -485,6 +490,11 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   if (!keyEvent.keycode)
     keyEvent.mask &= ~ibus::LOCK_MASK;
   RimeSessionId session_id = session.session_id;
+#ifdef RIME_EVO_PANEL
+  if (RIME_API_AVAILABLE(rime_api, panel_action))
+    rime_api->configure_panel(session_id, RIME_PANEL_ENABLED |
+        (session.style.panel_shortcuts ? RIME_PANEL_SHORTCUTS : 0));
+#endif
   const bool repeat = (keyEvent.mask & ibus::REPEAT_MASK) != 0;
   keyEvent.mask &= ~ibus::REPEAT_MASK;
   const bool handled = WXProcessDesktopKey(
@@ -551,6 +561,29 @@ bool RimeWithWeaselHandler::HighlightCandidateOnCurrentPage(
   return res;
 }
 
+bool RimeWithWeaselHandler::PanelAction(const PanelRequest& request,
+                                         WeaselSessionId ipc_id, EatLine eat) {
+#ifdef RIME_EVO_PANEL
+  if (m_disabled || !m_initialized || !RIME_API_AVAILABLE(rime_api, panel_action))
+    return false;
+  const auto it = m_session_status_map.find(ipc_id);
+  if (it == m_session_status_map.end()) return false;
+  const RimePanelAction actions[] = {
+      RIME_PANEL_SELECT_MAIN, RIME_PANEL_HIGHLIGHT, RIME_PANEL_SELECT_AUX,
+      RIME_PANEL_PREVIOUS, RIME_PANEL_NEXT, RIME_PANEL_EMOJI,
+      RIME_PANEL_EXPAND, RIME_PANEL_COLLAPSE};
+  const auto command = static_cast<size_t>(request.command);
+  if (command >= std::size(actions) ||
+      !rime_api->panel_action(it->second.session_id, request.revision,
+                              actions[command], request.index)) return false;
+  _Respond(ipc_id, eat);
+  _UpdateUI(ipc_id);
+  return true;
+#else
+  return false;
+#endif
+}
+
 bool RimeWithWeaselHandler::ChangePage(bool backward,
                                        WeaselSessionId ipc_id,
                                        EatLine eat) {
@@ -581,6 +614,15 @@ void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   m_active_session = 0;
   if (auto it = m_session_status_map.find(ipc_id); it != m_session_status_map.end())
     it->second.backspace_guard = {};
+#ifdef RIME_EVO_PANEL
+  if (!m_disabled && m_initialized && RIME_API_AVAILABLE(rime_api, panel_action)) {
+    const auto id = to_session_id(ipc_id);
+    if (const auto* panel = rime_api->get_panel_snapshot(id)) {
+      rime_api->panel_action(id, panel->revision, RIME_PANEL_RESET, 0);
+      rime_api->free_panel_snapshot(panel);
+    }
+  }
+#endif
   SetEditorContext(ipc_id, nullptr);
   if (!m_disabled && RIME_API_AVAILABLE(rime_api, cleanup_stale_sessions))
     rime_api->cleanup_stale_sessions();
@@ -1099,6 +1141,42 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   if (rime_api->get_context(session_id, &ctx)) {
     bool has_candidates = ctx.menu.num_candidates > 0;
     CandidateInfo cinfo;
+#ifdef RIME_EVO_PANEL
+    const auto* panel = is_composing && RIME_API_AVAILABLE(rime_api, panel_action)
+                            ? rime_api->get_panel_snapshot(session_id) : nullptr;
+    if (panel) {
+      PanelData data;
+      data.revision = panel->revision;
+      data.first = panel->page_start;
+      data.columns = panel->columns;
+      data.expanded = panel->expanded != 0;
+      data.focused = panel->auxiliary_focus != 0;
+      data.can_expand = panel->can_expand != 0;
+      data.emoji = panel->emoji_open != 0;
+      data.align_end = session_status.style.auxiliary_end;
+      for (size_t i = 0; i < panel->num_tips; ++i) {
+        if (i) data.tips += L"  ";
+        data.tips += u8tow(panel->tips[i].text);
+      }
+      for (size_t i = 0; i < panel->num_aux; ++i) {
+        const auto& word = panel->aux[i];
+        data.auxiliary.push_back({u8tow(word.text), u8tow(word.label),
+                                  u8tow(word.comment), word.index});
+      }
+      has_candidates = panel->num_candidates != 0;
+      cinfo.currentPage = static_cast<int>(data.first / data.columns);
+      cinfo.highlighted = static_cast<int>(panel->highlighted - data.first);
+      cinfo.is_last_page = !panel->has_next;
+      for (size_t i = 0; i < panel->num_candidates; ++i) {
+        const auto& item = panel->candidates[i];
+        cinfo.candies.emplace_back().str = escape_string(u8tow(item.text));
+        cinfo.comments.emplace_back().str = escape_string(u8tow(item.comment));
+        cinfo.labels.emplace_back().str = escape_string(u8tow(item.label));
+      }
+      rime_api->free_panel_snapshot(panel);
+      body.append(L"ctx.panel=").append(EncodePanel(data)).append(L"\n");
+    } else
+#endif
     if (has_candidates) {
       _GetCandidateInfo(cinfo, ctx);
     }
@@ -1111,7 +1189,8 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
         return std::to_wstring(utf8towcslen(u8str, len));
       };
       actions.push_back("ctx");
-      switch (session_status.style.preedit_type) {
+      switch (session_status.style.inline_preedit ? UIStyle::COMPOSITION :
+              session_status.style.preedit_type) {
         case UIStyle::PREVIEW: {
           if (ctx.commit_text_preview) {
             const char* first_utf8 = ctx.commit_text_preview;

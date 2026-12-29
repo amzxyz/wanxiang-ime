@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+
+// Own Swift values only. The C snapshot never escapes a single update.
+struct DesktopPanel {
+  enum Action { case select, highlight, auxiliary, previous, next, emoji, expand, collapse, reset }
+  struct Item {
+    let index: Int, text: String, label: String, comment: String
+  }
+
+  let revision: UInt64
+  let items: [Item], auxiliary: [Item], tips: [String]
+  let focused: Bool, expanded: Bool, emoji: Bool, canExpand: Bool, hasNext: Bool
+  let columns: Int, first: Int, highlighted: Int
+
+  static func configure(_ session: RimeSessionId, shortcuts: Bool) {
+    #if WANXIANG_PANEL
+    let api = rime_get_api_stdbool()!
+    if session != 0 && WXHasDesktopPanel(api) {
+      _ = api.pointee.configure_panel(session, RIME_PANEL_ENABLED | (shortcuts ? RIME_PANEL_SHORTCUTS : 0))
+    }
+    #endif
+  }
+
+  static func read(_ session: RimeSessionId) -> Self? {
+    #if WANXIANG_PANEL
+    let api = rime_get_api_stdbool()!
+    guard session != 0, WXHasDesktopPanel(api), let ptr = api.pointee.get_panel_snapshot(session) else { return nil }
+    defer { api.pointee.free_panel_snapshot(ptr) }
+    let s = ptr.pointee
+    func copy(_ i: RimePanelItem) -> Item {
+      Item(index: i.index, text: String(cString: i.text), label: String(cString: i.label),
+           comment: String(cString: i.comment))
+    }
+    return Self(revision: s.revision, items: (0..<s.num_candidates).map { copy(s.candidates[$0]) },
+                auxiliary: (0..<s.num_aux).map { copy(s.aux[$0]) },
+                tips: (0..<s.num_tips).map { String(cString: s.tips[$0].text) },
+                focused: s.auxiliary_focus != 0, expanded: s.expanded != 0,
+                emoji: s.emoji_open != 0, canExpand: s.can_expand != 0, hasNext: s.has_next != 0,
+                columns: max(1, s.columns), first: s.page_start, highlighted: s.highlighted)
+    #else
+    return nil
+    #endif
+  }
+
+  func send(_ session: RimeSessionId, _ action: Action, _ index: Int = 0) -> Bool {
+    #if WANXIANG_PANEL
+    guard session != 0, index >= 0 else { return false }
+    let key: RimePanelAction
+    switch action {
+    case .select: key = RIME_PANEL_SELECT_MAIN
+    case .highlight: key = RIME_PANEL_HIGHLIGHT
+    case .auxiliary: key = RIME_PANEL_SELECT_AUX
+    case .previous: key = RIME_PANEL_PREVIOUS
+    case .next: key = RIME_PANEL_NEXT
+    case .emoji: key = RIME_PANEL_EMOJI
+    case .expand: key = RIME_PANEL_EXPAND
+    case .collapse: key = RIME_PANEL_COLLAPSE
+    case .reset: key = RIME_PANEL_RESET
+    }
+    return rime_get_api_stdbool().pointee.panel_action(session, revision, key, index)
+    #else
+    return false
+    #endif
+  }
+}
+
+// The accessory and the editor are deliberately separate AppKit views.
+// Buttons own their hit regions, accessibility names and captured revision.
+final class PanelAccessory: NSView {
+  private final class ActionButton: NSButton {
+    var run: (() -> Void)?
+    @objc func invoke() { run?() }
+  }
+  private var editorRect = NSRect.zero
+  private var caretOffset: CGFloat = 0
+  private weak var editorController: SquirrelInputController?
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    if !isHidden && editorRect.contains(convert(point, from: superview)) { return self }
+    return super.hitTest(point)
+  }
+  override func mouseUp(with event: NSEvent) {
+    let pt = convert(event.locationInWindow, from: nil)
+    guard editorRect.contains(pt), abs(pt.x - caretOffset) > 1 else { return }
+    _ = editorController?.moveCaret(forward: pt.x < caretOffset)
+  }
+  private var start: CGFloat = 0
+  private var divider: CGFloat?
+  private var base = NSColor.windowBackgroundColor
+  private var accent = NSColor.controlAccentColor
+  private var highlight = NSColor.selectedTextBackgroundColor
+  private var dark = false
+  private var hasInfo = false
+  private var drawsHeader = false
+  private var callbacks: [() -> Void] = []
+  private var overflow = NSMenu()
+
+  override var isFlipped: Bool { true }
+
+  private func clear() {
+    subviews.forEach { $0.removeFromSuperview() }
+    callbacks.removeAll()
+    overflow = NSMenu()
+    divider = nil
+    editorRect = .zero
+    editorController = nil
+    needsDisplay = true
+  }
+
+  private func button(_ name: String, frame: NSRect, enabled: Bool = true,
+                      action: @escaping () -> Void) -> NSButton {
+    let b = ActionButton(frame: frame)
+    b.title = ""
+    b.target = b
+    b.action = #selector(ActionButton.invoke)
+    b.run = action
+    b.isBordered = false
+    b.isEnabled = enabled
+    b.setAccessibilityLabel(name)
+    b.toolTip = name
+    addSubview(b)
+    return b
+  }
+
+  func controls(_ panel: DesktopPanel, theme: SquirrelTheme, controller: SquirrelInputController?) {
+    clear()
+    drawsHeader = false
+    base = theme.backgroundColor.withAlphaComponent(1)
+    let specs: [(String, String, DesktopPanel.Action, Bool)] = [
+      ("上一页", "chevron.left", .previous, panel.first > 0),
+      ("下一页", "chevron.right", .next, panel.hasNext),
+      ("表情库", "face.smiling", .emoji, true),
+      (panel.expanded ? "收起" : "展开", panel.expanded ? "chevron.up" : "chevron.down",
+       panel.expanded ? .collapse : .expand, panel.canExpand || panel.expanded)
+    ]
+    for (i, spec) in specs.enumerated() {
+      let b = button(spec.0, frame: NSRect(x: CGFloat(i) * 26, y: 0, width: 26, height: bounds.height),
+                     enabled: spec.3) { [weak controller] in controller?.performPanel(panel, spec.2) }
+      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)
+      b.imagePosition = .imageOnly
+      b.contentTintColor = theme.attrs[.foregroundColor] as? NSColor
+    }
+  }
+
+  static func measuredWidth(_ panel: DesktopPanel, theme: SquirrelTheme, text: String) -> CGFloat {
+    let encoding = (text as NSString).size(withAttributes: theme.preeditAttrs).width
+    let tips = (panel.tips.joined(separator: "  ") as NSString).size(withAttributes: theme.preeditAttrs).width
+    let words = panel.auxiliary.reduce(CGFloat(0)) { $0 + width($1, theme) }
+    return ceil(encoding + tips + words + 36 + (words > 0 && tips > 0 ? 16 : 0))
+  }
+
+  private static func width(_ item: DesktopPanel.Item, _ theme: SquirrelTheme) -> CGFloat {
+    let name = item.text + (item.comment.isEmpty ? "" : " " + item.comment)
+    return ceil((name as NSString).size(withAttributes: theme.preeditAttrs).width +
+                (item.label as NSString).size(withAttributes: theme.labelAttrs).width + 14)
+  }
+
+  @objc private func chooseExtra(_ sender: NSMenuItem) {
+    if callbacks.indices.contains(sender.tag) { callbacks[sender.tag]() }
+  }
+
+  func header(_ panel: DesktopPanel, theme: SquirrelTheme, text: String, selection: NSRange,
+              caret: Int, offset: CGFloat, controller: SquirrelInputController?) {
+    clear()
+    drawsHeader = true
+    base = theme.backgroundColor.withAlphaComponent(1)
+    highlight = (theme.highlightedBackColor ?? .selectedTextBackgroundColor).withAlphaComponent(1)
+    accent = theme.accentCommentTextColor ?? .controlAccentColor
+    dark = theme.isDark
+    hasInfo = !panel.tips.isEmpty || !panel.auxiliary.isEmpty
+    let h = bounds.height
+    let fontHeight = ceil(theme.preeditFont.ascender - theme.preeditFont.descender) + 2
+    let y = max(0, (h - fontHeight) / 2)
+    func field(_ string: NSAttributedString, _ x: CGFloat, _ width: CGFloat) -> NSTextField {
+      let label = NSTextField(labelWithAttributedString: string)
+      label.frame = NSRect(x: x, y: y, width: max(0, width), height: fontHeight)
+      label.lineBreakMode = .byTruncatingTail
+      label.toolTip = string.string
+      addSubview(label)
+      return label
+    }
+    let encoding = NSMutableAttributedString(string: text, attributes: theme.preeditAttrs)
+    if NSMaxRange(selection) <= encoding.length {
+      encoding.addAttributes(theme.preeditHighlightedAttrs, range: selection)
+    }
+    let editWidth = min(ceil(encoding.size().width), hasInfo ? bounds.width * 0.55 : bounds.width - 16)
+    if !text.isEmpty {
+      let label = field(encoding, 8, editWidth)
+      if NSApp.squirrelAppDelegate.panel?.preeditType == "composition" {
+        editorRect = label.frame
+        editorController = controller
+      }
+      let caretX = encoding.attributedSubstring(from: NSRange(location: 0, length: min(max(caret, 0), encoding.length))).size().width
+      caretOffset = 8 + caretX
+      if caretX <= editWidth {
+        let cursor = NSView(frame: NSRect(x: 8 + caretX, y: y, width: 1, height: fontHeight))
+        cursor.wantsLayer = true
+        cursor.layer?.backgroundColor = accent.cgColor
+        addSubview(cursor)
+      }
+      label.setAccessibilityLabel("编辑文本")
+    }
+    guard hasInfo else { return }
+    let natural = Self.measuredWidth(panel, theme: theme, text: "")
+    let validOffset = offset + natural <= bounds.width ? offset : 0
+    let afterEdit = text.isEmpty ? validOffset : editWidth + 16
+    start = theme.auxiliaryAlignment == "end" ? max(afterEdit, bounds.width - natural) : afterEdit
+    var x = start + 22
+    if !panel.tips.isEmpty {
+      let tips = NSAttributedString(string: panel.tips.joined(separator: "  "), attributes: theme.preeditAttrs)
+      let width = min(ceil(tips.size().width), max(0, bounds.width - x - (panel.auxiliary.isEmpty ? 8 : 50)))
+      _ = field(tips, x, width)
+      x += width
+      if !panel.auxiliary.isEmpty { divider = x + 8; x += 16 }
+    }
+    for (i, item) in panel.auxiliary.enumerated() {
+      let width = Self.width(item, theme)
+      let action = { [weak controller] in controller?.performPanel(panel, .auxiliary, item.index); return () }
+      if x + width > bounds.width - (i + 1 < panel.auxiliary.count ? 28 : 2) || !callbacks.isEmpty {
+        let entry = NSMenuItem(title: item.text, action: #selector(chooseExtra(_:)), keyEquivalent: "")
+        entry.target = self
+        entry.tag = callbacks.count
+        callbacks.append(action)
+        overflow.addItem(entry)
+        continue
+      }
+      let b = button(item.text, frame: NSRect(x: x, y: 0, width: width, height: h), action: action)
+      var attrs = theme.labelAttrs
+      if !panel.focused { attrs[.foregroundColor] = NSColor.clear }
+      let title = NSMutableAttributedString(string: item.label, attributes: attrs)
+      title.append(NSAttributedString(string: " " + item.text, attributes: theme.preeditAttrs))
+      if !item.comment.isEmpty { title.append(NSAttributedString(string: " " + item.comment, attributes: theme.commentAttrs)) }
+      b.attributedTitle = title
+      x += width
+    }
+    if !callbacks.isEmpty {
+      let b = button("更多辅助候选", frame: NSRect(x: bounds.width - 28, y: 0, width: 28, height: h)) { [weak self] in
+        guard let self else { return }
+        self.overflow.popUp(positioning: nil, at: NSPoint(x: self.bounds.maxX, y: self.bounds.maxY), in: self)
+      }
+      b.title = "…"
+    }
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    base.setFill()
+    bounds.fill()
+    guard drawsHeader, hasInfo else { return }
+    guard start < bounds.width else { return }
+    let region = NSRect(x: start, y: 0, width: bounds.width - start, height: bounds.height)
+    let path = NSBezierPath(roundedRect: region, xRadius: region.height / 2, yRadius: region.height / 2)
+    path.appendRect(NSRect(x: region.midX, y: 0, width: region.width / 2, height: region.height))
+    func mix(_ a: NSColor, _ b: NSColor, _ f: CGFloat) -> NSColor {
+      a.usingColorSpace(.sRGB)?.blended(withFraction: f, of: b.usingColorSpace(.sRGB) ?? b) ?? a
+    }
+    let gradient: NSGradient? = dark
+        ? NSGradient(colorsAndLocations: (mix(highlight, accent, 0.18), 0), (highlight, 0.2), (mix(base, highlight, 0.1), 1))
+        : NSGradient(colorsAndLocations: (mix(base, highlight, 0.6), 0), (mix(base, highlight, 0.75), 0.16),
+                     (mix(base, highlight, 0.75), 0.43), (mix(base, highlight, 0.36), 1))
+    NSGraphicsContext.saveGraphicsState()
+    path.addClip()
+    gradient?.draw(from: NSPoint(x: start, y: 0), to: NSPoint(x: start + (dark ? 310 : 208), y: 0), options: .drawsAfterEndingLocation)
+    accent.setStroke()
+    let arrow = NSBezierPath()
+    arrow.move(to: NSPoint(x: start + 9, y: bounds.midY - 4.5))
+    arrow.line(to: NSPoint(x: start + 14, y: bounds.midY))
+    arrow.line(to: NSPoint(x: start + 9, y: bounds.midY + 4.5))
+    arrow.lineWidth = 1.7
+    arrow.stroke()
+    if let divider {
+      NSColor.separatorColor.setFill()
+      NSRect(x: divider, y: 6, width: 1, height: bounds.height - 12).fill()
+    }
+    NSGraphicsContext.restoreGraphicsState()
+  }
+}

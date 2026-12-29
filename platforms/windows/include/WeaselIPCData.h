@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <string>
+#include <PanelWire.h>
 #include <WeaselInlineCandidateAnchor.h>
 #include <vector>
 #include <boost/serialization/vector.hpp>
@@ -127,17 +128,20 @@ struct Context {
     preedit.clear();
     aux.clear();
     cinfo.clear();
+    panel = {};
   }
-  bool empty() const { return preedit.empty() && aux.empty() && cinfo.empty(); }
+  bool empty() const { return preedit.empty() && aux.empty() && cinfo.empty() && !panel.has_info(); }
   bool operator==(const Context& ctx) const {
-    if (preedit == ctx.preedit && aux == ctx.aux && cinfo == ctx.cinfo)
+    if (preedit == ctx.preedit && aux == ctx.aux && cinfo == ctx.cinfo &&
+        panel.revision == ctx.panel.revision && panel.align_end == ctx.panel.align_end &&
+        panel.inline_offset == ctx.panel.inline_offset)
       return true;
     return false;
   }
   bool operator!=(const Context& ctx) const { return !(operator==(ctx)); }
 
   bool operator!() const {
-    if (preedit.str.empty() && aux.str.empty() && cinfo.candies.empty() &&
+    if (!panel.has_info() && preedit.str.empty() && aux.str.empty() && cinfo.candies.empty() &&
         cinfo.labels.empty() && cinfo.comments.empty())
       return true;
     else
@@ -146,6 +150,7 @@ struct Context {
   Text preedit;
   Text aux;
   CandidateInfo cinfo;
+  PanelData panel;
 };
 // for icon type in tip
 enum IconType { SCHEMA, FULL_SHAPE };
@@ -231,6 +236,8 @@ struct UIStyle {
   int candidate_abbreviate_length;
 
   bool inline_preedit;
+  bool panel_shortcuts = true;
+  bool auxiliary_end = false;
   bool display_tray_icon;
   bool ascii_tip_follow_cursor;
   bool paging_on_scroll;
@@ -388,6 +395,7 @@ struct UIStyle {
         label_font_point != st.label_font_point ||
         comment_font_point != st.comment_font_point ||
         candidate_abbreviate_length != st.candidate_abbreviate_length ||
+        panel_shortcuts != st.panel_shortcuts || auxiliary_end != st.auxiliary_end ||
         inline_preedit != st.inline_preedit || mark_text != st.mark_text ||
         display_tray_icon != st.display_tray_icon ||
         ascii_tip_follow_cursor != st.ascii_tip_follow_cursor ||

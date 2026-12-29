@@ -247,12 +247,13 @@ class CGetTextExtentEditSession : public CEditSession {
                             com_ptr<ITfContextView> pContextView,
                             com_ptr<ITfComposition> pComposition,
                             bool enhanced_position,
-                            weasel::InlineCandidateAnchor anchor)
+                            weasel::InlineCandidateAnchor anchor,
+                            bool measure_end)
       : CEditSession(pTextService, pContext),
         _pContextView(pContextView),
         _pComposition(pComposition),
         _enhancedPosition(enhanced_position),
-        _anchor(anchor) {}
+        _anchor(anchor), _measureEnd(measure_end) {}
 
   /* ITfEditSession */
   STDMETHODIMP DoEditSession(TfEditCookie ec);
@@ -262,6 +263,7 @@ class CGetTextExtentEditSession : public CEditSession {
   com_ptr<ITfComposition> _pComposition;
   bool _enhancedPosition;
   weasel::InlineCandidateAnchor _anchor;
+  bool _measureEnd;
 };
 
 STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
@@ -280,7 +282,22 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     rect = weasel::ToPhysicalScreenRect(root, rect);
     if (!IsCaretRect(rect, view))
       return false;
-    _pTextService->_SetCompositionPosition(rect);
+    // Measure the full marked range's end, independently of the chosen
+    // candidate anchor. Unknown, clipped and wrapped ranges have no offset.
+    int offset = 0;
+    if (_measureEnd && _pComposition) {
+      com_ptr<ITfRange> tail;
+      RECT end{};
+      if (_pComposition->GetRange(&tail) == S_OK && tail &&
+          SUCCEEDED(tail->Collapse(ec, TF_ANCHOR_END)) &&
+          _pContextView->GetTextExt(ec, tail, &end, &clipped) == S_OK && !clipped) {
+        end = weasel::ToPhysicalScreenRect(root, end);
+        if (IsCaretRect(end, view) && end.top < rect.bottom &&
+            end.bottom > rect.top && end.left >= rect.left)
+          offset = end.left - rect.left;
+      }
+    }
+    _pTextService->_SetCompositionPosition(rect, offset);
     return true;
   };
 
@@ -344,7 +361,9 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   com_ptr<CGetTextExtentEditSession> pEditSession;
   pEditSession.Attach(new CGetTextExtentEditSession(
       this, pContext, pContextView, _pComposition,
-      _cand->style().enhanced_position, _inlineCandidateAnchor));
+      _cand->style().enhanced_position, _inlineCandidateAnchor,
+      _cand->style().inline_preedit && _pendingUIContext &&
+          _pendingUIContext->panel.has_info()));
   HRESULT result = E_FAIL;
   const HRESULT request = pContext->RequestEditSession(
       _tfClientId, pEditSession, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
@@ -354,7 +373,9 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   return FALSE;
 }
 
-void WeaselTSF::_SetCompositionPosition(const RECT& rc) {
+void WeaselTSF::_SetCompositionPosition(const RECT& rc, int inline_offset) {
+  if (_pendingUIContext)
+    _pendingUIContext->panel.inline_offset = inline_offset;
   m_client.UpdateInputPosition(rc);
   _cand->UpdateInputPosition(rc);
   _FlushPendingUI();

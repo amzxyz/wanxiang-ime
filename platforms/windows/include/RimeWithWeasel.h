@@ -69,6 +69,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   virtual bool HighlightCandidateOnCurrentPage(size_t index,
                                                WeaselSessionId ipc_id,
                                                EatLine eat);
+  bool PanelAction(const weasel::PanelRequest& request, WeaselSessionId ipc_id,
+                   EatLine eat) override;
   virtual bool ChangePage(bool backward, WeaselSessionId ipc_id, EatLine eat);
   virtual void FocusIn(DWORD param, WeaselSessionId ipc_id);
   virtual void FocusOut(DWORD param, WeaselSessionId ipc_id);

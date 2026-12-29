@@ -28,6 +28,7 @@ final class SquirrelView: NSView {
   private let squirrelLayoutDelegate: SquirrelLayoutDelegate
   var candidateRanges: [NSRange] = []
   var hilightedIndex = 0
+  var panelHighlight = false
   var preeditRange: NSRange = .empty
   var canPageUp: Bool = false
   var canPageDown: Bool = false
@@ -278,6 +279,17 @@ final class SquirrelView: NSView {
         layer.addSublayer(shadowLayer)
       }
       panelLayer.addSublayer(layer)
+      if panelHighlight {
+        let r = path.boundingBoxOfPath
+        let height = min(18, max(0, r.height - 8))
+        if height > 0 && r.width >= 8 {
+          let mark = CALayer()
+          mark.frame = CGRect(x: r.minX + 2, y: r.midY - height / 2, width: 2.5, height: height)
+          mark.cornerRadius = 1.25
+          mark.backgroundColor = (theme.accentCommentTextColor ?? .controlAccentColor).cgColor
+          panelLayer.addSublayer(mark)
+        }
+      }
     }
     panelLayer.setAffineTransform(CGAffineTransform(translationX: theme.pagingOffset, y: 0))
     let panelPath = CGMutablePath()

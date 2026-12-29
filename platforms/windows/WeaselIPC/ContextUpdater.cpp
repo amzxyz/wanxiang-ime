@@ -23,6 +23,11 @@ void ContextUpdater::Store(Deserializer::KeyType const& k,
   if (!m_pTarget->p_context || k.size() < 2)
     return;
 
+  if (k[1] == L"panel") {
+    m_pTarget->p_context->panel = DecodePanel(value);
+    return;
+  }
+
   if (k[1] == L"preedit") {
     _StoreText(m_pTarget->p_context->preedit, k, value);
     return;

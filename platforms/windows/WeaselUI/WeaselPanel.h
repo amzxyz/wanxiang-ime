@@ -1,4 +1,5 @@
 #include <WeaselUI.h>
+#include <optional>
 
 #include "Layout.h"
 #include "d2d.h"
@@ -118,6 +119,23 @@ class WeaselPanel {
   wstring m_current_half_icon;
   wstring m_current_full_icon;
   UICallbackFunc& m_uiCallback;
+  std::function<void(PanelRequest)>& m_panelCallback;
+  struct PanelItem {
+    CRect rect;
+    std::wstring text;
+    PanelCommand command;
+    size_t index;
+    bool enabled;
+  };
+  std::vector<PanelItem> m_panelItems;
+  CRect m_panelInfo{0, 0, 0, 0};
+  std::optional<PanelRequest> m_panelPress;
+  int m_offsety_panel = 0;
+  CRect _PanelRect(const PanelItem& item) const;
+  void _LayoutPanel();
+  void _DrawPanel();
+  std::optional<PanelRequest> _HitPanel(CPoint point);
+  void _PanelOverflow(size_t from, uint64_t revision);
   // window handle and per-instance click timer
   HWND m_hWnd;
   HWND m_parent = nullptr;

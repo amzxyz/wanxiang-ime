@@ -12,7 +12,9 @@ extension SquirrelView {
               highlighted index: Int, reversed: Bool, page: Int, lastPage: Bool, size: NSSize,
               inputController: SquirrelInputController? = nil) {
     let theme = currentTheme
-    let linear = theme.linear
+    let panel = inputController?.desktopPanel
+    panelHighlight = panel != nil
+    let linear = theme.linear || panel?.expanded == true
     let vertical = theme.vertical
     let text = NSMutableAttributedString()
     let preeditRange: NSRange
@@ -40,7 +42,10 @@ extension SquirrelView {
     for row in candidates.indices {
       let i = Self.candidateIndex(row, count: candidates.count, reversed: reversed)
       let attrs = i == index ? theme.highlightedAttrs : theme.attrs
-      let labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
+      var labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
+      if let panel, panel.focused || (i + panel.first) / panel.columns != panel.highlighted / panel.columns {
+        labelAttrs[.foregroundColor] = NSColor.clear
+      }
       var commentAttrs = i == index ? theme.commentHighlightedAttrs : theme.commentAttrs
 
       let label = if theme.candidateFormat.contains(/\[label\]/) {
@@ -82,7 +87,8 @@ extension SquirrelView {
         preventLineBreaks(in: line)
       }
 
-      let lineSeparator = NSAttributedString(string: linear ? "  " : "\n", attributes: attrs)
+      let rowBreak = panel.map { $0.expanded && row % $0.columns == 0 } ?? false
+      let lineSeparator = NSAttributedString(string: linear && !rowBreak ? "  " : "\n", attributes: attrs)
       if row > 0 {
         text.append(lineSeparator)
       }
@@ -122,7 +128,7 @@ extension SquirrelView {
     drawView(candidateRanges: candidateRanges,
              hilightedIndex: Self.candidateIndex(index, count: candidates.count, reversed: reversed),
              preeditRange: preeditRange, highlightedPreeditRange: highlightedPreeditRange,
-             canPageUp: page > 0, canPageDown: !lastPage)
+             canPageUp: panel == nil && page > 0, canPageDown: panel == nil && !lastPage)
   }
 }
 

@@ -9,7 +9,7 @@ index be09b73..fd6bf8d 100644
 -        stringutils::concat("fcitx-rime-", schema, "-", option), this);
 +        stringutils::concat(kActionPrefix, schema, "-", option), this);
  }
- 
+
  void ToggleAction::activate(InputContext *ic) {
 @@ -109,13 +109,13 @@ SelectAction::SelectAction(RimeEngine *engine, std::string_view schema,
                  }
@@ -26,9 +26,245 @@ index be09b73..fd6bf8d 100644
 +        stringutils::concat(kActionPrefix, schema, "-select-", options[0]),
          this);
  }
- 
+
+diff --git a/src/rimecandidate.cpp b/src/rimecandidate.cpp
+index e339241..2ce02c5 100644
+--- a/src/rimecandidate.cpp
++++ b/src/rimecandidate.cpp
+@@ -36,8 +36,8 @@ void RimeCandidateWord::forget(RimeState *state) const {
+
+ RimeGlobalCandidateWord::RimeGlobalCandidateWord(RimeEngine *engine,
+                                                  const RimeCandidate &candidate,
+-                                                 int idx)
+-    : engine_(engine), idx_(idx) {
++                                                 int idx, uint64_t revision)
++    : engine_(engine), idx_(idx), revision_(revision) {
+     setText(Text{candidate.text});
+     if (candidate.comment && candidate.comment[0]) {
+         setComment(Text{candidate.comment});
+@@ -46,14 +46,78 @@ RimeGlobalCandidateWord::RimeGlobalCandidateWord(RimeEngine *engine,
+
+ void RimeGlobalCandidateWord::select(InputContext *inputContext) const {
+     if (auto *state = engine_->state(inputContext)) {
++#ifdef RIME_EVO_PANEL
++        if (!state->panelCurrent(revision_)) return;
++#endif
+         state->selectCandidate(inputContext, idx_, /*global=*/true);
+     }
+ }
+
+ void RimeGlobalCandidateWord::forget(RimeState *state) const {
++#ifdef RIME_EVO_PANEL
++    if (!state->panelCurrent(revision_)) return;
++#endif
+     state->deleteCandidate(idx_, /*global=*/true);
+ }
+
++#ifdef RIME_EVO_PANEL
++namespace {
++class PanelWord final : public CandidateWord {
++public:
++    PanelWord(RimeEngine *engine, const RimePanelItem &item, uint64_t revision)
++        : engine_(engine), action_(item.action), index_(item.index), revision_(revision) {
++        setText(Text{item.text});
++        if (*item.comment) setComment(Text{item.comment});
++    }
++
++    void select(InputContext *ic) const override {
++        if (auto *state = engine_->state(ic))
++            state->panelAction(action_, index_, revision_);
++    }
++
++    void forget(RimeState *state) const {
++        if (action_ == RIME_PANEL_SELECT_MAIN && state->panelCurrent(revision_))
++            state->deleteCandidate(static_cast<int>(index_), true);
++    }
++
++private:
++    RimeEngine *engine_;
++    RimePanelAction action_;
++    size_t index_;
++    uint64_t revision_;
++};
++} // namespace
++
++RimeCandidateList::RimeCandidateList(RimeEngine *engine, InputContext *ic,
++                                     const RimePanelSnapshot &panel)
++    : engine_(engine), ic_(ic), auxiliary_(panel.auxiliary_focus),
++      hasAuxiliary_(panel.num_aux != 0), canExpand_(panel.can_expand),
++      expanded_(panel.expanded), hasMain_(panel.num_candidates != 0),
++      revision_(panel.revision), hasPrev_(!auxiliary_ && panel.page_start != 0),
++      hasNext_(!auxiliary_ && panel.has_next) {
++    setActionable(this);
++    if (!auxiliary_) {
++        setPageable(this);
++        if (!panel.expanded) {
++            setBulk(this);
++#ifndef FCITX_RIME_NO_HIGHLIGHT_CANDIDATE
++            setBulkCursor(this);
++#endif
++        }
++    }
++    const auto count = auxiliary_ ? panel.num_aux : panel.num_candidates;
++    for (size_t i = 0; i < count; ++i) {
++        const auto &item = auxiliary_ ? panel.aux[i] : panel.candidates[i];
++        bool numbered = auxiliary_ ||
++                        item.index / panel.columns == panel.highlighted / panel.columns;
++        labels_.emplace_back(numbered ? std::string(item.label) + " " : "  ");
++        candidateWords_.emplace_back(std::make_unique<PanelWord>(engine, item, revision_));
++        if (auxiliary_ ? i == 0 : item.index == panel.highlighted)
++            cursor_ = static_cast<int>(i);
++    }
++}
++#endif
++
+ RimeCandidateList::RimeCandidateList(RimeEngine *engine, InputContext *ic,
+                                      const RimeContext &context)
+     : engine_(engine), ic_(ic), hasPrev_(context.menu.page_no != 0),
+@@ -128,7 +192,7 @@ const CandidateWord &RimeCandidateList::candidateFromAll(int idx) const {
+         globalCandidateWords_.resize(index + 1);
+     }
+     globalCandidateWords_[index] =
+-        std::make_unique<RimeGlobalCandidateWord>(engine_, iter.candidate, idx);
++        std::make_unique<RimeGlobalCandidateWord>(engine_, iter.candidate, idx, revision_);
+     api->candidate_list_end(&iter);
+     return *globalCandidateWords_[index];
+ }
+@@ -143,6 +207,18 @@ bool RimeCandidateList::hasAction(const CandidateWord & /*candidate*/) const {
+ std::vector<CandidateAction>
+ RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
+     std::vector<CandidateAction> actions;
++#ifdef RIME_EVO_PANEL
++    auto add = [&](int id, const char *text) {
++        CandidateAction item;
++        item.setId(id);
++        item.setText(text);
++        actions.push_back(std::move(item));
++    };
++    if (hasMain_ && hasAuxiliary_) add(1, auxiliary_ ? "返回主候选" : "辅助候选");
++    if (canExpand_) add(2, "展开或收起候选");
++    if (hasMain_) add(3, "表情库");
++    if (auxiliary_) return actions;
++#endif
+     CandidateAction action;
+     action.setId(0);
+     action.setText(_("Forget word"));
+@@ -151,6 +227,21 @@ RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
+ }
+
+ void RimeCandidateList::triggerAction(const CandidateWord &candidate, int id) {
++#ifdef RIME_EVO_PANEL
++    if (auto *state = engine_->state(ic_)) {
++        if (id >= 1 && id <= 3) {
++            const auto focus = auxiliary_ ? RIME_PANEL_FOCUS_MAIN : RIME_PANEL_FOCUS_AUX;
++            const auto expand = expanded_ ? RIME_PANEL_COLLAPSE : RIME_PANEL_EXPAND;
++            state->panelAction(id == 1 ? focus : id == 2 ? expand : RIME_PANEL_EMOJI,
++                               0, revision_);
++            return;
++        }
++        if (auto *word = dynamic_cast<const PanelWord *>(&candidate)) {
++            if (!auxiliary_ && id == 0) word->forget(state);
++            return;
++        }
++    }
++#endif
+     if (id != 0) {
+         return;
+     }
+@@ -176,6 +267,9 @@ void RimeCandidateList::setGlobalCursorIndex(int index) {
+         return;
+     }
+     auto *api = engine_->api();
++#ifdef RIME_EVO_PANEL
++    if (!engine_->state(ic_)->panelCurrent(revision_)) return;
++#endif
+     api->highlight_candidate(session, index);
+ }
+ #endif
+diff --git a/src/rimecandidate.h b/src/rimecandidate.h
+index f3bc112..399ce7b 100644
+--- a/src/rimecandidate.h
++++ b/src/rimecandidate.h
+@@ -32,7 +32,7 @@ private:
+ class RimeGlobalCandidateWord : public CandidateWord {
+ public:
+     RimeGlobalCandidateWord(RimeEngine *engine, const RimeCandidate &candidate,
+-                            int idx);
++                            int idx, uint64_t revision);
+
+     void select(InputContext *inputContext) const override;
+     void forget(RimeState *state) const;
+@@ -40,6 +40,7 @@ public:
+ private:
+     RimeEngine *engine_;
+     int idx_;
++    uint64_t revision_;
+ };
+
+ class RimeCandidateList final : public CandidateList,
+@@ -55,6 +56,11 @@ public:
+     RimeCandidateList(RimeEngine *engine, InputContext *ic,
+                       const RimeContext &context);
+
++#ifdef RIME_EVO_PANEL
++    RimeCandidateList(RimeEngine *engine, InputContext *ic,
++                      const RimePanelSnapshot &panel);
++#endif
++
+     const Text &label(int idx) const override {
+         checkIndex(idx);
+         return labels_[idx];
+@@ -73,12 +79,26 @@ public:
+     bool hasPrev() const override { return hasPrev_; }
+     bool hasNext() const override { return hasNext_; }
+     void prev() override {
++#ifdef RIME_EVO_PANEL
++        if (revision_) {
++            if (auto *state = engine_->state(ic_))
++                state->panelAction(RIME_PANEL_PREVIOUS, 0, revision_);
++            return;
++        }
++#endif
+         KeyEvent event(ic_, Key(FcitxKey_Page_Up));
+         if (auto state = engine_->state(ic_)) {
+             state->keyEvent(event);
+         }
+     }
+     void next() override {
++#ifdef RIME_EVO_PANEL
++        if (revision_) {
++            if (auto *state = engine_->state(ic_))
++                state->panelAction(RIME_PANEL_NEXT, 0, revision_);
++            return;
++        }
++#endif
+         KeyEvent event(ic_, Key(FcitxKey_Page_Down));
+         if (auto state = engine_->state(ic_)) {
+             state->keyEvent(event);
+@@ -102,7 +122,7 @@ public:
+
+ private:
+     void checkIndex(int idx) const {
+-        if (idx < 0 && idx >= size()) {
++        if (idx < 0 || idx >= size()) {
+             throw std::invalid_argument("invalid index");
+         }
+     }
+@@ -110,6 +130,12 @@ private:
+     RimeEngine *engine_;
+     InputContext *ic_;
+     std::vector<Text> labels_;
++    bool auxiliary_ = false;
++    bool hasAuxiliary_ = false;
++    bool canExpand_ = false;
++    bool expanded_ = false;
++    bool hasMain_ = false;
++    uint64_t revision_ = 0;
+     bool hasPrev_ = false;
+     bool hasNext_ = false;
+     CandidateLayoutHint layout_ = CandidateLayoutHint::NotSet;
 diff --git a/src/rimeengine.cpp b/src/rimeengine.cpp
-index c762aa1..a60fbed 100644
+index c762aa1..7b133cc 100644
 --- a/src/rimeengine.cpp
 +++ b/src/rimeengine.cpp
 @@ -24,7 +24,11 @@
@@ -61,14 +297,14 @@ index c762aa1..a60fbed 100644
  #include <unordered_map>
  #include <utility>
  #include <vector>
- 
+
 -FCITX_DEFINE_LOG_CATEGORY(rime_log, "rime");
 +FCITX_DEFINE_LOG_CATEGORY(rime_log, "wanxiang-ime");
- 
+
  namespace fcitx::rime {
- 
+
  namespace {
- 
+
 +#if __has_include(<fcitx-utils/standardpaths.h>)
 +using FcitxPaths = StandardPaths;
 +using FcitxPathType = StandardPathsType;
@@ -79,11 +315,11 @@ index c762aa1..a60fbed 100644
 +
  // Allow notification for 60secs.
  constexpr uint64_t NotificationTimeout = 60000000;
- 
+
 @@ -123,6 +137,12 @@ rime_api_t *EnsureRimeApi() {
- 
+
  } // namespace
- 
+
 +std::filesystem::path wanxiangUserDataDir() {
 +    return std::filesystem::path(
 +               FcitxPaths::global().userDirectory(FcitxPathType::PkgData)) /
@@ -103,7 +339,7 @@ index c762aa1..a60fbed 100644
 -        return "fcitx_rime_im";
 +        return "wanxiang-ime";
      }
- 
+
  private:
 @@ -184,26 +204,21 @@ RimeEngine::RimeEngine(Instance *instance)
      : instance_(instance), api_(EnsureRimeApi()),
@@ -147,13 +383,13 @@ index c762aa1..a60fbed 100644
 -    instance_->userInterfaceManager().registerAction("fcitx-rime-deploy",
 +    instance_->userInterfaceManager().registerAction("wanxiang-ime-deploy",
                                                       &deployAction_);
- 
+
 -    syncAction_.setIcon("fcitx_rime_sync");
 +    syncAction_.setIcon("wanxiang-ime-sync");
      syncAction_.setShortText(_("Synchronize"));
- 
+
      syncAction_.connect<SimpleAction::Activated>([this](InputContext *ic) {
-@@ -225,11 +240,17 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -225,11 +240,33 @@ RimeEngine::RimeEngine(Instance *instance)
              state->updateUI(ic);
          }
      });
@@ -163,6 +399,22 @@ index c762aa1..a60fbed 100644
      schemaMenu_.addAction(&separatorAction_);
      schemaMenu_.addAction(&deployAction_);
      schemaMenu_.addAction(&syncAction_);
++#ifdef RIME_EVO_PANEL
++    auto panelCommand = [this](SimpleAction &item, const char *id, const char *name,
++                               RimePanelAction action) {
++        item.setShortText(name);
++        item.connect<SimpleAction::Activated>([this, action](InputContext *ic) {
++            if (ic && ic->hasFocus()) {
++                if (auto *s = state(ic)) s->panelAction(action);
++            }
++        });
++        instance_->userInterfaceManager().registerAction(id, &item);
++        schemaMenu_.addAction(&item);
++    };
++    panelCommand(panelFocusAction_, "wanxiang-ime-aux", "切换主候选与辅助候选", RIME_PANEL_FOCUS_AUX);
++    panelCommand(panelExpandAction_, "wanxiang-ime-expand", "展开或收起候选", RIME_PANEL_EXPAND);
++    panelCommand(panelEmojiAction_, "wanxiang-ime-emoji", "表情库", RIME_PANEL_EMOJI);
++#endif
 +    settingsAction_.setIcon("wanxiang-ime");
 +    settingsAction_.setShortText("万象设置…");
 +    settingsAction_.connect<SimpleAction::Activated>(
@@ -172,7 +424,7 @@ index c762aa1..a60fbed 100644
      globalConfigReloadHandle_ = instance_->watchEvent(
          EventType::GlobalConfigReloaded, EventWatcherPhase::Default,
          [this](Event &) { refreshSessionPoolPolicy(); });
-@@ -237,6 +258,7 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -237,6 +274,7 @@ RimeEngine::RimeEngine(Instance *instance)
      allowNotification("failure");
      reloadConfig();
      constructed_ = true;
@@ -180,7 +432,7 @@ index c762aa1..a60fbed 100644
      xkbStateChangedConnection_ =
          instance_->connect<Instance::XkbStateMaskChanged>(
              [this](
-@@ -262,7 +284,7 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -262,7 +300,7 @@ RimeEngine::RimeEngine(Instance *instance)
                      [this, &display](FocusGroup *group) {
                          if (group->display() == display) {
                              if (auto *ic = group->focusedInputContext()) {
@@ -189,18 +441,18 @@ index c762aa1..a60fbed 100644
                                      instance_->showInputMethodInformation(ic);
                                      ic->updateUserInterface(
                                          UserInterfaceComponent::StatusArea);
-@@ -273,6 +295,7 @@ RimeEngine::RimeEngine(Instance *instance)
+@@ -273,6 +311,7 @@ RimeEngine::RimeEngine(Instance *instance)
                          return true;
                      });
              });
 +#endif
  }
- 
+
  RimeEngine::~RimeEngine() {
-@@ -287,22 +310,21 @@ RimeEngine::~RimeEngine() {
+@@ -287,22 +326,21 @@ RimeEngine::~RimeEngine() {
  void RimeEngine::rimeStart(bool fullcheck) {
      RIME_DEBUG() << "Rime Start (fullcheck: " << fullcheck << ")";
- 
+
 -    auto userDir =
 -        StandardPaths::global().userDirectory(StandardPathsType::PkgData) /
 -        "rime";
@@ -216,7 +468,7 @@ index c762aa1..a60fbed 100644
 +        RIME_ERROR() << "Failed to create user directory " << userDir << ": "
 +                     << error.message();
      }
- 
+
      RIME_STRUCT(RimeTraits, fcitx_rime_traits);
      fcitx_rime_traits.shared_data_dir = sharedDataDir_.c_str();
 -    fcitx_rime_traits.app_name = "rime.fcitx-rime";
@@ -229,7 +481,7 @@ index c762aa1..a60fbed 100644
      fcitx_rime_traits.distribution_version = FCITX_RIME_VERSION;
      // make librime only log to stderr
      // https://github.com/rime/librime/commit/6d1b9b65de4e7784a68a17d10a3e5c900e4fd511
-@@ -335,6 +357,7 @@ void RimeEngine::rimeStart(bool fullcheck) {
+@@ -335,6 +373,7 @@ void RimeEngine::rimeStart(bool fullcheck) {
      api_->initialize(&fcitx_rime_traits);
      api_->set_notification_handler(&rimeNotificationHandler, this);
      api_->start_maintenance(fullcheck);
@@ -237,25 +489,25 @@ index c762aa1..a60fbed 100644
 
      if (!api_->is_maintenance_mode()) {
          updateAppOptions();
-@@ -355,7 +378,7 @@ void RimeEngine::updateAppOptions() {
+@@ -355,7 +394,7 @@ void RimeEngine::updateAppOptions() {
  }
- 
+
  void RimeEngine::reloadConfig() {
 -    readAsIni(config_, "conf/rime.conf");
 +    readAsIni(config_, kAddonConfigPath);
      updateConfig();
  }
- 
-@@ -380,7 +403,7 @@ void RimeEngine::updateConfig() {
+
+@@ -380,7 +419,7 @@ void RimeEngine::updateConfig() {
      }
- 
+
      rimeStart(false);
 -    instance_->inputContextManager().registerProperty("rimeState", &factory_);
 +    instance_->inputContextManager().registerProperty("wanxiangImeState", &factory_);
      updateSchemaMenu();
      refreshSessionPoolPolicy();
- 
-@@ -395,12 +418,13 @@ void RimeEngine::updateConfig() {
+
+@@ -395,12 +434,13 @@ void RimeEngine::updateConfig() {
  void RimeEngine::refreshStatusArea(InputContext &ic) {
      // prevent modifying status area owned by other ime
      // e.g. keyboard-us when typing password
@@ -267,10 +519,10 @@ index c762aa1..a60fbed 100644
      statusArea.clearGroup(StatusGroup::InputMethod);
      statusArea.addAction(StatusGroup::InputMethod, imAction_.get());
 +    statusArea.addAction(StatusGroup::InputMethod, &settingsAction_);
- 
+
      auto *rimeState = state(&ic);
      std::string currentSchema;
-@@ -438,7 +462,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
+@@ -438,7 +478,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
  void RimeEngine::updateStatusArea(RimeSessionId session) {
      instance_->inputContextManager().foreachFocused(
          [this, session](InputContext *ic) {
@@ -279,7 +531,7 @@ index c762aa1..a60fbed 100644
                  return true;
              }
              if (auto *state = this->state(ic)) {
-@@ -561,8 +585,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -561,8 +601,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      const int timeout = 3000;
      bool blockMessage = false;
      if (messageType == "deploy") {
@@ -290,7 +542,7 @@ index c762aa1..a60fbed 100644
          if (messageValue == "start") {
              message = _("Rime is under maintenance. It may take a few "
                          "seconds. Please wait until it is finished...");
-@@ -589,7 +613,30 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -589,8 +629,31 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      } else if (messageType == "schema") {
          // Schema is changed either via status area or shortcut
          refreshStatusArea(session);
@@ -305,8 +557,8 @@ index c762aa1..a60fbed 100644
 +                }
 +                return true;
 +            });
-+    }
-+
+     }
+
 +#ifndef FCITX_RIME_NO_DBUS
 +    if (dbus() &&
 +        (messageType == "setting" ||
@@ -316,13 +568,14 @@ index c762aa1..a60fbed 100644
 +            service_.maintenanceFinished(messageValue == "success");
 +        }
 +        service_.settingsChanged();
-     }
++    }
 +#endif
-
++
      auto *notifications = this->notifications();
      const auto current = now(CLOCK_MONOTONIC);
-@@ -631,7 +678,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
- 
+     if (message && notifications && current > silenceNotificationUntil_ &&
+@@ -631,7 +694,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
+
  std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
                                          InputContext &ic) {
 -    std::string result = "fcitx-rime";
@@ -330,7 +583,7 @@ index c762aa1..a60fbed 100644
      if (!factory_.registered()) {
          return result;
      }
-@@ -639,14 +686,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
+@@ -639,14 +702,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
      if (state) {
          state->getStatus([this, &ic, &result](const RimeStatus &status) {
              if (status.is_disabled) {
@@ -348,7 +601,7 @@ index c762aa1..a60fbed 100644
              }
          });
      }
-@@ -674,6 +717,10 @@ void RimeEngine::deploy() {
+@@ -674,6 +733,10 @@ void RimeEngine::deploy() {
  }
 
  void RimeEngine::sync(bool userTriggered) {
@@ -359,10 +612,10 @@ index c762aa1..a60fbed 100644
      RIME_DEBUG() << "Rime Sync user data";
      releaseAllSession(true);
      if (userTriggered) {
-@@ -781,11 +828,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
+@@ -781,11 +844,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
      }
  }
- 
+
 -bool RimeEngine::isCapsLockOn(InputContext *ic) const {
 +bool RimeEngine::isCapsLockOn([[maybe_unused]] InputContext *ic) const {
 +#ifdef WANXIANG_HAVE_FCITX_XKB_STATE_MASK
@@ -373,9 +626,9 @@ index c762aa1..a60fbed 100644
 +#endif
      return false;
  }
- 
+
 diff --git a/src/rimeengine.h b/src/rimeengine.h
-index 459e727..25145c3 100644
+index 459e727..5a5d694 100644
 --- a/src/rimeengine.h
 +++ b/src/rimeengine.h
 @@ -24,7 +24,6 @@
@@ -395,9 +648,9 @@ index 459e727..25145c3 100644
  #include <memory>
  #include <rime_api.h>
 @@ -51,6 +51,12 @@
- 
+
  namespace fcitx::rime {
- 
+
 +inline constexpr char kInputMethodId[] = "wanxiang-ime";
 +inline constexpr char kAddonConfigPath[] = "conf/wanxiang-ime.conf";
 +inline constexpr char kActionPrefix[] = "wanxiang-ime-";
@@ -406,8 +659,30 @@ index 459e727..25145c3 100644
 +
  class RimeState;
  class RimeOptionAction;
- 
-@@ -102,11 +108,7 @@ FCITX_CONFIGURATION(
+
+@@ -60,6 +66,9 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SharedStatePolicy,
+                                  N_("Follow Global Configuration"), N_("All"),
+                                  N_("Program"), N_("No"));
+
++enum class AuxiliaryAlignment { Follow, End };
++FCITX_CONFIG_ENUM_NAME_WITH_I18N(AuxiliaryAlignment, N_("follow"), N_("end"))
++
+ enum class PreeditMode { No, ComposingText, CommitPreview };
+
+ FCITX_CONFIG_ENUM_NAME_WITH_I18N(PreeditMode, N_("Do not show"),
+@@ -79,6 +88,11 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SwitchInputMethodBehavior, N_("Clear"),
+
+ FCITX_CONFIGURATION(
+     RimeEngineConfig,
++    OptionWithAnnotation<AuxiliaryAlignment, AuxiliaryAlignmentI18NAnnotation>
++        auxiliaryAlignment{this, "auxiliary_alignment", _("Auxiliary placement"),
++                           AuxiliaryAlignment::Follow};
++    Option<bool> panelShortcuts{this, "panel_shortcuts",
++                                _("Left Alt panel shortcuts"), true};
+     OptionWithAnnotation<PreeditMode, PreeditModeI18NAnnotation> preeditMode{
+         this, "PreeditMode", _("Preedit Mode"),
+         isAndroid() ? PreeditMode::No : PreeditMode::ComposingText};
+@@ -102,11 +116,7 @@ FCITX_CONFIGURATION(
          this, "UserDataDir", _("User data dir"),
          stringutils::concat(
              "xdg-open \"",
@@ -420,7 +695,7 @@ index 459e727..25145c3 100644
              "\"")};
      fcitx::Option<fcitx::KeyList> deploy{
          this, "Deploy", _("Deploy"),
-@@ -137,7 +139,7 @@ public:
+@@ -137,7 +147,7 @@ public:
      const Configuration *getConfig() const override { return &config_; }
      void setConfig(const RawConfig &config) override {
          config_.load(config, true);
@@ -429,7 +704,7 @@ index 459e727..25145c3 100644
          updateConfig();
      }
      void setSubConfig(const std::string &path,
-@@ -171,6 +173,7 @@ public:
+@@ -171,6 +181,7 @@ public:
      bool isCapsLockOn(InputContext *ic) const;
 
  private:
@@ -437,15 +712,16 @@ index 459e727..25145c3 100644
      static void rimeNotificationHandler(void *context, RimeSessionId session,
                                          const char *messageTypee,
                                          const char *messageValue);
-@@ -208,6 +211,7 @@ private:
+@@ -208,6 +219,8 @@ private:
      SimpleAction separatorAction_;
      SimpleAction deployAction_;
      SimpleAction syncAction_;
 +    SimpleAction settingsAction_;
- 
++    SimpleAction panelFocusAction_, panelExpandAction_, panelEmojiAction_;
+
      RimeEngineConfig config_;
      std::unordered_map<std::string, std::unordered_map<std::string, bool>>
-@@ -229,7 +233,9 @@ private:
+@@ -229,7 +242,9 @@ private:
      RimeSessionPool sessionPool_;
      std::thread::id mainThreadId_ = std::this_thread::get_id();
      RimeState *currentKeyEventState_ = nullptr;
@@ -454,22 +730,22 @@ index 459e727..25145c3 100644
 +#endif
  };
  } // namespace fcitx::rime
- 
+
 diff --git a/src/rimefactory.cpp b/src/rimefactory.cpp
 index a66cc1f..0d9b684 100644
 --- a/src/rimefactory.cpp
 +++ b/src/rimefactory.cpp
 @@ -11,10 +11,10 @@
  namespace fcitx::rime {
- 
+
  AddonInstance *RimeEngineFactory::create(AddonManager *manager) {
 -    registerDomain("fcitx5-rime", FCITX_INSTALL_LOCALEDIR);
 +    registerDomain("fcitx5-wanxiang", FCITX_INSTALL_LOCALEDIR);
      return new RimeEngine(manager->instance());
  }
- 
+
  } // namespace fcitx::rime
- 
+
 -FCITX_ADDON_FACTORY_V2(rime, fcitx::rime::RimeEngineFactory)
 +FCITX_ADDON_FACTORY_V2_BACKWARDS(wanxiang_ime, fcitx::rime::RimeEngineFactory)
 diff --git a/src/rimeservice.cpp b/src/rimeservice.cpp
@@ -483,7 +759,7 @@ index b8186b2..308d925 100644
 -    bus->addObjectVTable("/rime", "org.fcitx.Fcitx.Rime1", *this);
 +    bus->addObjectVTable("/wanxiang_ime", "org.fcitx.Fcitx.WanxiangIme1", *this);
  }
- 
+
  RimeState *RimeService::currentState() {
      auto ic = engine_->instance()->mostRecentInputContext();
 -    if (!ic) {
@@ -492,23 +768,23 @@ index b8186b2..308d925 100644
      }
      return engine_->state(ic);
 diff --git a/src/rimeservice.h b/src/rimeservice.h
-index a5e8920..cf0c98b 100644
+index a5e8920..5e9e196 100644
 --- a/src/rimeservice.h
 +++ b/src/rimeservice.h
 @@ -7,6 +7,9 @@
  #ifndef _FCITX5_RIME_RIMESERVICE_H_
  #define _FCITX5_RIME_RIMESERVICE_H_
- 
+
 +#include <cstdint>
 +#include <memory>
 +#include <fcitx-utils/event.h>
  #include <fcitx-utils/dbus/message.h>
  #include <fcitx-utils/dbus/objectvtable.h>
- 
+
 @@ -25,13 +28,58 @@ public:
      std::string currentSchema();
      std::vector<std::string> listAllSchemas();
- 
+
 +    using SettingsSchema = dbus::DBusStruct<std::string, std::string, bool>;
 +    using SettingValue = dbus::DBusStruct<std::string, std::string, bool>;
 +    using RuntimeSetting =
@@ -561,19 +837,33 @@ index a5e8920..cf0c98b 100644
 +                               "a(ssiba(ssb))");
 +    FCITX_OBJECT_VTABLE_METHOD(setRuntimeSetting, "SetRuntimeSetting", "ssas",
 +                               "(ssiba(ssb))");
- 
+
      RimeEngine *engine_;
  };
 diff --git a/src/rimestate.cpp b/src/rimestate.cpp
-index 1d18afe..bb0c13c 100644
+index 1d18afe..910ef51 100644
 --- a/src/rimestate.cpp
 +++ b/src/rimestate.cpp
-@@ -67,12 +67,16 @@ RimeSessionId RimeState::session(bool requestNewSession) {
+@@ -63,16 +63,30 @@ RimeSessionId RimeState::session(bool requestNewSession) {
+         return 0;
+     }
+
++#ifdef RIME_EVO_PANEL
++    auto *api = engine_->api();
++    if (RIME_API_AVAILABLE(api, panel_action)) {
++        api->configure_panel(session_->id(), RIME_PANEL_ENABLED |
++            (*engine_->config().panelShortcuts ? RIME_PANEL_SHORTCUTS : 0));
++    }
++#endif
+     return session_->id();
  }
 
  void RimeState::clear() {
 +    backspaceGuard_ = {};
      if (auto session = this->session()) {
++#ifdef RIME_EVO_PANEL
++        panelAction(RIME_PANEL_RESET);
++#endif
          engine_->api()->clear_composition(session);
      }
  }
@@ -586,7 +876,7 @@ index 1d18afe..bb0c13c 100644
 
  std::string RimeState::asciiModeName(bool abbrev) {
      std::string result = _("Latin Mode");
-@@ -172,6 +176,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+@@ -172,6 +186,9 @@ void RimeState::keyEvent(KeyEvent &event) {
          !event.isRelease()) {
          auto compose =
              engine_->instance()->processComposeString(&ic_, event.key().sym());
@@ -596,7 +886,7 @@ index 1d18afe..bb0c13c 100644
          if (!compose) {
              event.filterAndAccept();
              return;
-@@ -221,9 +228,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+@@ -221,9 +238,9 @@ void RimeState::keyEvent(KeyEvent &event) {
              clear();
          }
      } else {
@@ -609,7 +899,94 @@ index 1d18afe..bb0c13c 100644
              event.filterAndAccept();
          }
      }
-@@ -432,7 +439,10 @@ void RimeState::updateUI(InputContext *ic) {
+@@ -266,6 +283,49 @@ void RimeState::selectCandidate(InputContext *inputContext, int idx,
+     updateUI(inputContext);
+ }
+
++#ifdef RIME_EVO_PANEL
++// Bulk-list and forget callbacks are provided by Fcitx rather than the
++// panel protocol. Never let a retained entry target a later composition.
++bool RimeState::panelCurrent(uint64_t revision) {
++    if (!revision) return true;
++    auto *api = engine_->api();
++    auto id = session(false);
++    if (!id || api->is_maintenance_mode() || !RIME_API_AVAILABLE(api, panel_action))
++        return false;
++    const auto *snapshot = api->get_panel_snapshot(id);
++    if (!snapshot) return false;
++    const bool current = snapshot->revision == revision;
++    api->free_panel_snapshot(snapshot);
++    return current;
++}
++
++void RimeState::panelAction(RimePanelAction action, size_t index, uint64_t revision) {
++    auto *api = engine_->api();
++    auto id = session(false);
++    if (!id || api->is_maintenance_mode() || !RIME_API_AVAILABLE(api, panel_action))
++        return;
++    if (!revision) {
++        const auto *panel = api->get_panel_snapshot(id);
++        if (!panel) return;
++        revision = panel->revision;
++        if (action == RIME_PANEL_EXPAND && panel->expanded)
++            action = RIME_PANEL_COLLAPSE;
++        if (action == RIME_PANEL_FOCUS_AUX && panel->auxiliary_focus)
++            action = RIME_PANEL_FOCUS_MAIN;
++        api->free_panel_snapshot(panel);
++    }
++    if (!api->panel_action(id, revision, action, index) || action == RIME_PANEL_RESET)
++        return;
++    RIME_STRUCT(RimeCommit, commit);
++    if (api->get_commit(id, &commit)) {
++        ic_.commitString(commit.text);
++        api->free_commit(&commit);
++        engine_->instance()->resetCompose(&ic_);
++    }
++    updateUI(&ic_);
++}
++#endif
++
+ void RimeState::deleteCandidate(int idx, bool global) {
+     auto *api = engine_->api();
+     if (api->is_maintenance_mode()) {
+@@ -413,6 +473,36 @@ void RimeState::updateUI(InputContext *ic) {
+
+         updatePreedit(ic, context);
+
++#ifdef RIME_EVO_PANEL
++        const auto *view = RIME_API_AVAILABLE(api, panel_action)
++                               ? api->get_panel_snapshot(session) : nullptr;
++        if (view) {
++            // Neither the client preedit nor the application's selection
++            // contains these strings. The host owns the final line placement.
++            std::string info;
++            for (size_t i = 0; i < view->num_tips; ++i) {
++                if (!info.empty()) info += "  ";
++                info += view->tips[i].text;
++            }
++            if (!view->auxiliary_focus && view->num_aux) {
++                if (!info.empty()) info += "  │  ";
++                for (size_t i = 0; i < view->num_aux; ++i) {
++                    if (i) info += "  ";
++                    info += view->aux[i].text;
++                }
++            }
++            if (!info.empty()) {
++                if (*engine_->config().auxiliaryAlignment == AuxiliaryAlignment::End)
++                    inputPanel.setAuxDown(Text("› " + info));
++                else
++                    inputPanel.setAuxUp(Text("› " + info));
++            }
++            if (view->num_candidates || view->num_aux)
++                inputPanel.setCandidateList(
++                    std::make_unique<RimeCandidateList>(engine_, ic, *view));
++            api->free_panel_snapshot(view);
++        } else
++#endif
+         if (context.menu.num_candidates) {
+             ic->inputPanel().setCandidateList(
+                 std::make_unique<RimeCandidateList>(engine_, ic, context));
+@@ -432,7 +522,10 @@ void RimeState::updateUI(InputContext *ic) {
      ic->updateUserInterface(UserInterfaceComponent::InputPanel);
  }
 
@@ -622,7 +999,7 @@ index 1d18afe..bb0c13c 100644
  void RimeState::commitInput(InputContext *ic) {
      if (auto *api = engine_->api()) {
 diff --git a/src/rimestate.h b/src/rimestate.h
-index d1ba1e4..e478da8 100644
+index d1ba1e4..6bbcaa0 100644
 --- a/src/rimestate.h
 +++ b/src/rimestate.h
 @@ -6,6 +6,7 @@
@@ -633,7 +1010,18 @@ index d1ba1e4..e478da8 100644
  #include "rimesession.h"
  #include <fcitx-utils/key.h>
  #include <fcitx/event.h>
-@@ -65,6 +66,7 @@ private:
+@@ -36,6 +37,10 @@ public:
+     void keyEvent(KeyEvent &event);
+     void selectCandidate(InputContext *inputContext, int idx, bool global);
+     void deleteCandidate(int idx, bool global);
++#ifdef RIME_EVO_PANEL
++    bool panelCurrent(uint64_t revision);
++    void panelAction(RimePanelAction action, size_t index = 0, uint64_t revision = 0);
++#endif
+     bool getStatus(const std::function<void(const RimeStatus &)> &);
+     void updatePreedit(InputContext *ic, const RimeContext &context);
+     void updateUI(InputContext *ic);
+@@ -65,6 +70,7 @@ private:
      RimeEngine *engine_;
      InputContext &ic_;
      std::shared_ptr<RimeSessionHolder> session_;

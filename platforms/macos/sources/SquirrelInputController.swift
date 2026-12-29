@@ -6,6 +6,7 @@
 //
 
 import InputMethodKit
+import Carbon
 
 final class SquirrelInputController: IMKInputController {
   private static let keyRollOver = 50
@@ -13,6 +14,8 @@ final class SquirrelInputController: IMKInputController {
 
   private weak var client: IMKTextInput?
   private let rimeAPI: RimeApi_stdbool = rime_get_api_stdbool().pointee
+  private(set) var desktopPanel: DesktopPanel?
+  private var leftOption = false
   private var preedit: String = ""
   private var selRange: NSRange = .empty
   private var caretPos: Int = 0
@@ -53,6 +56,7 @@ final class SquirrelInputController: IMKInputController {
     self.client ?= sender as? IMKTextInput
     if let app = client?.bundleIdentifier(), currentApp != app {
       backspaceGuard = WXBackspaceGuard()
+      resetPanel()
       currentApp = app
       updateAppOptions()
     }
@@ -60,8 +64,21 @@ final class SquirrelInputController: IMKInputController {
     if appConfigRevision != owner.appearanceRevision { updateAppOptions() }
     owner.focus(session, sharesAscii: sharesGlobalAscii)
 
+    if event.type == .keyDown && leftOption &&
+        (!modifiers.contains(.option) || modifiers.contains(.command)) {
+      leftOption = false
+      _ = processKey(UInt32(XK_Alt_L), modifiers: kReleaseMask.rawValue)
+      rimeUpdate()
+    }
     switch event.type {
     case .flagsChanged:
+      // A combined flag, a remote event without a key code, or right Option
+      // is never evidence of a left Option press.
+      if event.keyCode == UInt16(kVK_RightOption) && leftOption {
+        leftOption = false
+        _ = processKey(UInt32(XK_Alt_L), modifiers: kReleaseMask.rawValue)
+        rimeUpdate()
+      }
       backspaceGuard = WXBackspaceGuard()
       if lastModifiers == modifiers {
         handled = true
@@ -97,7 +114,13 @@ final class SquirrelInputController: IMKInputController {
         }
       }
       for (keycode, modifier) in buffer {
-        _ = processKey(keycode, modifiers: modifier)
+        if keycode == UInt32(XK_Alt_L) {
+          let release = modifier & kReleaseMask.rawValue != 0
+          guard (release ? leftOption : event.keyCode == UInt16(kVK_Option)) else { continue }
+          leftOption = !release
+        }
+        let consumed = processKey(keycode, modifiers: modifier)
+        if keycode == UInt32(XK_Alt_L) { handled = consumed }
       }
 
       lastModifiers = modifiers
@@ -111,6 +134,14 @@ final class SquirrelInputController: IMKInputController {
       }
 
       let keyCode = event.keyCode
+      if leftOption, modifiers.contains(.option),
+         modifiers.intersection([.control, .shift, .command]).isEmpty,
+         let digit = SquirrelKeycode.topRowDigits[keyCode] {
+        handled = processKey(digit, modifiers: SquirrelKeycode.osxModifiersToRime(modifiers: modifiers),
+                             isRepeat: event.isARepeat)
+        rimeUpdate()
+        break
+      }
       var keyChars = event.charactersIgnoringModifiers
       let capitalModifiers = modifiers.isSubset(of: [.shift, .capsLock])
       if let code = keyChars?.first,
@@ -135,7 +166,21 @@ final class SquirrelInputController: IMKInputController {
     return handled
   }
 
+  private func resetPanel() {
+    _ = desktopPanel?.send(session, .reset)
+    desktopPanel = nil
+    leftOption = false
+  }
+
+  func performPanel(_ panel: DesktopPanel, _ action: DesktopPanel.Action, _ index: Int = 0) {
+    if panel.send(session, action, index) { rimeUpdate() }
+  }
+
   func highlightCandidate(_ index: Int) {
+    if let panel = desktopPanel, panel.items.indices.contains(index) {
+      performPanel(panel, .highlight, panel.items[index].index)
+      return
+    }
     guard session != 0, index >= 0, rimeAPI.highlight_candidate_on_current_page(session, index) else { return }
     rimeUpdate()
   }
@@ -153,6 +198,11 @@ final class SquirrelInputController: IMKInputController {
   }
 
   func selectCandidate(_ index: Int) -> Bool {
+    if let panel = desktopPanel {
+      guard panel.items.indices.contains(index), panel.send(session, .select, panel.items[index].index) else { return false }
+      rimeUpdate()
+      return true
+    }
     let success = rimeAPI.select_candidate_on_current_page(session, index)
     if success {
       rimeUpdate()
@@ -162,6 +212,11 @@ final class SquirrelInputController: IMKInputController {
 
   // swiftlint:disable:next identifier_name
   func page(up: Bool) -> Bool {
+    if let panel = desktopPanel {
+      guard panel.send(session, up ? .previous : .next) else { return false }
+      rimeUpdate()
+      return true
+    }
     var handled = false
     handled = rimeAPI.change_page(session, up)
     if handled {
@@ -240,6 +295,7 @@ final class SquirrelInputController: IMKInputController {
   }
 
   override func deactivateServer(_ sender: Any!) {
+    resetPanel()
     backspaceGuard = WXBackspaceGuard()
     NSApp.squirrelAppDelegate.endFocus(session)
     hidePalettes()
@@ -410,6 +466,9 @@ private extension SquirrelInputController {
     let owner = NSApp.squirrelAppDelegate
     owner.forgetSession(session)
     session = rimeAPI.create_session()
+    desktopPanel = nil
+    leftOption = false
+    DesktopPanel.configure(session, shortcuts: owner.panel?.panelShortcuts ?? true)
     owner.trackSession(session)
     schemaId = ""
     appOptionValues.removeAll()
@@ -451,6 +510,7 @@ private extension SquirrelInputController {
   }
 
   func destroySession() {
+    resetPanel()
     if session != 0 {
       NSApp.squirrelAppDelegate.forgetSession(session)
       _ = rimeAPI.destroy_session(session)
@@ -461,6 +521,7 @@ private extension SquirrelInputController {
 
   func processKey(_ rimeKeycode: UInt32, modifiers rimeModifiers: UInt32, isRepeat: Bool = false) -> Bool {
     if let panel = NSApp.squirrelAppDelegate.panel {
+      DesktopPanel.configure(session, shortcuts: panel.panelShortcuts)
       if panel.linear != rimeAPI.get_option(session, "_linear") {
         rimeAPI.set_option(session, "_linear", panel.linear)
       }
@@ -575,14 +636,12 @@ private extension SquirrelInputController {
           // candidate_preview:   ^已選某些字|[向左]???$
           // FIXME: add librime APIs to support preview candidate without remaining code.
         }
-        // preedit can contain additional prompt text before start:
-        // ^(prompt)[selection]$
-        let start = min(start, candidatePreview.endIndex)
-        let caretPos = caretPos <= start ? caretPos : endOfCandidatePreview
+        let startOffset = min(start.utf16Offset(in: preedit), candidatePreview.utf16.count)
+        let caretOffset = caretPos <= start ? min(caretPos.utf16Offset(in: preedit), startOffset)
+                                           : endOfCandidatePreview.utf16Offset(in: candidatePreview)
         show(preedit: candidatePreview,
-             selRange: NSRange(location: start.utf16Offset(in: candidatePreview),
-                               length: candidatePreview.utf16.distance(from: start, to: candidatePreview.endIndex)),
-             caretPos: caretPos.utf16Offset(in: candidatePreview))
+             selRange: NSRange(location: startOffset, length: candidatePreview.utf16.count - startOffset),
+             caretPos: caretOffset)
       } else {
         if inlinePreedit {
           show(preedit: preedit, selRange: NSRange(location: start.utf16Offset(in: preedit), length: preedit.utf16.distance(from: start, to: end)), caretPos: caretPos.utf16Offset(in: preedit))
@@ -612,11 +671,17 @@ private extension SquirrelInputController {
         }
       }
       // swiftlint:enable identifier_name
-      let page = Int(ctx.menu.page_no)
-      let lastPage = ctx.menu.is_last_page
+      desktopPanel = DesktopPanel.read(session)
+      let page = desktopPanel.map { $0.first / $0.columns } ?? Int(ctx.menu.page_no)
+      let lastPage = desktopPanel.map { !$0.hasNext } ?? ctx.menu.is_last_page
+      if let panel = desktopPanel {
+        candidates = panel.items.map(\.text)
+        comments = panel.items.map(\.comment)
+        labels = panel.items.map(\.label)
+      }
 
       let selRange = NSRange(location: start.utf16Offset(in: preedit), length: preedit.utf16.distance(from: start, to: end))
-      let highlighted = Int(ctx.menu.highlighted_candidate_index)
+      let highlighted = desktopPanel.map { $0.highlighted - $0.first } ?? Int(ctx.menu.highlighted_candidate_index)
       var panelText = inlinePreedit ? "" : preedit
       var panelSelection = selRange
       if !panelText.isEmpty, let type = NSApp.squirrelAppDelegate.panel?.preeditType {
@@ -719,6 +784,11 @@ private extension SquirrelInputController {
         panel.position = position
       } else if panel.inputController !== self || !panel.isVisible {
         panel.position = NSRect(origin: NSEvent.mouseLocation, size: .zero)
+      }
+      panel.auxiliaryOffset = 0
+      if inlinePreedit, let position, let end = rect(at: self.preedit.utf16.count),
+         abs(end.midY - position.midY) < position.height * 0.75 {
+        panel.auxiliaryOffset = max(0, end.minX - position.minX)
       }
       panel.inputController = self
       panel.update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels,

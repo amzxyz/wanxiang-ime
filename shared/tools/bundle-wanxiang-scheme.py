@@ -17,7 +17,7 @@ REQUIRED = {"default.yaml", "wanxiang.schema.yaml", "wanxiang.dict.yaml",
             "aux_code.yaml", "wanxiang_algebra.yaml", "dicts/zi.dict.yaml",
             "dicts/jichu.dict.yaml"}
 # Inputs of the default schema's native Rewrite compiler, not generated binaries.
-REWRITE_SOURCES = {"data/charset.txt", "data/emoji.txt", "data/abbrev.txt",
+REWRITE_SOURCES = {"data/charset.txt", "data/emoji.txt", "data/abbrev.txt", "data/tips.txt",
                    "data/sentence.txt", "data/STPhrases.txt", "data/STCharacters.txt",
                    "data/HKVariants.txt", "data/TWVariants.txt"}
 REQUIRED |= REWRITE_SOURCES

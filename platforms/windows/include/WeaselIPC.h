@@ -11,6 +11,7 @@
 #define WEASEL_IPC_PIPE_NAME L"WanxiangNamedPipe"
 
 #define WEASEL_IPC_METADATA_SIZE 1024
+#include <PanelWire.h>
 #define WEASEL_IPC_BUFFER_SIZE (4 * 1024)
 #define WEASEL_IPC_BUFFER_LENGTH (WEASEL_IPC_BUFFER_SIZE / sizeof(WCHAR))
 #define WEASEL_IPC_SHARED_MEMORY_SIZE \
@@ -34,6 +35,7 @@ enum WEASEL_IPC_COMMAND {
   WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE,
   WEASEL_IPC_CHANGE_PAGE,
   WEASEL_IPC_SELECT_RUNTIME_SETTING,
+  WEASEL_IPC_PANEL_ACTION,
   WEASEL_IPC_LAST_COMMAND
 };
 
@@ -86,6 +88,7 @@ struct RequestHandler {
                                                EatLine eat) {
     return false;
   }
+  virtual bool PanelAction(const PanelRequest&, DWORD, EatLine) { return false; }
   virtual bool ChangePage(bool backward, DWORD session_id, EatLine eat) {
     return false;
   }
@@ -152,6 +155,7 @@ class Client {
   // 高亮当前页面编号为index的候选
   bool HighlightCandidateOnCurrentPage(size_t index);
   // 翻页，backward = true 向前翻，false向后翻
+  bool PanelAction(const PanelRequest& request);
   bool ChangePage(bool backward);
   // 更新输入位置
   void UpdateInputPosition(RECT const& rc);

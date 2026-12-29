@@ -542,6 +542,11 @@ struct PreferencesView: View {
         toggle("在输入框内显示编码", "style/inline_preedit")
         toggle("在输入框内显示当前候选", "style/inline_candidate")
         restore("行内设置跟随主题", ["style/inline_preedit", "style/inline_candidate"])
+        toggle("左 Option 辅助选词与展开", "style/panel_shortcuts")
+        Picker("辅助区位置", selection: string("style/auxiliary_alignment")) {
+          Text("跟随编辑区").tag("follow")
+          Text("靠右").tag("end")
+        }
         Picker("行内候选窗对齐", selection: string("style/inline_candidate_anchor")) {
           Text("自动（换行后跟随光标）").tag("auto")
           Text("编码起点").tag("preedit_start")

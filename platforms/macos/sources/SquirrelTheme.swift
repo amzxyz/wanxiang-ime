@@ -73,6 +73,8 @@ final class SquirrelTheme {
   private(set) var scrollBehavior = "page"
   var hoverHighlight: Bool { hoverType != "none" }
   var pagingOnScroll: Bool { scrollBehavior != "none" }
+  private(set) var auxiliaryAlignment = "follow"
+  private(set) var panelShortcuts = true
   private(set) var inlineAnchor = "preedit_start"
   private(set) var fullscreen = false
   private(set) var verticalLeftToRight = false
@@ -257,6 +259,8 @@ final class SquirrelTheme {
     showPaging ?= read("style/show_paging", config.getBool)
     hoverType = config.hoverType
     scrollBehavior = config.scrollBehavior
+    auxiliaryAlignment ?= config.getString("style/auxiliary_alignment")
+    panelShortcuts ?= config.getBool("style/panel_shortcuts")
     inlineAnchor ?= config.getString("style/inline_candidate_anchor")
     fullscreen ?= read("style/fullscreen", config.getBool)
     verticalLeftToRight ?= read("style/vertical_text_left_to_right", config.getBool)

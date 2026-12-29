@@ -32,7 +32,7 @@ void WeaselTSF::_ProcessKeyEvent(ITfContext* context,
     *pfEaten = FALSE;
   } else {
     // cheet key code when vertical auto reverse happened, swap up and down
-    if (_cand->GetIsReposition()) {
+    if (_cand->GetIsReposition() && !(ke.mask & (ibus::ALT_MASK | ibus::CONTROL_MASK))) {
       if (ke.keycode == ibus::Up)
         ke.keycode = ibus::Down;
       else if (ke.keycode == ibus::Down)

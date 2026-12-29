@@ -24,6 +24,7 @@ class ClientImpl {
   bool ClearComposition();
   bool SelectCandidateOnCurrentPage(size_t index);
   bool HighlightCandidateOnCurrentPage(size_t index);
+  bool PanelAction(const PanelRequest& request);
   bool ChangePage(bool backward);
   void UpdateInputPosition(RECT const& rc);
   void FocusIn();

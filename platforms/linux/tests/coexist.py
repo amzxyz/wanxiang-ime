@@ -18,6 +18,8 @@ CONTROLLER = "org.fcitx.Fcitx.Controller1"
 FRONTEND = "org.fcitx.Fcitx.InputMethod1"
 CONTEXT = "org.fcitx.Fcitx.InputContext1"
 CAPABILITIES = (1 << 1) | (1 << 4) | (1 << 39)
+# Allow slower local builds extra time only for dictionary compilation.
+DEPLOY_TIMEOUT = int(os.environ.get("WANXIANG_TEST_DEPLOY_TIMEOUT", "180"))
 
 
 def wait_until(check, message, process, timeout=30):
@@ -56,7 +58,7 @@ def input_method(bus, process, controller, context, name, path, interface, schem
         service.SetSchema(schema)
         return service.GetCurrentSchema() == schema
 
-    wait_until(select_schema, f"{name} to deploy and select {schema}", process, 180)
+    wait_until(select_schema, f"{name} to deploy and select {schema}", process, DEPLOY_TIMEOUT)
     service.SetAsciiMode(False)
     context.Reset()
     menus.clear()
@@ -94,6 +96,40 @@ def backspace_boundary(context):
     if press(backspace) or press(backspace, repeat):
         raise AssertionError("fresh Backspace without a release must reach the application")
     print("Backspace stopped on empty preedit and resumed on a new press", flush=True)
+
+
+def panel_selection(context, menus, commits, process):
+    # Use physical left Alt events, including the release, through Fcitx.
+    def key(symbol, modifiers=0, release=False):
+        return context.ProcessKeyEvent(
+            dbus.UInt32(symbol), dbus.UInt32(0), dbus.UInt32(modifiers),
+            release, dbus.UInt32(0)
+        )
+
+    alt, down, esc = 0xffe9, 0xff54, 0xff1b
+    context.Reset()
+    menus.clear()
+    commits.clear()
+    for letter in "ni":
+        assert key(ord(letter))
+    wait_until(lambda: len(menus) == 6 and "你" in menus, "panel first row", process)
+    first = list(menus)
+    for attempt in range(2):
+        key(alt)
+        assert key(down, 8)
+        key(down, 8, True)
+        key(alt, 0, True)
+        wait_until(lambda: len(menus) == 18, "three rows in one menu", process)
+        assert menus[:6] == first
+        if attempt == 0:
+            assert key(esc)
+            wait_until(lambda: menus == first, "Escape restores the first row", process)
+    expected = menus[7]
+    assert key(down)
+    assert key(ord("2"))
+    wait_until(lambda: bool(commits), "second row selection", process)
+    assert commits == [expected], (commits, expected)
+    print("Panel expansion, Escape and active-row selection: OK", flush=True)
 
 
 def runtime_settings(bus, context, menus, process):
@@ -171,7 +207,7 @@ def desktop_settings(bus, process, data, check_english, packaged):
     def complete(method, *args, success=True):
         done.clear()
         method(*args)
-        wait_until(lambda: done, f"maintenance {args}", process, 240)
+        wait_until(lambda: done, f"maintenance {args}", process, max(240, DEPLOY_TIMEOUT))
         assert done == [success], (args, done)
         wait_until(lambda: service.UserDataPaths(), "maintenance to finish", process)
 
@@ -300,7 +336,7 @@ def desktop_settings(bus, process, data, check_english, packaged):
     print("User dictionaries: export/import, backup/restore, sync path and device ID: OK", flush=True)
 
 
-def check(prefix, addon_dir, root, log, standalone):
+def check(prefix, addon_dir, root, log, standalone, panel):
     packaged = prefix / "usr/share/wanxiang-ime/rime-data"
     assert {p.name for p in packaged.glob("*.schema.yaml")} == {
         "wanxiang.schema.yaml", "wanxiang_english.schema.yaml",
@@ -389,6 +425,8 @@ def check(prefix, addon_dir, root, log, standalone):
         input_method(bus, process, controller, context, "wanxiang-ime", "/wanxiang_ime",
                      "org.fcitx.Fcitx.WanxiangIme1", "wanxiang", menus, commits)
         backspace_boundary(context)
+        if panel:
+            panel_selection(context, menus, commits, process)
         runtime_settings(bus, context, menus, process)
 
         def check_english():
@@ -423,6 +461,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path, help="extracted package root or / after installation")
     parser.add_argument("--standalone", action="store_true", help="Skip the stock Rime coexistence check")
+    parser.add_argument("--panel", action="store_true", help="Exercise the EVO panel API and keyboard routing")
     args = parser.parse_args()
     prefix = args.prefix.resolve()
     addon_dirs = {p.parent.resolve() for p in
@@ -434,7 +473,7 @@ def main():
         root = Path(directory)
         with (root / "fcitx.log").open("w+") as log:
             try:
-                check(prefix, addon_dir, root, log, args.standalone)
+                check(prefix, addon_dir, root, log, args.standalone, args.panel)
             except (AssertionError, RuntimeError, dbus.DBusException):
                 log.seek(0, 2)
                 log.seek(max(log.tell() - 7000, 0))

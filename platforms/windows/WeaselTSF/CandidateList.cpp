@@ -296,6 +296,9 @@ void CCandidateList::StartUI() {
     return;
   }
 
+  _ui->panelCallback = [this](weasel::PanelRequest request) {
+    _tsf->HandlePanelAction(request);
+  };
   if (!_ui->uiCallback())
     _ui->SetUICallBack([this](size_t* const sel, size_t* const hov,
                               bool* const next, bool* const scroll_next) {
@@ -437,6 +440,11 @@ void WeaselTSF::_HandleMouseHoverEvent(const size_t index) {
     m_client.HighlightCandidateOnCurrentPage(index);
     _UpdateComposition(_pEditSessionContext);
   }
+}
+
+void WeaselTSF::HandlePanelAction(weasel::PanelRequest request) {
+  if (_pEditSessionContext && m_client.PanelAction(request))
+    _UpdateComposition(_pEditSessionContext);
 }
 
 void WeaselTSF::HandleUICallback(size_t* const sel,

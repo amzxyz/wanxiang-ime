@@ -3449,6 +3449,9 @@ class SettingsCenter {
     BehaviorChoice("inline_preedit", L"行内预编辑", on_off, width, y,
         L"应用专属行内预编辑优先；全屏横排或竖直候选窗口不启用行内预编辑。");
     GeneralSection(L"候选窗口交互", width, y);
+    BehaviorChoice("auxiliary_alignment", L"辅助区位置",
+        {{"follow", L"跟随编辑区"}, {"end", L"靠右"}}, width, y);
+    BehaviorChoice("panel_shortcuts", L"左 Alt 辅助选词与展开", on_off, width, y);
     BehaviorChoice(
         "inline_candidate_anchor", L"候选窗对齐",
         {{"auto", L"自动"},

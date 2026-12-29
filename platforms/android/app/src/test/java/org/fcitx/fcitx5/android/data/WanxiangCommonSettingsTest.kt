@@ -20,6 +20,19 @@ class WanxiangCommonSettingsTest {
             add(WanxiangAdvancedFiles.Snapshot("wanxiang.schema.yaml", main, "", main, emptyMap()))
         }
     }
+    @Test fun nativeLookupOnlyHidesObsoleteLuaControls() {
+        val s = session()
+        val common = WanxiangCommonSettings(s)
+        val legacy = listOf(WanxiangCommonSettings.Key.ABBREV_DICTIONARY, WanxiangCommonSettings.Key.ABBREV_SCHEMAS,
+            WanxiangCommonSettings.Key.TIPS_DATABASE, WanxiangCommonSettings.Key.TIPS_KEY)
+        assertTrue(legacy.all(common::supports))
+        val before = s.documents.getValue("wanxiang.schema.yaml").snapshot
+        val source = before.source + "abbrev: {mode: lookup}\nsuper_tips: {mode: lookup}\n"
+        s.add(before.copy(source = source, effective = source))
+        assertTrue(legacy.none(common::supports))
+        assertTrue(common.supports(WanxiangCommonSettings.Key.TIPS_DISABLED))
+        assertTrue(common.supports(WanxiangCommonSettings.Key.PHRASE_DICTIONARY))
+    }
     @Test fun candidateCountAndFrequencyLearningApplyAcrossInstalledMainSchemes() {
         val s = session(); val common = WanxiangCommonSettings(s)
         common.set(WanxiangCommonSettings.Key.PAGE_SIZE, y.scalar(8))

@@ -23,6 +23,12 @@ static inline WanxiangSettingsColors WanxiangGetSettingsColors(bool dark_mode) {
   return colors;
 }
 
+#ifdef RIME_EVO_PANEL
+static inline bool WXHasDesktopPanel(const RimeApi_stdbool *api) {
+  return RIME_API_AVAILABLE(api, panel_action);
+}
+#endif
+
 static inline void WanxiangSetup(RimeApi_stdbool* api, const char* shared_dir,
                                  const char* user_dir, const char* log_dir,
                                  const char* version) {

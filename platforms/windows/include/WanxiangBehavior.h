@@ -26,12 +26,12 @@ class GlobalAsciiState {
 using Values = std::map<std::string, std::string>;
 inline constexpr const char* kPath = "wanxiang_behavior_override";
 inline constexpr const char* kBooleanKeys[] = {
-    "inline_preedit", "ascii_tip_follow_cursor", "paging_on_scroll",
+    "panel_shortcuts", "inline_preedit", "ascii_tip_follow_cursor", "paging_on_scroll",
     "enhanced_position", "display_tray_icon", "click_to_capture",
     "vertical_auto_reverse", "vertical_text_left_to_right",
     "vertical_text_with_wrap", "vertical_right_to_left"};
 inline constexpr const char* kOtherKeys[] = {
-    "preedit_type",   "inline_candidate_anchor",
+    "auxiliary_alignment", "preedit_type", "inline_candidate_anchor",
     "hover_type",     "candidate_abbreviate_length",
     "layout_type",    "layout_align_type",
     "antialias_mode", "label_format"};
@@ -76,6 +76,7 @@ inline bool ValidLabelFormat(const std::string& value) {
 }
 inline bool Valid(const std::string& key, const std::string& value) {
   if (IsBoolean(key)) return value == "true" || value == "false";
+  if (key == "auxiliary_alignment") return value == "follow" || value == "end";
   if (key == "preedit_type")
     return value == "composition" || value == "preview" || value == "preview_all";
   if (key == "inline_candidate_anchor")
@@ -102,6 +103,10 @@ inline void Apply(const Values& values, Style& style, Decode decode) {
     if (it != values.end() && Valid(it->first, it->second))
       target = it->second == "true";
   };
+  boolean("panel_shortcuts", style.panel_shortcuts);
+  const auto align_aux = values.find("auxiliary_alignment");
+  if (align_aux != values.end() && Valid(align_aux->first, align_aux->second))
+    style.auxiliary_end = align_aux->second == "end";
   boolean("inline_preedit", style.inline_preedit);
   boolean("ascii_tip_follow_cursor", style.ascii_tip_follow_cursor);
   boolean("paging_on_scroll", style.paging_on_scroll);
@@ -157,6 +162,8 @@ inline void Apply(const Values& values, Style& style, Decode decode) {
 template<class Style, class Encode>
 inline std::string Get(const Style& style, const std::string& key, Encode encode) {
   const auto flag = [](bool value) { return value ? "true" : "false"; };
+  if (key == "panel_shortcuts") return flag(style.panel_shortcuts);
+  if (key == "auxiliary_alignment") return style.auxiliary_end ? "end" : "follow";
   if (key == "inline_preedit") return flag(style.inline_preedit);
   if (key == "ascii_tip_follow_cursor") return flag(style.ascii_tip_follow_cursor);
   if (key == "paging_on_scroll") return flag(style.paging_on_scroll);

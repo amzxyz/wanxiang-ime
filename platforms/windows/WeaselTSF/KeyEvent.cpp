@@ -9,6 +9,9 @@ bool ConvertKeyEvent(UINT vkey,
   const BYTE TOGGLED = 0x01;
   ibus::Keycode TranslateKeycode(UINT vkey, KeyInfo kinfo);
 
+  if ((keyState[VK_LWIN] | keyState[VK_RWIN]) & KEY_DOWN)
+    return false;
+
   // set mask
   result.mask = ibus::NULL_MASK;
 
@@ -36,6 +39,17 @@ bool ConvertKeyEvent(UINT vkey,
     result.mask ^= ibus::LOCK_MASK;
   }
 
+  if (vkey == VK_MENU && (kinfo.isExtended || (keyState[VK_RMENU] & KEY_DOWN))) {
+    result.keycode = ibus::Alt_R;
+    return true;
+  }
+  // Use physical top-row keys only. Never reinterpret numeric keypad Alt codes.
+  if (vkey >= '0' && vkey <= '9' && (keyState[VK_LMENU] & KEY_DOWN) &&
+      !(keyState[VK_RMENU] & KEY_DOWN) && !(keyState[VK_CONTROL] & KEY_DOWN) &&
+      !(keyState[VK_SHIFT] & KEY_DOWN)) {
+    result.keycode = vkey;
+    return true;
+  }
   // set keycode
   ibus::Keycode code = TranslateKeycode(vkey, kinfo);
   if (code) {
@@ -87,7 +101,7 @@ ibus::Keycode TranslateKeycode(UINT vkey, KeyInfo kinfo) {
         return ibus::Control_L;
     }
     case VK_MENU:
-      return ibus::Alt_L;
+      return kinfo.isExtended ? ibus::Alt_R : ibus::Alt_L;
     case VK_PAUSE:
       return ibus::Pause;
     case VK_CAPITAL:

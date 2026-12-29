@@ -14,6 +14,7 @@ struct Style {
                 LAYOUT_HORIZONTAL, LAYOUT_VERTICAL_TEXT_FULLSCREEN };
   enum Align { ALIGN_BOTTOM, ALIGN_CENTER, ALIGN_TOP };
   enum Antialias { DEFAULT, CLEARTYPE, GRAYSCALE, ALIASED };
+  bool panel_shortcuts = true, auxiliary_end = false;
   bool inline_preedit = false, ascii_tip_follow_cursor = false,
        paging_on_scroll = false, enhanced_position = false,
        display_tray_icon = true, click_to_capture = false;
@@ -52,6 +53,8 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   after.force_notifications = true;
   after.overrides.erase("hover_type");
   after.overrides["inline_preedit"] = "true";
+  after.overrides["panel_shortcuts"] = "false";
+  after.overrides["auxiliary_alignment"] = "end";
   after.overrides["paging_on_scroll"] = "true";
   after.overrides["candidate_abbreviate_length"] = "0";
   after.overrides["inline_candidate_anchor"] = "preedit_start";
@@ -69,6 +72,8 @@ patch:
   const auto patch = theme::Member(custom, "patch");
   const auto values = theme::Member(patch, behavior::kPath);
   assert(values["inline_preedit"].as<bool>());
+  assert(!values["panel_shortcuts"].as<bool>());
+  assert(values["auxiliary_alignment"].as<std::string>() == "end");
   assert(values["paging_on_scroll"].as<bool>());
   assert(values["candidate_abbreviate_length"].as<int>() == 0);
   assert(values["inline_candidate_anchor"].as<std::string>() ==

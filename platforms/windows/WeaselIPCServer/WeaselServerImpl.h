@@ -82,6 +82,7 @@ class ServerImpl : public CWindowImpl<ServerImpl, CWindow, ServerWinTraits>
   DWORD OnHighlightCandidateOnCurrentPage(WEASEL_IPC_COMMAND uMsg,
                                           DWORD wParam,
                                           DWORD lParam);
+  DWORD OnPanelAction(WEASEL_IPC_COMMAND, DWORD, DWORD);
   DWORD OnChangePage(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam);
   DWORD OnSelectRuntimeSetting(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam);
 

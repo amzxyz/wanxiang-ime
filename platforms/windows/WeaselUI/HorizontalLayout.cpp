@@ -78,9 +78,12 @@ void HorizontalLayout::DoLayout() {
                                 : _candidateLabelRects[i].left;
       // if not the first candidate of current row, and current candidate's
       // right > _style.max_width
-      if (_style.max_width > 0 && (base_left > real_margin_x + offsetX) &&
+      const bool row_start = _context.panel.expanded && i > 0 &&
+                             i % _context.panel.columns == 0;
+      if (row_start || (!_context.panel.expanded && _style.max_width > 0 &&
+          (base_left > real_margin_x + offsetX) &&
           (_candidateCommentRects[i].right - offsetX + real_margin_x >
-           _style.max_width)) {
+           _style.max_width))) {
         // max_width_of_rows current row
         max_width_of_rows =
             MAX(max_width_of_rows, _candidateCommentRects[i - 1].right);

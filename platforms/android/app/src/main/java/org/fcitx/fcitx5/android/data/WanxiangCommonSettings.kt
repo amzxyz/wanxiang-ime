@@ -16,6 +16,14 @@ internal class WanxiangCommonSettings(private val session: WanxiangAdvancedSessi
         return enabled.firstNotNullOfOrNull { id -> mains.firstOrNull { it.removeSuffix(".schema.yaml") == id } }
             ?: mains.firstOrNull() ?: error("请先安装万象方案")
     }
+    // Older schemes still expose a Lua dictionary and a dedicated commit key.
+    // Native lookup uses the schema's rewrite resources and panel actions.
+    fun supports(key: Key): Boolean = when (key) {
+        Key.ABBREV_DICTIONARY, Key.ABBREV_SCHEMAS -> session.text(primary, "abbrev/mode") != "lookup"
+        Key.TIPS_DATABASE, Key.TIPS_KEY -> session.text(primary, "super_tips/mode") != "lookup"
+        else -> true
+    }
+
     private fun path(key: Key) = when (key) {
         Key.USER_DICTIONARY -> "translator/enable_user_dict"
         Key.MAIN_DICTIONARY -> "translator/dictionary"

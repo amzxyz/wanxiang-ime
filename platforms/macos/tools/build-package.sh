@@ -47,7 +47,11 @@ for arch in arm64 x86_64; do
       -I"$sdk/include" "${flags[@]}" -c "$source" -o "$object"
     native+=("$object")
   done
-  xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -enable-bare-slash-regex \
+  panel_flags=()
+  if grep -q '^#define RIME_EVO_PANEL ' "$sdk/dist/include/rime_api.h"; then
+    panel_flags+=(-D WANXIANG_PANEL)
+  fi
+  xcrun --sdk macosx swiftc "${panel_flags[@]}" -swift-version 5 -parse-as-library -enable-bare-slash-regex \
     -O -whole-module-optimization -module-name Wanxiang -sdk "$macos_sdk" -target "$arch-apple-macos$minimum" \
     -import-objc-header "$project/sources/WanxiangRime.h" -I "$sdk/dist/include" -I "$sdk/include" \
     -F "$macos_sdk/System/Library/Frameworks" -L "$frameworks" -lrime.1 \

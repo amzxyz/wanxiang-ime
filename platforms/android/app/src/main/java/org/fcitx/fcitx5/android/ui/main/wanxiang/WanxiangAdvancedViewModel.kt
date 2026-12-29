@@ -221,7 +221,7 @@ internal class WanxiangAdvancedViewModel(application: Application) : AndroidView
         val all = if (selectedFile == COMMON && s.mainFiles.isNotEmpty() && "default.yaml" in s.documents) {
             val common = WanxiangCommonSettings(s)
             WanxiangCommonSettings.Key.entries.filterNot {
-                schemaSwitchSelection && it == WanxiangCommonSettings.Key.REMEMBER_SWITCHES
+                !common.supports(it) || (schemaSwitchSelection && it == WanxiangCommonSettings.Key.REMEMBER_SWITCHES)
             }.map { key ->
                 val value = common.get(key)
                 Row(key.name, key.name, s.yaml.dump(value), s.yaml.type(value), help = common.help(key), common = key)
