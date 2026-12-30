@@ -483,6 +483,13 @@ string apply(const fs::path &root, const fs::path &shared, const YAML::Node &job
     }
 }
 
+// A trailing separator adds an empty path component but names the same directory.
+fs::path withoutTrailingSlash(fs::path path) {
+    while (!path.has_filename() && path.has_relative_path())
+        path = path.parent_path();
+    return path;
+}
+
 bool moveDevice(const fs::path &from, const fs::path &to) {
 #ifdef __APPLE__
     return renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0;
@@ -511,7 +518,7 @@ extern "C" char *WXChangeLocation(const char *user, const char *directory, const
         check(next.is_absolute() && prev.is_absolute() && safeName(old) && safeName(id) && reload,
               "同步目录或 ID 无效");
         const bool rename = old != id;
-        check(rename ? next == prev : fs::is_directory(fs::symlink_status(next)),
+        check(rename ? withoutTrailingSlash(next) == withoutTrailingSlash(prev) : fs::is_directory(fs::symlink_status(next)),
               "请分别修改同步目录和 ID");
         bool moved = false;
         if (rename) {
