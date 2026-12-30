@@ -626,6 +626,11 @@ bool SyncSnapshots(const Settings& settings,
     for (const auto& [name, file] : remote)
       all.insert(name);
     std::vector<Pending> downloads;
+    // Save after every file so a cancelled sync keeps its finished transfers.
+    const auto remember = [&](const Name& name, SyncRecord record) {
+      records[name.Path()] = std::move(record);
+      SaveRecords(state_dir, cache, records);
+    };
     for (const auto& name : all) {
       CheckSyncCancellation(stop_requested);
       const auto current = local.find(name);
@@ -656,8 +661,8 @@ bool SyncSnapshots(const Settings& settings,
           }
           const auto version = client.Upload(device, filename, file.get(),
                                              existing->stamp.size, observed);
-          records[name.Path()] = {existing->version.digest, version};
           ++outcome.uploaded;
+          remember(name, {existing->version.digest, version});
         } else {
           auto stage = std::make_unique<TemporaryFile>(dir);
           client.Download(device, filename, stage->handle(), *observed);
@@ -668,7 +673,7 @@ bool SyncSnapshots(const Settings& settings,
               throw Error{
                   L"远端已有同一同步 ID 的不同快照，请为各设备设置不同的同步 "
                   L"ID"};
-            records[name.Path()] = {digest, *observed};
+            remember(name, {digest, *observed});
             continue;
           }
           SetModified(stage->handle(), observed->modified);

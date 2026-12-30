@@ -14,6 +14,7 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 ROOT = "/dav/home/rime-sync/"
 ANDROID = ROOT + "Android/wanxiang.userdb.tsv"
 WINDOWS = ROOT + "Windows+1/wanxiang.userdb.tsv"
+SECOND = ROOT + "Windows+1/second.userdb.tsv"
 HEADER = b"#@/db_type\tuserdb\n#@/record_count\t0\n#\n"
 DATE = formatdate(1760000000, usegmt=True)
 
@@ -106,7 +107,7 @@ class Fixture(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         name = self.request_path()
-        if name != WINDOWS:
+        if name not in (WINDOWS, SECOND):
             self.reply(403)
             return
         previous = self.files.get(name)
@@ -131,9 +132,10 @@ def main() -> None:
             finally:
                 server.shutdown()
                 thread.join()
-        assert Fixture.preconditions == ["*", '"w1"'], Fixture.preconditions
+        assert Fixture.preconditions == ["*", '"w1"', "*", '"w3"', '"w2"'], Fixture.preconditions
         assert Fixture.files[ANDROID][0] == HEADER + b"# android\n"
-        assert Fixture.files[WINDOWS][0] == HEADER + b"# windows\n# changed\n"
+        assert Fixture.files[WINDOWS][0] == HEADER + b"# windows\n# changed\n# pending\n# later\n"
+        assert Fixture.files[SECOND][0] == HEADER + b"# second\n# later\n"
 
 
 if __name__ == "__main__":
