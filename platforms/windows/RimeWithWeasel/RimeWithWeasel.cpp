@@ -1249,8 +1249,11 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
                   session_status.style.label_text_format,
                   cinfo.labels.at(i).str);
             }
+            // cinfo may hold every row of an expanded panel. Read the comment
+            // from the same page as the text below.
+            const char* comment = ctx.menu.candidates[i].comment;
             std::wstring comment_w =
-                comment_valid ? cinfo.comments.at(i).str : std::wstring();
+                comment_valid && comment ? u8tow(comment) : std::wstring();
             std::wstring prefix_w = (i != ctx.menu.highlighted_candidate_index)
                                         ? std::wstring()
                                         : mark_text_w;
