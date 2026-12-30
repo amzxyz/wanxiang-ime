@@ -128,6 +128,9 @@ class Dav(BaseHTTPRequestHandler):
     folders = {"/", "/home/", "/home/rime-sync/", "/home/rime-sync/phone/"}
     files = {}
     requests = []
+    # After one successful request with this method, answer 503 until reset.
+    fail_after = None
+    down = False
 
     def log_message(self, *args):
         pass
@@ -144,8 +147,15 @@ class Dav(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def transferred(self, code, data=b""):
+        if self.command == Dav.fail_after:
+            Dav.down = True
+        self.reply(code, data)
+
     def do_PROPFIND(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if Dav.down:
+            return self.reply(503)
         if self.path not in self.folders:
             return self.reply(404)
         body = '<d:multistatus xmlns:d="DAV:">'
@@ -159,19 +169,26 @@ class Dav(BaseHTTPRequestHandler):
         self.reply(207, (body + "</d:multistatus>").encode())
 
     def do_MKCOL(self):
+        if Dav.down:
+            return self.reply(503)
         self.folders.add(self.path)
         self.reply(201)
 
     def do_GET(self):
-        self.reply(200, self.files[self.path])
+        if Dav.down:
+            return self.reply(503)
+        self.transferred(200, self.files[self.path])
 
     def do_PUT(self):
+        data = self.rfile.read(int(self.headers["Content-Length"]))
+        if Dav.down:
+            return self.reply(503)
         if self.path in self.files:
             assert self.headers["If-Match"] == self.etag(self.path)
         else:
             assert self.headers["If-None-Match"] == "*"
-        self.files[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
-        self.reply(201)
+        self.files[self.path] = data
+        self.transferred(201)
 
 
 def sync(root):
@@ -224,6 +241,62 @@ def sync(root):
     print("PASS WebDAV two profiles, CRLF, TSV only, incremental and conditional writes, ID rollback")
 
 
+def resume_after_failure(root, method):
+    root.mkdir()
+    (root / "installation.yaml").write_text("installation_id: desktop\n")
+    folder = f"home/resume-{method.lower()}"
+    remote = f"/{folder}/"
+    Dav.folders |= {remote, remote + "desktop/", remote + "phone/"}
+    (root / "sync/desktop").mkdir(parents=True)
+    upload = method == "PUT"
+    device = "desktop" if upload else "phone"
+    names = ["one.userdb.tsv", "two.userdb.tsv"]
+
+    def content(name, revision):
+        db = name.removesuffix(".userdb.tsv")
+        return f"#@/db_name\t{db}\n#@/db_type\tuserdb\n#@/record_count\t0\n#---\n{revision}\n".encode()
+
+    def change(revision):
+        for name in names:
+            if upload:
+                (root / "sync/desktop" / name).write_bytes(content(name, revision))
+            else:
+                Dav.files[remote + "phone/" + name] = content(name, revision)
+
+    def arrived(revision):
+        done = 0
+        for name in names:
+            local = root / "sync" / device / name
+            data = Dav.files.get(remote + device + "/" + name) if upload else (
+                local.read_bytes() if local.exists() else None)
+            done += data == content(name, revision)
+        return done
+
+    with HTTPServer(("127.0.0.1", 0), Dav) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+
+        def run(op, data=None, fail=False):
+            return parse(lib.WXWebDAV(bytes(root), op.encode(), json.dumps(data or {}).encode()), fail)
+
+        run("save", dict(host="127.0.0.1", port=server.server_port, scheme="http", folder=folder,
+                         account="demo", password="local-fixture", enabled=True, mode=0, minutes=0))
+        change("first")
+        Dav.fail_after = method
+        try:
+            error = run("sync", fail=True)["error"]
+        finally:
+            Dav.fail_after, Dav.down = None, False
+        assert error == f"{method} 返回 HTTP 503", error
+        assert arrived("first") == 1
+        change("second")
+        expected = {"downloaded": 0 if upload else 2, "uploaded": 2 if upload else 0}
+        assert run("sync") == expected
+        assert arrived("second") == 2
+        assert run("sync") == {"downloaded": 0, "uploaded": 0}
+        server.shutdown()
+    print(f"PASS WebDAV {'upload' if upload else 'download'} resumes after a partial sync")
+
+
 def default_webdav_ports(root):
     root.mkdir()
     profile = bytes(root)
@@ -250,4 +323,6 @@ def default_webdav_ports(root):
 with tempfile.TemporaryDirectory() as path:
     resources(Path(path))
     sync(Path(path))
+    resume_after_failure(Path(path) / "resume-upload", "PUT")
+    resume_after_failure(Path(path) / "resume-download", "GET")
     default_webdav_ports(Path(path) / "ports")
