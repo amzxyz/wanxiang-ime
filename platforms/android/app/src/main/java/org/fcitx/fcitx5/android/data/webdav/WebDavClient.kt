@@ -136,8 +136,12 @@ class WebDavClient(
             // Keep the previous snapshot intact until the whole response has arrived and its
             // atomic replacement succeeds. The root is also checked by the engine before this
             // call, then used here to reject redirected paths and unsafe temporary files.
+            // A login page or other non-snapshot body fails here, before the replacement.
             FileUtil.writeAtomically(target, trustedRoot) { output ->
-                body.byteStream().use { input -> input.copyTo(output) }
+                body.byteStream().use { input ->
+                    output.write(RimeUserDictionaryFiles.readSnapshotHeader(input))
+                    input.copyTo(output)
+                }
             }
         }
     }
