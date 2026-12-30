@@ -135,6 +135,19 @@ patch:
   assert(!behavior::Valid("label_format", "%n"));
   assert(!behavior::Valid("label_format", "%s%s"));
   assert(behavior::Valid("label_format", "%% %s"));
+  for (const char* invalid : {"%d", "%", "%s%", "%s %s", "%200s"})
+    assert(!behavior::ValidLabelFormat(invalid));
+  assert(behavior::ValidLabelFormat("") && behavior::ValidLabelFormat("%s."));
+  assert(behavior::FormatLabel(L"%s.", L"1") == L"1.");
+  assert(behavior::FormatLabel(L"%% [%s]", L"%s") == L"% [%s]");
+  assert(behavior::FormatLabel(L"", L"1").empty());
+  // Unchecked formats, such as an unsaved preview, stay harmless text.
+  assert(behavior::FormatLabel(L"%d%", L"1") == L"%d%");
+  // Labels longer than the former 128-character buffer are kept in full.
+  for (size_t length : {126, 127, 128, 4096}) {
+    const std::wstring label(length, L'x');
+    assert(behavior::FormatLabel(L"%s.", label) == label + L".");
+  }
   namespace fonts = weasel::font_settings;
   dark.font_face = L"Dark";
   fonts::Values partial{{"label_font_point", "15"}};

@@ -1,17 +1,10 @@
 #include "StandardLayout.h"
+#include <WanxiangBehavior.h>
 
 using namespace weasel;
 
 const wstring StandardLayout::_pre = L"<";
 const wstring StandardLayout::_next = L">";
-
-namespace {
-wstring FormatCandidateLabel(const wstring& label, const wchar_t* format) {
-  wchar_t buffer[128];
-  swprintf_s<128>(buffer, format, label.c_str());
-  return wstring(buffer);
-}
-}  // namespace
 
 CSize StandardLayout::_GetPreeditSize(const Text& text,
                                       ComPtr<IDWriteTextFormat1>& pTextFormat) {
@@ -102,8 +95,8 @@ void StandardLayout::RecalculateSizes() {
     auto* layouts = automatic_spacing ? &_candidateTextLayouts[i] : nullptr;
     CSize labelSize(0, 0), textSize(0, 0), commentSize(0, 0);
     if (labelFontValid) {
-      const auto label = FormatCandidateLabel(labels.at(i).str,
-                                              _style.label_text_format.c_str());
+      const auto label = behavior::FormatLabel(_style.label_text_format,
+                                               labels.at(i).str);
       measure(label, _pD2D->pLabelFormat, labelSize,
               layouts ? &layouts->label : nullptr);
     }
