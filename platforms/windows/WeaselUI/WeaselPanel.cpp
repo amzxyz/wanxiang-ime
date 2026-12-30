@@ -12,6 +12,7 @@
 #include <InputModeIcon.h>
 #include <PanelGeometry.h>
 #include <PanelRegion.h>
+#include <WanxiangBehavior.h>
 #include <WeaselDpi.h>
 #include <windowsx.h>
 #include <wrl/client.h>
@@ -29,12 +30,6 @@ using namespace weasel;
 
 namespace {
 constexpr UINT WM_WEASEL_REFRESH = WM_APP + 1;
-
-wstring FormatCandidateLabel(const wstring& label, const wchar_t* format) {
-  wchar_t buffer[128];
-  swprintf_s<128>(buffer, format, label.c_str());
-  return wstring(buffer);
-}
 
 // Keep the controls independent of the user's font and inline preedit settings.
 void DrawPanelControl(ID2D1RenderTarget* dc, ID2D1Brush* brush, const CRect& rect,
@@ -1189,8 +1184,7 @@ bool WeaselPanel::_DrawCandidates() {
     }
     if (i >= 0 && i < (int)labels.size()) {
       auto rc = m_layout->GetCandidateLabelRect(i);
-      auto label = FormatCandidateLabel(labels[i].str,
-                                        m_style.label_text_format.c_str());
+      auto label = behavior::FormatLabel(m_style.label_text_format, labels[i].str);
       if (!COLORTRANSPARENT(label_text_color) && !rc.IsRectNull() &&
           !label.empty() && labeltxtFormat.Get()) {
         if (m_istorepos)

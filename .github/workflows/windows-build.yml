@@ -255,6 +255,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP\TestWanxiangGeneralSettings.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test theme and schema label formats
+        run: |
+          cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /DUNICODE /D_UNICODE /Iinclude /Iinclude/wtl /I"$env:BOOST_ROOT" test/TestWanxiangLabelFormat.cpp /Fo"$env:RUNNER_TEMP\TestWanxiangLabelFormat.obj" /Fe"$env:RUNNER_TEMP\TestWanxiangLabelFormat.exe" /link /LTCG /LIBPATH:msbuild/Release/x64 /LIBPATH:lib64 /LIBPATH:"$env:BOOST_ROOT\stage\lib" RimeWithWeasel.lib WeaselUI.lib WeaselIPC.lib rime.lib dwrite.lib d2d1.lib dcomp.lib dxgi.lib d3d11.lib shcore.lib user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$(Resolve-Path output);$env:PATH"
+          & "$env:RUNNER_TEMP\TestWanxiangLabelFormat.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test general settings registry persistence
         run: |
           cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /Iinclude test/TestWanxiangGeneralRegistry.cpp /Fo"$env:RUNNER_TEMP\TestWanxiangGeneralRegistry.obj" /Fe"$env:RUNNER_TEMP\TestWanxiangGeneralRegistry.exe" /link advapi32.lib

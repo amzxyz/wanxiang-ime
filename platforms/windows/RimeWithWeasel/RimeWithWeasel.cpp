@@ -1090,13 +1090,6 @@ bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
   m_ui->ShowWithTimeout(duration);
   return true;
 }
-inline std::string _GetLabelText(const std::vector<Text>& labels,
-                                 int id,
-                                 const wchar_t* format) {
-  wchar_t buffer[128];
-  swprintf_s<128>(buffer, format, labels.at(id).str.c_str());
-  return wtou8(std::wstring(buffer));
-}
 
 bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   std::wstring body;
@@ -1252,11 +1245,9 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
           for (auto i = 0; i < ctx.menu.num_candidates; i++) {
             std::wstring label_w;
             if (label_valid) {
-              wchar_t buf_lbl[128];
-              swprintf_s<128>(buf_lbl,
-                              session_status.style.label_text_format.c_str(),
-                              cinfo.labels.at(i).str.c_str());
-              label_w = std::wstring(buf_lbl);
+              label_w = weasel::behavior::FormatLabel(
+                  session_status.style.label_text_format,
+                  cinfo.labels.at(i).str);
             }
             std::wstring comment_w =
                 comment_valid ? cinfo.comments.at(i).str : std::wstring();
@@ -1645,7 +1636,11 @@ void LoadWeaselUIStyle(RimeConfig* config,
       style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT;
     }
   }
-  _RimeGetIntStr(config, "style/label_format", style.label_text_format);
+  // An invalid format keeps the value resolved so far.
+  std::wstring label_format = style.label_text_format;
+  _RimeGetIntStr(config, "style/label_format", label_format);
+  if (weasel::behavior::ValidLabelFormat(wtou8(label_format)))
+    style.label_text_format = label_format;
   _RimeGetIntStr(config, "style/mark_text", style.mark_text);
   _RimeGetIntStr(config, "style/layout/baseline", style.baseline, 0, 0, _abs);
   _RimeGetIntStr(config, "style/layout/linespacing", style.linespacing, 0, 0,

@@ -73,6 +73,22 @@ inline bool ValidLabelFormat(const std::string& value) {
   }
   return true;
 }
+// Expand only %s and %%, so neither a bad format nor a long label reaches the
+// CRT formatter or a fixed-size buffer. Anything else is kept literally.
+inline std::wstring FormatLabel(const std::wstring& format, const std::wstring& label) {
+  std::wstring result;
+  for (size_t i = 0; i < format.size(); ++i) {
+    const wchar_t next = format[i] == L'%' && i + 1 < format.size() ? format[i + 1] : 0;
+    if (next == L's') {
+      result += label;
+      ++i;
+    } else {
+      result += format[i];
+      if (next == L'%') ++i;
+    }
+  }
+  return result;
+}
 inline bool Valid(const std::string& key, const std::string& value) {
   if (IsBoolean(key)) return value == "true" || value == "false";
   if (key == "auxiliary_alignment") return value == "follow" || value == "end";
