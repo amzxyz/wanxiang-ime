@@ -179,6 +179,20 @@ final class SquirrelTheme {
     .font: commentFont,
     .baselineOffset: offset(for: commentFont)
   ]
+  // Keep the original marked text metrics independent from the compact row.
+  private(set) lazy var auxiliaryFont: NSFont = font.withSize(
+    min(font.pointSize, max(10, font.pointSize * 2 / 3)))
+  private(set) lazy var auxiliaryAttrs: [NSAttributedString.Key: Any] = [
+    .foregroundColor: textColor, .font: auxiliaryFont
+  ]
+  private(set) lazy var auxiliaryLabelAttrs: [NSAttributedString.Key: Any] = [
+    .foregroundColor: candidateLabelColor ?? candidateTextColor,
+    .font: labelFont.withSize(min(labelFont.pointSize, auxiliaryFont.pointSize))
+  ]
+  private(set) lazy var auxiliaryCommentAttrs: [NSAttributedString.Key: Any] = [
+    .foregroundColor: commentTextColor ?? candidateTextColor,
+    .font: commentFont.withSize(min(commentFont.pointSize, auxiliaryFont.pointSize))
+  ]
   private(set) lazy var preeditAttrs: [NSAttributedString.Key: Any] = [
     .foregroundColor: textColor,
     .font: preeditFont,

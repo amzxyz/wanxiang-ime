@@ -29,8 +29,6 @@ WeaselTSF::WeaselTSF() {
   _dwTextEditSinkCookie = TF_INVALID_COOKIE;
   _dwTextLayoutSinkCookie = TF_INVALID_COOKIE;
   _dwThreadFocusSinkCookie = TF_INVALID_COOKIE;
-  _fTestKeyDownPending = FALSE;
-  _fTestKeyUpPending = FALSE;
 
 
   _cand = new CCandidateList(this);
@@ -107,8 +105,8 @@ STDMETHODIMP WeaselTSF::Deactivate() {
 
   _UninitThreadMgrEventSink();
 
+  _UpdatePanelKeys(nullptr);
   _UninitKeyEventSink();
-  _UninitPreservedKey();
 
   _UninitLanguageBar();
 
@@ -149,9 +147,6 @@ STDMETHODIMP WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
   //	some app might init failed because it not provide DisplayAttributeInfo,
   // like some opengl stuff
   _InitDisplayAttributeGuidAtom();
-
-  if (!_InitPreservedKey())
-    goto ExitError;
 
   if (!_InitLanguageBar())
     goto ExitError;

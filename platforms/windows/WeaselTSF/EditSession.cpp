@@ -16,9 +16,6 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
   _UpdateLanguageBar(_status);
 
   if (ok) {
-    _inlineCandidateAnchor = config.inline_preedit
-                                 ? config.inline_candidate_anchor
-                                 : weasel::InlineCandidateAnchor::Auto;
     _pendingUIContext = _status.composing ? context : nullptr;
     _pendingUIStatus = _status;
     bool compositionEnded = false;

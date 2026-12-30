@@ -36,8 +36,8 @@ for icon in palette sliders keyboard layers folder info chevron-down chevron-rig
 done
 rsvg-convert -f pdf -w 16 -h 16 "$brand" > "$resources/wanxiang.pdf"
 
-if ! grep -Eq '^#define[[:space:]]+RIME_EVO_PANEL[[:space:]]+1([[:space:]]|$)' "$sdk/dist/include/rime_api.h"; then
-  echo "The published EVO SDK is missing the input panel API. Publish the current main SDK before packaging." >&2
+if ! grep -Eq '^#define[[:space:]]+RIME_EVO_EMOJI_GROUPS[[:space:]]+1([[:space:]]|$)' "$sdk/dist/include/rime_api.h"; then
+  echo "The published EVO SDK is missing the grouped emoji panel API. Publish the current main SDK before packaging." >&2
   exit 1
 fi
 swift_flags=(-swift-version 5 -parse-as-library -enable-bare-slash-regex -D WANXIANG_PANEL)

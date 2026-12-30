@@ -10,6 +10,8 @@
 #include <memory>
 #include <resource.h>
 #include <InputModeIcon.h>
+#include <PanelGeometry.h>
+#include <PanelRegion.h>
 #include <WeaselDpi.h>
 #include <windowsx.h>
 #include <wrl/client.h>
@@ -272,8 +274,10 @@ void WeaselPanel::MoveTo(RECT rc) {
 
   if (m_layout && m_pD2D) {
     const bool was_reversed = m_istorepos;
+    const bool was_detached = m_shelf.IsRectEmpty() != FALSE;
     _Reposition();
-    if (was_reversed != m_istorepos || !m_ctx.aux.empty() || show_icon)
+    if (was_reversed != m_istorepos || was_detached != (m_shelf.IsRectEmpty() != FALSE) ||
+        !m_ctx.aux.empty() || show_icon)
       RedrawWindow();
   }
 }
@@ -282,6 +286,8 @@ void WeaselPanel::MoveTo(RECT rc) {
 void WeaselPanel::_LayoutPanel() {
   m_panelItems.clear();
   m_panelInfo.SetRectEmpty();
+  m_inlineIndent = 0;
+  m_verticalControls = false;
   const auto& p = m_ctx.panel;
   if (!p.revision)
     return;
@@ -292,7 +298,7 @@ void WeaselPanel::_LayoutPanel() {
   const int inset = MAX(gap, DPI_SCALE(abs(m_style.margin_x)));
   const auto measure = [&](const std::wstring& text) {
     CSize extent(0, 0);
-    auto& format = m_pD2D->pPreeditFormat ? m_pD2D->pPreeditFormat : m_pD2D->pTextFormat;
+    auto& format = m_pD2D->pPanelFormat ? m_pD2D->pPanelFormat : m_pD2D->pTextFormat;
     if (format && !text.empty())
       m_pD2D->GetTextSize(text, text.size(), format, &extent);
     return extent;
@@ -309,10 +315,19 @@ void WeaselPanel::_LayoutPanel() {
   const int contentLeft = bg.left + inset;
   int x = contentLeft;
   int top = encoding ? preedit.top : bg.top + gap;
-  if (encoding)
+  if (encoding) {
     x = preedit.right + gap;
-  else if (inlineMode && p.inline_offset > 0 && p.inline_offset + 4 * target < limit)
-    x += p.inline_offset + gap;
+  } else if (inlineMode && p.has_info() && p.inline_offset > 0 &&
+             m_ctx.aux.empty() && !m_preview_mode &&
+             m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT) {
+    const int origin = m_candidateCount ? m_layout->GetCandidateRect(0).left : contentLeft;
+    const int after = origin + p.inline_offset + DPI_SCALE(8);
+    if (after + 4 * target <= contentLeft + limit) {
+      x = after;
+      m_inlineIndent = x - contentLeft;
+      top = bg.top;
+    }
+  }
   // A clipped composition, a wrapped run or insufficient remaining space
   // gets a separate header instead of overlaying editing text.
   if (encoding && x + 4 * target >= contentLeft + limit) {
@@ -320,8 +335,10 @@ void WeaselPanel::_LayoutPanel() {
     top = preedit.bottom + gap;
   }
   const int headerStart = x;
-  const int h = MAX(DPI_SCALE(28), measure(L"字").cy + gap);
   if (p.has_info()) {
+    const int h = MAX(DPI_SCALE(24), measure(L"字").cy + DPI_SCALE(6));
+    if (encoding && top == preedit.top)
+      top += MAX(0, (preedit.Height() - h) / 2);
     const int right = contentLeft + limit;
     const auto add = [&](std::wstring text, int width, bool active = false,
                          size_t index = 0) {
@@ -356,7 +373,9 @@ void WeaselPanel::_LayoutPanel() {
     const int rowBottom = top + h + gap;
     const int original = m_candidateCount ? m_layout->GetCandidateRect(0).top
                                          : bg.bottom - gap;
-    const int shift = MAX(0, rowBottom - original);
+    // Keep the original candidate padding below the shared baseline.
+    const int shift = m_inlineIndent > 0 && m_candidateCount
+                          ? h : MAX(0, rowBottom - original);
     if (shift) {
       for (int i = 0; i < m_candidateCount; ++i) {
         m_layout->GetCandidateRect(i).OffsetRect(0, shift);
@@ -369,32 +388,79 @@ void WeaselPanel::_LayoutPanel() {
       size.cy += shift;
     }
   }
-  const int tools = m_candidateCount ? 4 * target : 0;
+  // A tall list needs only one column for the controls. A short list
+  // keeps the horizontal strip instead of adding empty rows.
+  m_verticalControls = m_candidateCount > 1 && !p.expanded &&
+      m_style.layout_type == UIStyle::LAYOUT_VERTICAL &&
+      m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
+          m_layout->GetCandidateRect(0).top >= 4 * target;
+  const int tools = m_verticalControls ? target : 4 * target;
   int need = bg.right;
   for (int i = 0; i < m_candidateCount; ++i)
     need = MAX(need, m_layout->GetCandidateRect(i).right + inset + tools);
   need = MAX(need, x + inset);
+  if (p.emoji && !p.emoji_groups.empty())
+    need = MAX(need, bg.right + tools);
   size.cx += need - bg.right;
   bg.right = need;
   if (!m_panelInfo.IsRectEmpty()) {
-    const int dx = p.align_end ? MAX(0, bg.right - inset - m_panelInfo.right) : 0;
+    const int dx = panel::TailShift(p.align_end && m_candidateCount,
+                                   bg.right - inset, m_panelInfo.right);
     for (auto& part : m_panelItems)
       part.rect.OffsetRect(dx, 0);
     m_panelInfo.left += dx;
     m_panelInfo.right = bg.right;
+    if (!m_candidateCount && m_inlineIndent > 0) {
+      size.cy += m_panelInfo.bottom - bg.bottom;
+      bg.bottom = m_panelInfo.bottom;
+    }
   }
   if (!m_candidateCount)
     return;
   int start = bg.right - inset - tools;
   const auto row = m_layout->GetCandidateRect(0);
-  const int mid = row.CenterPoint().y;
-  const int height = MIN(target, row.Height() + 2 * gap);
+  if (p.emoji && !p.emoji_groups.empty()) {
+    // Wrap the category bar within the grid. Its hit rectangles are independent
+    // of the emoji cells, including the blank cells on a short last page.
+    const int count = static_cast<int>(p.emoji_groups.size());
+    const int width = bg.Width() - 2 * inset;
+    int labelWidth = DPI_SCALE(44);
+    int labelHeight = target + gap;
+    for (const auto& name : p.emoji_groups) {
+      const auto extent = measure(name);
+      labelWidth = MAX(labelWidth, extent.cx + 2 * gap);
+      labelHeight = MAX(labelHeight, extent.cy + gap);
+    }
+    const int perRow = MAX(1, width / MAX(1, labelWidth));
+    const int rows = (count + perRow - 1) / perRow;
+    const int slots = (count + rows - 1) / rows;
+    const int bottom = bg.bottom - gap;
+    for (int i = 0; i < count; ++i) {
+      const int col = i % slots;
+      const int left = bg.left + inset;
+      const int y0 = bottom + i / slots * labelHeight;
+      m_panelItems.push_back({CRect(left + width * col / slots, y0,
+                                    left + width * (col + 1) / slots, y0 + labelHeight),
+                              p.emoji_groups[i], PanelCommand::EmojiGroup,
+                              static_cast<size_t>(i), true});
+    }
+    bg.bottom += rows * labelHeight;
+    size.cy += rows * labelHeight;
+  }
+  const int height = m_verticalControls ? target : MIN(target, row.Height() + 2 * gap);
+  int y = m_verticalControls
+              ? (row.top + m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
+                 4 * target) / 2
+              : row.CenterPoint().y - height / 2;
   const auto command = [&](PanelCommand action, bool enabled) {
-    m_panelItems.push_back({CRect(start, mid - height / 2, start + target,
-                                  mid + (height + 1) / 2), {}, action, 0, enabled});
-    start += target;
+    m_panelItems.push_back({CRect(start, y, start + target, y + height),
+                            {}, action, 0, enabled});
+    if (m_verticalControls)
+      y += target;
+    else
+      start += target;
   };
-  command(PanelCommand::Previous, p.first > 0);
+  command(PanelCommand::Previous, p.first > 0 || p.emoji_group > 0);
   command(PanelCommand::Next, !m_ctx.cinfo.is_last_page);
   command(PanelCommand::Emoji, true);
   command(p.expanded ? PanelCommand::Collapse : PanelCommand::Expand,
@@ -428,25 +494,33 @@ void WeaselPanel::_DrawPanel() {
     ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1LinearGradientBrush> brush;
     auto r = m_panelInfo;
+    r.left += _DetachedShift();
     if (m_istorepos)
       r.OffsetRect(0, m_offsety_panel);
     const float x = static_cast<float>(r.left);
     const float end = x + MIN(r.Width(), DPI_SCALE((dark ? 310 : 208)));
-    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 4, D2D1_GAMMA_2_2,
-            D2D1_EXTEND_MODE_CLAMP, collection.GetAddressOf())) &&
-        SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
-            D2D1::Point2F(x, 0), D2D1::Point2F(end, 0)), collection.Get(),
-            brush.GetAddressOf()))) {
-      const float radius = static_cast<float>(r.Height()) / 2;
-      auto band = D2D1::RectF(static_cast<float>(r.left), static_cast<float>(r.top),
-                              static_cast<float>(r.right), static_cast<float>(r.bottom));
-      dc->FillRoundedRectangle(D2D1::RoundedRect(band, radius, radius), brush.Get());
-      band.left += radius;
-      if (band.left < band.right)
-        dc->FillRectangle(band, brush.Get());
+    // Paint an opaque shelf even when a theme uses a translucent panel.
+    const float radius = (std::min)(r.Height(), r.Width()) / 2.f;
+    IsToRoundStruct corners;
+    corners.IsBottomRightNeedToRound = m_shelf.IsRectEmpty() || !m_candidateCount;
+    ComPtr<ID2D1PathGeometry> band;
+    if (SUCCEEDED(m_pD2D->CreateRoundedRectanglePath(r, radius, corners, band))) {
+      m_pD2D->SetBrushColor(m_style.back_color | 0xff000000u);
+      dc->FillGeometry(band.Get(), m_pD2D->m_pBrush.Get());
+      if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 4, D2D1_GAMMA_2_2,
+              D2D1_EXTEND_MODE_CLAMP, collection.GetAddressOf())) &&
+          SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+              D2D1::Point2F(x, 0), D2D1::Point2F(end, 0)), collection.Get(),
+              brush.GetAddressOf())))
+        dc->FillGeometry(band.Get(), brush.Get());
+      if (!m_shelf.IsRectEmpty()) {
+        const auto border = (m_style.candidate_text_color & 0xffffffu) | 0x26000000u;
+        m_pD2D->SetBrushColor(border);
+        dc->DrawGeometry(band.Get(), m_pD2D->m_pBrush.Get(), 1.f);
+      }
     }
   }
-  auto& format = m_pD2D->pPreeditFormat ? m_pD2D->pPreeditFormat : m_pD2D->pTextFormat;
+  auto& format = m_pD2D->pPanelFormat ? m_pD2D->pPanelFormat : m_pD2D->pTextFormat;
   const auto draw = [&](const std::wstring& text, CRect r, uint32_t ink) {
     if (r.IsRectEmpty() || text.empty())
       return;
@@ -464,6 +538,20 @@ void WeaselPanel::_DrawPanel() {
   for (const auto& item : m_panelItems) {
     auto r = _PanelRect(item);
     auto ink = static_cast<uint32_t>(m_style.text_color);
+    if (item.command == PanelCommand::EmojiGroup) {
+      const bool active = item.index == p.emoji_group;
+      if (active) {
+        m_pD2D->SetBrushColor(m_style.hilited_candidate_back_color);
+        auto pill = D2D1::RoundedRect(
+            D2D1::RectF(r.left + 1.f, r.top + 1.f, r.right - 1.f, r.bottom - 1.f),
+            r.Height() / 2.f, r.Height() / 2.f);
+        dc->FillRoundedRectangle(pill, m_pD2D->m_pBrush.Get());
+      }
+      if (format)
+        draw(item.text, r, active ? m_style.hilited_candidate_text_color
+                                  : m_style.candidate_text_color);
+      continue;
+    }
     if (item.command != PanelCommand::Auxiliary) {
       if (COLORTRANSPARENT(ink))
         ink = m_style.candidate_text_color;
@@ -501,11 +589,26 @@ void WeaselPanel::_DrawPanel() {
   }
 }
 
+int WeaselPanel::_DetachedShift() const {
+  return m_shelf.IsRectEmpty() && !(m_ctx.panel.align_end && m_candidateCount)
+             ? -m_inlineIndent : 0;
+}
+
 CRect WeaselPanel::_PanelRect(const PanelItem& item) const {
   auto rect = item.rect;
-  if (m_istorepos && m_candidateCount)
-    rect.OffsetRect(0, item.command == PanelCommand::Auxiliary
-                           ? m_offsety_panel : m_offsetys[0]);
+  if (item.command == PanelCommand::Auxiliary)
+    rect.OffsetRect(_DetachedShift(), 0);
+  if (m_istorepos && m_candidateCount) {
+    int dy = m_offsetys[0];
+    if (item.command == PanelCommand::Auxiliary)
+      dy = m_offsety_panel;
+    else if (m_verticalControls) {
+      const auto last = m_candidateCount - 1;
+      dy = m_layout->GetCandidateRect(last).top + m_offsetys[last] -
+           m_layout->GetCandidateRect(0).top;
+    }
+    rect.OffsetRect(0, dy);
+  }
   return rect;
 }
 
@@ -664,6 +767,7 @@ void WeaselPanel::Refresh() {
   if (!_ResizeWindow())
     return;
   if (m_preview_mode) {
+    _SetInlineShape(false);
     if (!m_preview_positioned && !m_preview_detached)
       RepositionPreview();
   } else {
@@ -803,12 +907,14 @@ void WeaselPanel::DoPaint() {
     const bool should_draw_background = m_ctx.panel.has_info() ||
         ((!m_ctx.empty() && !m_style.inline_preedit) ||
          (m_style.inline_preedit && (m_candidateCount || !m_ctx.aux.empty())));
-    if (should_draw_background) {
-      CRect& rc = m_layout->GetContentRect();
+    if (should_draw_background && (m_shelf.IsRectEmpty() || m_candidateCount)) {
+      const bool attached = !m_shelf.IsRectEmpty();
+      const auto& rc = attached ? m_body : m_layout->GetContentRect();
       IsToRoundStruct roundInfo;
-      _HighlightRect(rc, DPI_SCALE(m_style.round_corner_ex),
+      roundInfo.IsTopRightNeedToRound = !attached;
+      _HighlightRect(rc, attached ? m_bodyRadius : DPI_SCALE(m_style.round_corner_ex),
                      DPI_SCALE(m_style.border), m_style.back_color,
-                     m_style.shadow_color, m_style.border_color, roundInfo);
+                     attached ? 0 : m_style.shadow_color, m_style.border_color, roundInfo);
     }
     CRect& prc = m_layout->GetPreeditRect();
     CRect& arc = m_layout->GetAuxiliaryRect();
@@ -1042,7 +1148,8 @@ bool WeaselPanel::_DrawCandidates() {
     int label_text_color =
         hilited ? m_style.hilited_label_text_color : m_style.label_text_color;
     const auto& panel = m_ctx.panel;
-    if (panel.focused || (panel.expanded && highlighted >= 0 &&
+    if ((panel.emoji && !panel.emoji_groups.empty()) || panel.focused ||
+        (panel.expanded && highlighted >= 0 &&
         i / panel.columns != highlighted / panel.columns))
       label_text_color = 0;
     int candidate_text_color = hilited ? m_style.hilited_candidate_text_color
@@ -1063,8 +1170,18 @@ bool WeaselPanel::_DrawCandidates() {
       };
       draw_layout(layouts->label, m_layout->GetCandidateLabelRect(i),
                   label_text_color);
+      const bool clipEmoji = panel.emoji && !panel.emoji_groups.empty();
+      if (clipEmoji) {
+        const auto& cell = m_layout->GetCandidateRect(i);
+        m_pD2D->dc->PushAxisAlignedClip(
+            D2D1::RectF(static_cast<float>(cell.left), static_cast<float>(cell.top),
+                        static_cast<float>(cell.right), static_cast<float>(cell.bottom)),
+            D2D1_ANTIALIAS_MODE_ALIASED);
+      }
       draw_layout(layouts->text, m_layout->GetCandidateTextRect(i),
                   candidate_text_color);
+      if (clipEmoji)
+        m_pD2D->dc->PopAxisAlignedClip();
       draw_layout(layouts->comment, m_layout->GetCandidateCommentRect(i),
                   comment_text_color);
       drawn = true;
@@ -1222,6 +1339,35 @@ void WeaselPanel::_HighlightRect(const RECT& rect,
   }
 }
 
+// DirectComposition makes unpainted pixels transparent, but the HWND would
+// still intercept clicks in the editor. Give it the same outline as the paint
+// geometry. Windows owns an HRGN only after SetWindowRgn succeeds.
+bool WeaselPanel::_SetInlineShape(bool attach) {
+  if (!attach) {
+    if (!m_shelf.IsRectEmpty()) {
+      SetWindowRgn(m_hWnd, nullptr, FALSE);
+      m_shelf.SetRectEmpty();
+    }
+    return false;
+  }
+  CRect body = m_layout->GetContentRect();
+  body.top = m_panelInfo.bottom;
+  const int limit = (std::min)(body.Width(), body.Height()) / 2;
+  const int radius = std::clamp(DPI_SCALE(m_style.round_corner_ex), 0, limit);
+  if (m_shelf == m_panelInfo && m_body == body && m_bodyRadius == radius)
+    return true;
+  HRGN shape = panel::CreateRegion(m_panelInfo, body, radius);
+  if (!shape || !SetWindowRgn(m_hWnd, shape, FALSE)) {
+    if (shape)
+      DeleteObject(shape);
+    return _SetInlineShape(false);
+  }
+  m_shelf = m_panelInfo;
+  m_body = body;
+  m_bodyRadius = radius;
+  return true;
+}
+
 void WeaselPanel::_Reposition() {
   if (!m_layout || !m_hWnd || !m_pD2D || IsLoaderLockHeld())
     return;
@@ -1272,12 +1418,27 @@ void WeaselPanel::_Reposition() {
     if (m_style.shadow_offset_x < 0)
       x += m_layout->offsetX;
   }
+  // The composition owns the top-left cutout. Align the first candidate
+  // with its start, independently of where the editing caret has moved.
+  const bool inlineText = m_layout->IsInlinePreedit() && m_ctx.panel.revision &&
+                          m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
+  if (inlineText && m_candidateCount)
+    x = anchor.left - m_layout->GetCandidateRect(0).left;
+  else if (inlineText && m_inlineIndent > 0)
+    x = anchor.left - (m_panelInfo.left - m_inlineIndent);
+  x = std::clamp(x, work.left, max_x);
+  const LONG sharedY = anchor.bottom - m_panelInfo.bottom;
+  const bool attach = m_inlineIndent > 0 && !m_sticky &&
+      panel::CanAttach(m_ctx.panel.inline_offset, anchor.left, DPI_SCALE(8),
+                       x, sharedY, window.Height(), m_panelInfo.left,
+                       work.top, work.bottom);
+  if (_SetInlineShape(attach))
+    below = sharedY;
   m_sticky = m_sticky || below > max_y;
   m_istorepos = m_sticky && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
                 m_style.layout_type == UIStyle::LAYOUT_VERTICAL;
   const LONG y = m_sticky ? above : below;
-  SetWindowPos(m_hWnd, HWND_TOPMOST, std::clamp(x, work.left, max_x),
-               std::clamp(y, work.top, max_y), 0, 0,
+  SetWindowPos(m_hWnd, HWND_TOPMOST, x, std::clamp(y, work.top, max_y), 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
 }
 
@@ -1334,6 +1495,7 @@ void WeaselPanel::OnDestroy() {
   m_lastWindowWidth = -1;
   m_lastWindowHeight = -1;
   m_sticky = false;
+  m_shelf.SetRectEmpty();
   m_dragging = false;
 }
 
@@ -1346,7 +1508,7 @@ HRESULT WeaselPanel::OnScroll(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     const auto& panel = m_ctx.panel;
     if (m_panelCallback && panel.revision && (panel.expanded || m_style.paging_on_scroll)) {
       const int next = m_ctx.cinfo.highlighted + (scroll_down ? 1 : -1);
-      if (!m_style.paging_on_scroll && next >= 0 && next < m_candidateCount)
+      if (!panel.emoji && !m_style.paging_on_scroll && next >= 0 && next < m_candidateCount)
         m_panelCallback({panel.revision, PanelCommand::Highlight, panel.first + next});
       else
         m_panelCallback({panel.revision, scroll_down ? PanelCommand::Next :

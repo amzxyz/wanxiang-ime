@@ -131,6 +131,19 @@ def panel_selection(context, menus, commits, process):
     assert commits == [expected], (commits, expected)
     print("Panel expansion, Escape and active-row selection: OK", flush=True)
 
+    context.Reset()
+    menus.clear()
+    commits.clear()
+    assert key(ord("a"))
+    wait_until(lambda: "啊" in menus, "main candidate before left Alt", process)
+    assert key(alt)
+    assert key(ord("1"), 8)
+    key(ord("1"), 8, True)
+    key(alt, 0, True)
+    wait_until(lambda: commits and not menus, "auxiliary commit and clear", process)
+    assert commits == ["😲"], commits
+    print("Left Alt+1 selects one auxiliary item and clears the menu: OK", flush=True)
+
 
 def runtime_settings(bus, context, menus, process):
     service = dbus.Interface(

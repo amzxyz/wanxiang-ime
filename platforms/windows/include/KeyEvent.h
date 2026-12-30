@@ -27,6 +27,8 @@ struct KeyEvent {
 };
 }  // namespace weasel
 
+bool IsLeftAltDigit(UINT vkey, KeyInfo info, const BYTE* keyState);
+
 bool ConvertKeyEvent(UINT vkey,
                      KeyInfo kinfo,
                      const LPBYTE keyState,

@@ -35,7 +35,33 @@ void HorizontalLayout::DoLayout() {
   if (!_candidateTextLayouts.empty())
     row_lines.assign(candidates_count, _candidateLine);
   // only when there are candidates
-  if (candidates_count) {
+  const auto& panel = _context.panel;
+  const bool palette = panel.emoji && !panel.emoji_groups.empty();
+  if (palette && candidates_count) {
+    // The last page and a single-row category keep the full grid footprint.
+    // Neither the category names nor a missing-glyph sequence widens a cell.
+    const int columns = static_cast<int>(panel.columns);
+    const int gap = MAX(2, static_cast<int>(4 * _pD2D->m_dpiScaleLayout));
+    int cell = static_cast<int>(34 * _pD2D->m_dpiScaleLayout);
+    for (int i = 0; i < candidates_count; ++i)
+      cell = MAX(cell, static_cast<int>(_candidateTextSizes[i].cy) + 2 * gap);
+    for (int i = 0; i < candidates_count; ++i) {
+      const auto& text = _candidateTextSizes[i];
+      const int x = w + (i % columns) * cell;
+      const int y = height + (i / columns) * cell;
+      row_of_candidate[i] = i / columns;
+      _candidateRects[i].SetRect(x + gap / 2, y + gap / 2,
+                                  x + cell - gap / 2, y + cell - gap / 2);
+      const int left = x + MAX(0, (cell - text.cx) / 2);
+      const int top = y + (cell - text.cy) / 2;
+      _candidateLabelRects[i].SetRectEmpty();
+      _candidateCommentRects[i].SetRectEmpty();
+      _candidateTextRects[i].SetRect(left, top, left + text.cx, top + text.cy);
+    }
+    row_cnt = (candidates_count - 1) / columns;
+    height += 3 * cell - offsetY;
+    width = MAX(width, w + columns * cell);
+  } else if (candidates_count) {
     w = offsetX + real_margin_x;
     for (auto i = 0; i < candidates_count && i < MAX_CANDIDATES_COUNT; ++i) {
       int current_cand_width = 0;
@@ -178,7 +204,7 @@ void HorizontalLayout::DoLayout() {
     width = MAX(width, _style.min_width);
     height = MAX(height, _style.min_height);
   }
-  if (candidates_count) {
+  if (candidates_count && !palette) {
     for (auto i = 0; i < candidates_count && i < MAX_CANDIDATES_COUNT; ++i) {
       // make rightest candidate's rect right the same for better look
       if ((i < candidates_count - 1 &&

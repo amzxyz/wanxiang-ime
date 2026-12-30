@@ -190,6 +190,7 @@ struct D2D {
   ComPtr<IDCompositionTarget> target;
   ComPtr<IDCompositionVisual> visual;
   PtTextFormat pPreeditFormat;
+  PtTextFormat pPanelFormat;
   PtTextFormat pTextFormat;
   PtTextFormat pLabelFormat;
   PtTextFormat pCommentFormat;

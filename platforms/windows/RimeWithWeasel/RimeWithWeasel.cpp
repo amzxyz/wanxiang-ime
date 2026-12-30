@@ -571,7 +571,11 @@ bool RimeWithWeaselHandler::PanelAction(const PanelRequest& request,
   const RimePanelAction actions[] = {
       RIME_PANEL_SELECT_MAIN, RIME_PANEL_HIGHLIGHT, RIME_PANEL_SELECT_AUX,
       RIME_PANEL_PREVIOUS, RIME_PANEL_NEXT, RIME_PANEL_EMOJI,
-      RIME_PANEL_EXPAND, RIME_PANEL_COLLAPSE};
+      RIME_PANEL_EXPAND, RIME_PANEL_COLLAPSE,
+#ifdef RIME_EVO_EMOJI_GROUPS
+      RIME_PANEL_EMOJI_GROUP,
+#endif
+  };
   const auto command = static_cast<size_t>(request.command);
   if (command >= std::size(actions) ||
       !rime_api->panel_action(it->second.session_id, request.revision,
@@ -1153,6 +1157,13 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
       data.focused = panel->auxiliary_focus != 0;
       data.can_expand = panel->can_expand != 0;
       data.emoji = panel->emoji_open != 0;
+#ifdef RIME_EVO_EMOJI_GROUPS
+      if (data.emoji && RIME_STRUCT_HAS_MEMBER(*panel, panel->emoji_groups)) {
+        data.emoji_group = panel->emoji_group;
+        for (size_t i = 0; i < panel->num_emoji_groups; ++i)
+          data.emoji_groups.push_back(u8tow(panel->emoji_groups[i]));
+      }
+#endif
       data.align_end = session_status.style.auxiliary_end;
       for (size_t i = 0; i < panel->num_tips; ++i) {
         if (i) data.tips += L"  ";
@@ -1160,7 +1171,9 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
       }
       for (size_t i = 0; i < panel->num_aux; ++i) {
         const auto& word = panel->aux[i];
-        data.auxiliary.push_back({u8tow(word.text), u8tow(word.label),
+        const auto label = session_status.style.panel_shortcuts
+                               ? u8tow(word.label) : std::wstring();
+        data.auxiliary.push_back({u8tow(word.text), label,
                                   u8tow(word.comment), word.index});
       }
       has_candidates = panel->num_candidates != 0;
@@ -1288,10 +1301,6 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   body.append(L"config.inline_preedit=")
       .append(std::to_wstring((int)session_status.style.inline_preedit))
       .append(L"\n");
-  body.append(L"config.inline_candidate_anchor=")
-      .push_back(InlineCandidateAnchorWireValue(
-          session_status.style.inline_candidate_anchor));
-  body.push_back(L'\n');
 
   // style
   if (!session_status.__synced) {
@@ -1559,11 +1568,6 @@ void LoadWeaselUIStyle(RimeConfig* config,
                  style.candidate_abbreviate_length, 0, 0, _abs);
   _RimeGetBool(config, "style/inline_preedit", initialize,
                style.inline_preedit);
-  if (const auto* anchor = rime_api->config_get_cstring(
-          config, "style/inline_candidate_anchor")) {
-    if (const auto parsed = ParseInlineCandidateAnchor(anchor))
-      style.inline_candidate_anchor = *parsed;
-  }
   _RimeGetBool(config, "style/vertical_auto_reverse", initialize,
                style.vertical_auto_reverse);
   static constexpr Array<UIStyle::PreeditType, 3> _preeditArr = {

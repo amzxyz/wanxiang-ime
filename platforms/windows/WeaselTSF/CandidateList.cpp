@@ -184,6 +184,14 @@ STDMETHODIMP CCandidateList::GetSelectionStyle(
 STDMETHODIMP CCandidateList::OnKeyDown(WPARAM wParam,
                                        LPARAM lParam,
                                        BOOL* pIsEaten) {
+  // An integrated candidate UI may receive system keys instead of the TSF
+  // key sink. Use the same guarded path for its left-Alt shortcuts.
+  if (_pContextDocument && _ui && _ui->ctx().panel.numbered_slots() &&
+      (wParam == VK_MENU || wParam == VK_LMENU ||
+       (wParam >= '0' && wParam <= '9' &&
+        (KeyInfo(lParam).contextCode || (GetKeyState(VK_LMENU) & 0x8000))))) {
+    return _tsf->OnKeyDown(_pContextDocument, wParam, lParam, pIsEaten);
+  }
   *pIsEaten = TRUE;
   return S_OK;
 }
@@ -220,6 +228,21 @@ void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
 
 void CCandidateList::UpdateInputPosition(RECT const& rc) {
   _ui->UpdateInputPosition(rc);
+}
+
+bool CCandidateList::HasPanelInfo() const {
+  return _ui && _ui->ctx().panel.has_info();
+}
+
+const PanelData& CCandidateList::CurrentPanel() const {
+  return _ui->ctx().panel;
+}
+
+void CCandidateList::UpdateInlineOffset(int offset) {
+  if (!HasPanelInfo() || _ui->ctx().panel.inline_offset == offset)
+    return;
+  _ui->ctx().panel.inline_offset = offset;
+  _ui->Refresh();
 }
 
 void CCandidateList::Destroy() {
@@ -365,6 +388,7 @@ void CCandidateList::_MakeUIWindow() {
 
 void WeaselTSF::_UpdateUI(const Context& ctx, const Status& status) {
   _cand->UpdateUI(ctx, status);
+  _UpdatePanelKeys(status.composing ? &ctx.panel : nullptr);
 }
 
 void WeaselTSF::_StartUI() {
@@ -372,14 +396,17 @@ void WeaselTSF::_StartUI() {
 }
 
 void WeaselTSF::_EndUI() {
+  _UpdatePanelKeys(nullptr);
   _cand->EndUI();
 }
 
 void WeaselTSF::_ShowUI() {
   _cand->Show(TRUE);
+  _UpdatePanelKeys(_status.composing ? &_cand->CurrentPanel() : nullptr);
 }
 
 void WeaselTSF::_HideUI() {
+  _UpdatePanelKeys(nullptr);
   _cand->Show(FALSE);
 }
 

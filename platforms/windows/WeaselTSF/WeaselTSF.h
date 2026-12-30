@@ -177,7 +177,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
 
   BOOL _InitKeyEventSink();
   void _UninitKeyEventSink();
-  void _ProcessKeyEvent(ITfContext* context,
+  bool _ProcessKeyEvent(ITfContext* context,
                         WPARAM wParam,
                         LPARAM lParam,
                         BOOL* pfEaten);
@@ -185,8 +185,12 @@ class WeaselTSF : public ITfTextInputProcessorEx,
       ITfContext* context);
   void _InvalidateEditorContext(bool discontinuity);
 
-  BOOL _InitPreservedKey();
-  void _UninitPreservedKey();
+  void _UpdatePanelKeys(const weasel::PanelData* panel);
+  bool _SelectAuxiliaryKey(UINT key);
+  DWORD _registeredPanelKeys = 0;
+  size_t _numberedSlots = 0;
+  uint64_t _panelKeyRevision = 0;
+  UINT _lastPanelDigit = 0;
 
   BOOL _InitLanguageBar();
   void _UninitLanguageBar();
@@ -219,7 +223,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   bool _editorContextDirty = true;
   DWORD _dwTextEditSinkCookie, _dwTextLayoutSinkCookie;
   BYTE _lpbKeyState[256];
-  BOOL _fTestKeyDownPending, _fTestKeyUpPending;
+  WPARAM _pendingDownKey = 0, _pendingUpKey = 0;
 
   com_ptr<ITfContext> _pEditSessionContext;
   std::wstring _editSessionText;
@@ -249,8 +253,6 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _async_edit = false;
   BOOL _committed = false;
   BOOL _isToOpenClose = false;
-  weasel::InlineCandidateAnchor _inlineCandidateAnchor =
-      weasel::InlineCandidateAnchor::Auto;
   std::shared_ptr<weasel::Context> _pendingUIContext;
   weasel::Status _pendingUIStatus;
 };

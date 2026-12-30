@@ -1,6 +1,16 @@
 ﻿#include "stdafx.h"
 #include <KeyEvent.h>
 
+// Some hosts forward only WM_SYSKEYDOWN for the digit. Its context bit
+// tells us Alt is down even if the keyboard-state snapshot lags behind.
+bool IsLeftAltDigit(UINT vkey, KeyInfo info, const BYTE* keyState) {
+  constexpr BYTE down = 0x80;
+  return vkey >= '0' && vkey <= '9' && !info.isKeyUp &&
+         (info.contextCode || (keyState[VK_LMENU] & down)) &&
+         !((keyState[VK_RMENU] | keyState[VK_CONTROL] | keyState[VK_SHIFT] |
+            keyState[VK_LWIN] | keyState[VK_RWIN]) & down);
+}
+
 bool ConvertKeyEvent(UINT vkey,
                      KeyInfo kinfo,
                      const LPBYTE keyState,
@@ -39,14 +49,11 @@ bool ConvertKeyEvent(UINT vkey,
     result.mask ^= ibus::LOCK_MASK;
   }
 
-  if (vkey == VK_MENU && (kinfo.isExtended || (keyState[VK_RMENU] & KEY_DOWN))) {
-    result.keycode = ibus::Alt_R;
-    return true;
-  }
+  if (vkey == VK_MENU && (keyState[VK_RMENU] & KEY_DOWN))
+    vkey = VK_RMENU;
   // Use physical top-row keys only. Never reinterpret numeric keypad Alt codes.
-  if (vkey >= '0' && vkey <= '9' && (keyState[VK_LMENU] & KEY_DOWN) &&
-      !(keyState[VK_RMENU] & KEY_DOWN) && !(keyState[VK_CONTROL] & KEY_DOWN) &&
-      !(keyState[VK_SHIFT] & KEY_DOWN)) {
+  if (IsLeftAltDigit(vkey, kinfo, keyState)) {
+    result.mask |= ibus::ALT_MASK;
     result.keycode = vkey;
     return true;
   }

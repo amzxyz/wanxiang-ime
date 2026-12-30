@@ -188,6 +188,7 @@ object SettingsSearchIndex {
 
         /* 键盘 · 候选栏样式 */
         R.string.horizontal_candidate_style to "horizontal_candidate_style",
+        R.string.auxiliary_candidate_bar to "auxiliary_alignment",
         R.string.horizontal_candidate_overflow_scroll to
             "horizontal_candidate_overflow_scroll",
         R.string.highlight_first_candidate to "highlight_first_candidate",
@@ -817,6 +818,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.horizontal_candidate_style, P_INPUT,
             listOf("horizontal candidate", "候选栏样式", "候选宽度"),
+            route = keyboard(CANDIDATE)
+        ),
+        SettingsSearchEntry(
+            R.string.auxiliary_candidate_bar, P_INPUT,
+            listOf("auxiliary candidate", "辅助候选栏", "简码", "跟随编码", "尾部紧凑"),
             route = keyboard(CANDIDATE)
         ),
         SettingsSearchEntry(

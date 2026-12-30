@@ -60,6 +60,7 @@ enum InstallationCheck {
       try expect("你好", for: "nihao", in: id, using: rime)
     }
 
+    try checkEmojiPanel(session, using: rime)
     try checkBackspace(session, using: rime)
 
     let groups = RimePreferences.settings(schema: "wanxiang", session: session) ?? []
@@ -109,6 +110,40 @@ enum InstallationCheck {
     print("PASS: full pinyin, Natural Code, two live sessions, persisted single/multiple/boolean settings and separate English schema")
   }
 
+  private static func checkEmojiPanel(_ session: RimeSessionId, using rime: RimeApi_stdbool) throws {
+    DesktopPanel.configure(session, shortcuts: true)
+    defer { rime.clear_composition(session) }
+    try expect("你好", for: "nihao", in: session, using: rime)
+    guard let normal = DesktopPanel.read(session), normal.send(session, .emoji),
+          let palette = DesktopPanel.read(session), palette.showsLibrary,
+          let hands = palette.emojiGroups.firstIndex(of: "手势"), hands > 0 else {
+      throw Failure(message: "open the scheme emoji groups in the expanded panel")
+    }
+    try require(palette.expanded && !palette.focused && palette.auxiliary.isEmpty &&
+                palette.items.count == 3 * palette.columns, "emoji grid is separate from auxiliary candidates")
+    guard palette.send(session, .emojiGroup, hands), let hand = DesktopPanel.read(session),
+          hand.emojiGroup == hands, hand.first == 0, hand.send(session, .previous),
+          let previous = DesktopPanel.read(session), previous.emojiGroup == hands - 1,
+          previous.send(session, .next), let next = DesktopPanel.read(session),
+          next.emojiGroup == hands, next.first == 0, next.send(session, .emoji),
+          let restored = DesktopPanel.read(session) else {
+      throw Failure(message: "jump to a category and page across the boundary in both directions")
+    }
+    try require(!restored.emoji && restored.highlighted == normal.highlighted &&
+                restored.items.map(\.text) == normal.items.map(\.text), "restore the original candidate list")
+    guard restored.send(session, .emoji), rime.process_key(session, XK_Down, 0),
+          let secondRow = DesktopPanel.read(session), secondRow.showsLibrary,
+          secondRow.highlighted == secondRow.columns, secondRow.items.count > secondRow.columns + 1 else {
+      throw Failure(message: "navigate the second emoji row")
+    }
+    let wanted = secondRow.items[secondRow.columns + 1].text
+    var commit = RimeCommit.rimeStructInit()
+    try require(rime.process_key(session, XK_2, 0) && rime.get_commit(session, &commit),
+                "commit from the second emoji row using a number")
+    defer { _ = rime.free_commit(&commit) }
+    try require(commit.text.map { String(cString: $0) } == wanted, "number selects emoji before schema shortcuts")
+  }
+
   private static func checkBackspace(_ session: RimeSessionId, using rime: RimeApi_stdbool) throws {
     var guardState = WXBackspaceGuard()
     func press(_ key: Int32, repeating: Bool = false) -> Bool {
@@ -149,7 +184,7 @@ enum InstallationCheck {
     try require(model.options.isEmpty, "no settings fetched for collapsed cards")
     model.loadStatusChoices()
     let names = model.statusChoices.map(\.id)
-    try require(Set(names).count == names.count && names.contains("ascii_mode") && names.contains("emoji") &&
+    try require(Set(names).count == names.count && names.contains("ascii_mode") && names.contains("full_shape") && !names.contains("emoji") &&
                 names.contains("tone_display"), "status picker reads boolean and grouped scheme switches")
     model.expand(chinese, true)
     model.expand(english, true)

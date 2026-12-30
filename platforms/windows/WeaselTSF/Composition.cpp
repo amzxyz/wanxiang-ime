@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <utility>
 #include <WeaselDpi.h>
+#include <PanelGeometry.h>
 
 namespace {
 
@@ -230,7 +231,7 @@ void WeaselTSF::_EndComposition(com_ptr<ITfContext> pContext,
   com_ptr<ITfComposition> pComposition = _pComposition;
 
   if (endUI)
-    _cand->EndUI();
+    _EndUI();
   if ((pEditSession = new CEndCompositionEditSession(
            this, pContext, pComposition, clear)) != NULL) {
     pContext->RequestEditSession(_tfClientId, pEditSession,
@@ -247,13 +248,12 @@ class CGetTextExtentEditSession : public CEditSession {
                             com_ptr<ITfContextView> pContextView,
                             com_ptr<ITfComposition> pComposition,
                             bool enhanced_position,
-                            weasel::InlineCandidateAnchor anchor,
                             bool measure_end)
       : CEditSession(pTextService, pContext),
         _pContextView(pContextView),
         _pComposition(pComposition),
         _enhancedPosition(enhanced_position),
-        _anchor(anchor), _measureEnd(measure_end) {}
+        _measureEnd(measure_end) {}
 
   /* ITfEditSession */
   STDMETHODIMP DoEditSession(TfEditCookie ec);
@@ -262,7 +262,6 @@ class CGetTextExtentEditSession : public CEditSession {
   com_ptr<ITfContextView> _pContextView;
   com_ptr<ITfComposition> _pComposition;
   bool _enhancedPosition;
-  weasel::InlineCandidateAnchor _anchor;
   bool _measureEnd;
 };
 
@@ -273,7 +272,7 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
   const HWND window = GetEditorWindow(_pContextView);
   const HWND root = window ? GetAncestor(window, GA_ROOT) : nullptr;
   const RECT view = GetEditorBounds(_pContextView, root);
-  const auto update_position = [&](ITfRange* range) {
+  const auto update_position = [&](ITfRange* range, bool at_start) {
     RECT rect{};
     BOOL clipped = FALSE;
     if (_pContextView->GetTextExt(ec, range, &rect, &clipped) != S_OK ||
@@ -282,40 +281,32 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     rect = weasel::ToPhysicalScreenRect(root, rect);
     if (!IsCaretRect(rect, view))
       return false;
-    // Measure the full marked range's end, independently of the chosen
-    // candidate anchor. Unknown, clipped and wrapped ranges have no offset.
     int offset = 0;
-    if (_measureEnd && _pComposition) {
-      com_ptr<ITfRange> tail;
-      RECT end{};
-      if (_pComposition->GetRange(&tail) == S_OK && tail &&
-          SUCCEEDED(tail->Collapse(ec, TF_ANCHOR_END)) &&
-          _pContextView->GetTextExt(ec, tail, &end, &clipped) == S_OK && !clipped) {
-        end = weasel::ToPhysicalScreenRect(root, end);
-        if (IsCaretRect(end, view) && end.top < rect.bottom &&
-            end.bottom > rect.top && end.left >= rect.left)
-          offset = end.left - rect.left;
+    if (at_start && _measureEnd) {
+      com_ptr<ITfRange> all;
+      RECT full{};
+      if (_pComposition->GetRange(&all) == S_OK && all &&
+          _pContextView->GetTextExt(ec, all, &full, &clipped) == S_OK && !clipped) {
+        full = weasel::ToPhysicalScreenRect(root, full);
+        if (IsCaretRect(full, view))
+          offset = weasel::panel::InlineAdvance(rect, full);
       }
     }
     _pTextService->_SetCompositionPosition(rect, offset);
     return true;
   };
 
-  using Anchor = weasel::InlineCandidateAnchor;
-  const auto position_at_start = [&] {
-    com_ptr<ITfRange> range;
-    if (_pComposition->GetRange(&range) != S_OK || !range)
-      return false;
-    if (_anchor == Anchor::PreeditStart && SelectLeadingCharacter(range, ec) &&
-        update_position(range))
-      return true;
-    return SUCCEEDED(range->Collapse(ec, TF_ANCHOR_START)) &&
-           update_position(range);
-  };
+  com_ptr<ITfRange> start;
+  if (_pComposition->GetRange(&start) == S_OK && start) {
+    if (SelectLeadingCharacter(start, ec) && update_position(start, true))
+      return S_OK;
+    if (SUCCEEDED(start->Collapse(ec, TF_ANCHOR_START)) &&
+        update_position(start, true))
+      return S_OK;
+  }
 
-  if (_anchor != Anchor::Caret && position_at_start())
-    return S_OK;
-
+  // Hosts without usable composition geometry still need a visible menu.
+  // A selection or system caret can never authorize covering the editor.
   TF_SELECTION selection{};
   ULONG count = 0;
   if (_pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection,
@@ -323,12 +314,11 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
       count == 1) {
     com_ptr<ITfRange> caret;
     caret.Attach(selection.range);
-    const auto focus =
-        _anchor == Anchor::Caret && selection.style.ase == TF_AE_START
-            ? TF_ANCHOR_START
-            : TF_ANCHOR_END;
+    const auto focus = selection.style.ase == TF_AE_START
+                           ? TF_ANCHOR_START
+                           : TF_ANCHOR_END;
     if (caret && SUCCEEDED(caret->Collapse(ec, focus)) &&
-        update_position(caret))
+        update_position(caret, false))
       return S_OK;
   }
 
@@ -337,8 +327,6 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     _pTextService->_SetCompositionPosition(caret);
     return S_OK;
   }
-  if (_anchor == Anchor::Caret && position_at_start())
-    return S_OK;
 
   if (_enhancedPosition && !IsRectEmpty(&view)) {
     _pTextService->_SetCompositionPosition(
@@ -361,9 +349,10 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   com_ptr<CGetTextExtentEditSession> pEditSession;
   pEditSession.Attach(new CGetTextExtentEditSession(
       this, pContext, pContextView, _pComposition,
-      _cand->style().enhanced_position, _inlineCandidateAnchor,
-      _cand->style().inline_preedit && _pendingUIContext &&
-          _pendingUIContext->panel.has_info()));
+      _cand->style().enhanced_position,
+      _cand->style().inline_preedit &&
+          (_pendingUIContext ? _pendingUIContext->panel.has_info()
+                             : _cand->HasPanelInfo())));
   HRESULT result = E_FAIL;
   const HRESULT request = pContext->RequestEditSession(
       _tfClientId, pEditSession, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
@@ -374,10 +363,13 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
 }
 
 void WeaselTSF::_SetCompositionPosition(const RECT& rc, int inline_offset) {
-  if (_pendingUIContext)
+  const bool layout_only = !_pendingUIContext;
+  if (!layout_only)
     _pendingUIContext->panel.inline_offset = inline_offset;
   m_client.UpdateInputPosition(rc);
   _cand->UpdateInputPosition(rc);
+  if (layout_only)
+    _cand->UpdateInlineOffset(inline_offset);
   _FlushPendingUI();
 }
 
@@ -537,7 +529,7 @@ void WeaselTSF::_AbortComposition(bool clear) {
   } else {
     // The host may terminate the TSF composition before focus-loss cleanup.
     // End the candidate UI even when the composition pointer is already gone.
-    _cand->EndUI();
+    _EndUI();
   }
   _committed = TRUE;
   _cand->Destroy();

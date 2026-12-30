@@ -241,9 +241,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP\TestWanxiangAppDiscovery.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Test panel wire format and stale action fields
+      - name: Test TSF shortcuts, panel geometry and stale action fields
         run: |
-          cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /Iinclude test/TestPanelWire.cpp /Fo"$env:RUNNER_TEMP\TestPanelWire.obj" /Fe"$env:RUNNER_TEMP\TestPanelWire.exe"
+          cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /Iinclude /c WeaselTSF/KeyEvent.cpp /Fo"$env:RUNNER_TEMP\PanelKeyEvent.obj"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /Iinclude test/TestPanelWire.cpp "$env:RUNNER_TEMP\PanelKeyEvent.obj" /Fo"$env:RUNNER_TEMP\TestPanelWire.obj" /Fe"$env:RUNNER_TEMP\TestPanelWire.exe" /link user32.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP\TestPanelWire.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

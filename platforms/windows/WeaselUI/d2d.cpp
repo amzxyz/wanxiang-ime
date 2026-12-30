@@ -1,4 +1,5 @@
 #include "d2d.h"
+#include <PanelGeometry.h>
 #include <Dwmapi.h>
 #include <ShellScalingApi.h>
 #include <VersionHelpers.hpp>
@@ -201,7 +202,7 @@ void D2D::AttachWindow(HWND hwnd) {
 D2D::~D2D() {
   SafeReleaseAll(direct3dDevice, dxgiDevice, dxFactory, swapChain, d2Factory,
                  d2Device, dc, surface, bitmap, dcompDevice, target, visual,
-                 pPreeditFormat, pLabelFormat, pTextFormat, pCommentFormat,
+                 pPreeditFormat, pPanelFormat, pLabelFormat, pTextFormat, pCommentFormat,
                  m_pWriteFactory, m_pBrush);
   textFormatCache.clear();
 }
@@ -544,6 +545,8 @@ void D2D::InitFontFormats(const wstring& label_font_face,
           : DWRITE_WORD_WRAPPING_CHARACTER;
   pPreeditFormat =
       GetOrCreateTextFormat(font_face, font_point, wrapping_preedit);
+  pPanelFormat = GetOrCreateTextFormat(font_face, panel::AuxiliaryPoints(font_point),
+                                       DWRITE_WORD_WRAPPING_NO_WRAP);
   pTextFormat = GetOrCreateTextFormat(font_face, font_point, wrapping);
   pLabelFormat =
       GetOrCreateTextFormat(label_font_face, label_font_point, wrapping);
@@ -604,6 +607,7 @@ void D2D::InitDpiInfo() {
     textFormatCache.clear();
     textFormatCacheClock = 0;
     pPreeditFormat.Reset();
+    pPanelFormat.Reset();
     pTextFormat.Reset();
     pLabelFormat.Reset();
     pCommentFormat.Reset();

@@ -30,6 +30,11 @@ class BundleValidationTest(unittest.TestCase):
                 archive.writestr(name, b"" if name in empty else body)
         return zipfile.ZipFile(data)
 
+    def test_missing_emoji_library_rejected(self):
+        with self.archive(omit={"wanxiang_emoji.yaml"}) as archive:
+            with self.assertRaisesRegex(ValueError, "wanxiang_emoji.yaml"):
+                bundle.validate_zip(archive)
+
     def test_missing_charset_rejected(self):
         with self.archive(omit={"data/charset.txt"}) as archive:
             with self.assertRaisesRegex(ValueError, "data/charset.txt"):

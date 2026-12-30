@@ -341,6 +341,9 @@
     <string name="allow_ime_in_password_fields_summary">密碼欄位也交由 Rime 處理。在密碼欄位輸入時，使用者詞彙學習、輸入統計與語音輸入仍維持關閉。</string>
     <string name="space_bar_password_hint">（密碼輸入）</string>
     <string name="show_lang_switch_key">顯示方案切換鍵</string>
+    <string name="auxiliary_candidate_bar">輔助候選欄</string>
+    <string name="auxiliary_follow_composition">跟隨編碼</string>
+    <string name="auxiliary_compact_end">尾端緊湊</string>
     <string name="horizontal_candidate_style">橫向候選詞樣式</string>
     <string name="code_choice_settings">編碼篩選器</string>
     <string name="code_choice_display">篩選項目顯示</string>

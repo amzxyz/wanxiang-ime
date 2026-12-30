@@ -24,6 +24,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.text.buildSpannedString
 import org.fcitx.fcitx5.android.core.AuxiliaryTarget
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.bar.ContinuousCornerGeometry
 import org.fcitx.fcitx5.android.input.bar.PreeditShapeDrawable
@@ -41,6 +42,7 @@ open class PreeditUi(
     private val setupTextView: (TextView.() -> Unit)? = null,
     private val cardTopRadiusProvider: () -> Float = { 0f },
     private val preeditRadiusProvider: () -> Float = { 0f },
+    candidateSizeSp: (() -> Float)? = null,
     onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {},
     private val onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
 ) : Ui {
@@ -116,7 +118,8 @@ open class PreeditUi(
     private val downView = createTextView()
 
     private val statusView = createTextView()
-    private val strip = AuxiliaryStrip(ctx, theme, onAuxiliarySelected)
+    private val strip = AuxiliaryStrip(ctx, theme, candidateSizeSp, onAuxiliarySelected)
+    private val alignment by AppPrefs.getInstance().keyboard.auxiliaryAlignment
     private val editor = verticalLayout {
         add(statusView, lParams())
         add(upView, lParams())
@@ -129,6 +132,18 @@ open class PreeditUi(
             gravity = Gravity.CENTER_VERTICAL
             addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        var compactEnd = false
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (compactEnd && strip.visibility == VISIBLE) {
+                // Move the whole group, including its touch targets. The editor
+                // keeps its normal width and the strip keeps its own scroll range.
+                val dx = if (layoutDirection == LAYOUT_DIRECTION_RTL) -strip.left else width - strip.right
+                strip.offsetLeftAndRight(dx)
+            }
         }
 
         override fun measureChildWithMargins(
@@ -304,6 +319,13 @@ open class PreeditUi(
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
         strip.bind(inputPanel.auxiliary)
+        val compact = strip.visibility == View.VISIBLE && alignment == AuxiliaryAlignment.End
+        if (content.compactEnd != compact) {
+            content.compactEnd = compact
+            wrapper.layoutParams = wrapper.layoutParams.apply {
+                width = if (compact) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+        }
         val downString = inputPanel.auxDown.toSpannedString(activeBkg)
         val hasUp = upString.isNotEmpty()
         val hasDown = downString.isNotEmpty()

@@ -145,7 +145,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "haptic_on_keypress", "haptic_on_keyup", "sound_on_keypress", "custom_key_sound" -> R.drawable.ic_settings_feedback
                 "haptic_on_repeat" -> R.drawable.ic_baseline_rotate_right_24
                 "button_vibration_press_amplitude", "button_sound_volume", "tool_edit_buttons" -> R.drawable.ic_baseline_tune_24
-                "inline_suggestions", "horizontal_candidate_style", "expanded_candidate_style" -> R.drawable.ic_baseline_list_alt_24
+                "inline_suggestions", "horizontal_candidate_style", "auxiliary_alignment", "expanded_candidate_style" -> R.drawable.ic_baseline_list_alt_24
                 "toolbar_num_row_on_password" -> R.drawable.ic_settings_password
                 "highlight_first_candidate" -> R.drawable.ic_baseline_auto_awesome_24
                 "show_candidate_index_badge" -> R.drawable.ic_number_pad
@@ -408,7 +408,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "inline_suggestions", "toolbar_num_row_on_password",
             ),
             GROUP_CANDIDATE to setOf(
-                "horizontal_candidate_style", "horizontal_candidate_overflow_scroll",
+                "horizontal_candidate_style", "auxiliary_alignment", "horizontal_candidate_overflow_scroll",
                 "highlight_first_candidate", "show_candidate_index_badge",
                 "candidate_index_badge_position", "candidate_index_badge_content",
                 "expanded_candidate_style",

@@ -27,8 +27,6 @@ struct Style {
   int font_point = 12, label_font_point = 10, comment_font_point = 9;
   int max_width = 100, max_height = 100, spacing = 0, candidate_spacing = 0;
   Preedit preedit_type = COMPOSITION;
-  weasel::InlineCandidateAnchor inline_candidate_anchor =
-      weasel::InlineCandidateAnchor::Auto;
   Hover hover_type = NONE;
   Layout layout_type = LAYOUT_VERTICAL;
   int candidate_abbreviate_length = 20;
@@ -57,7 +55,6 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   after.overrides["auxiliary_alignment"] = "end";
   after.overrides["paging_on_scroll"] = "true";
   after.overrides["candidate_abbreviate_length"] = "0";
-  after.overrides["inline_candidate_anchor"] = "preedit_start";
   auto custom = theme::Parse(R"(
 patch:
   show_notifications/@0: full_shape
@@ -76,16 +73,6 @@ patch:
   assert(values["auxiliary_alignment"].as<std::string>() == "end");
   assert(values["paging_on_scroll"].as<bool>());
   assert(values["candidate_abbreviate_length"].as<int>() == 0);
-  assert(values["inline_candidate_anchor"].as<std::string>() ==
-         "preedit_start");
-  assert(!behavior::Valid("inline_candidate_anchor", "bottom"));
-  assert(weasel::ParseInlineCandidateAnchorWireValue(L"0") ==
-         weasel::InlineCandidateAnchor::Auto);
-  assert(weasel::ParseInlineCandidateAnchorWireValue(L"1") ==
-         weasel::InlineCandidateAnchor::PreeditStart);
-  assert(weasel::InlineCandidateAnchorWireValue(
-             weasel::InlineCandidateAnchor::Caret) == L'2');
-  assert(!weasel::ParseInlineCandidateAnchorWireValue(L"3"));
   assert(!theme::Member(values, "hover_type").IsDefined());
   assert(values["enhanced_position"].as<bool>());
   assert(values["future"].as<std::string>() == "yes");
@@ -106,6 +93,8 @@ patch:
   assert(!general::Valid(invalid));
   assert(!behavior::IsThemeBehavior("style/layout/spacing"));
   assert(behavior::IsThemeBehavior("style/inline_preedit"));
+  assert(!behavior::IsKey("inline_candidate_anchor"));
+  assert(!behavior::Valid("inline_candidate_anchor", "caret"));
 
   // Resolved theme and schema values can differ. An explicit personal override
   // wins for each; absent fields retain the resolved values.
@@ -115,12 +104,6 @@ patch:
   const auto decode = [](const std::string& str) { return std::wstring(str.begin(), str.end()); };
   const auto encode = [](const std::wstring& str) { return std::string(str.begin(), str.end()); };
   behavior::Apply(after.overrides, light, decode);
-  assert(light.inline_candidate_anchor ==
-         weasel::InlineCandidateAnchor::PreeditStart);
-  assert(behavior::Get(light, "inline_candidate_anchor", encode) ==
-         "preedit_start");
-  behavior::Apply({{"inline_candidate_anchor", "caret"}}, dark, decode);
-  assert(dark.inline_candidate_anchor == weasel::InlineCandidateAnchor::Caret);
   behavior::Apply(after.overrides, dark, decode);
   assert(light.inline_preedit && dark.inline_preedit);
   assert(light.paging_on_scroll && dark.paging_on_scroll);

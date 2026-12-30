@@ -786,9 +786,10 @@ private extension SquirrelInputController {
         panel.position = NSRect(origin: NSEvent.mouseLocation, size: .zero)
       }
       panel.auxiliaryOffset = 0
-      if inlinePreedit, let position, let end = rect(at: self.preedit.utf16.count),
-         abs(end.midY - position.midY) < position.height * 0.75 {
-        panel.auxiliaryOffset = max(0, end.minX - position.minX)
+      if inlinePreedit, panel.inlineAnchor == "preedit_start", !self.preedit.isEmpty,
+         let position, let end = rect(at: self.preedit.utf16.count),
+         abs(end.midY - position.midY) < position.height * 0.5, end.minX > position.minX {
+        panel.auxiliaryOffset = end.minX - position.minX
       }
       panel.inputController = self
       panel.update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels,

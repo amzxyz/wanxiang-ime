@@ -2,7 +2,6 @@
 
 #include <string>
 #include <PanelWire.h>
-#include <WeaselInlineCandidateAnchor.h>
 #include <vector>
 #include <boost/serialization/vector.hpp>
 #include <boost/serialization/string.hpp>
@@ -200,7 +199,6 @@ struct Status {
 struct Config {
   void reset() { *this = Config{}; }
   bool inline_preedit = false;
-  InlineCandidateAnchor inline_candidate_anchor = InlineCandidateAnchor::Auto;
 };
 
 struct UIStyle {
@@ -246,9 +244,6 @@ struct UIStyle {
   HoverType hover_type;
   AntiAliasMode antialias_mode;
   PreeditType preedit_type;
-  // This TSF preference travels in the config response, outside the style
-  // archive.
-  InlineCandidateAnchor inline_candidate_anchor = InlineCandidateAnchor::Auto;
   // custom icon settings
   std::wstring current_zhung_icon;
   std::wstring current_ascii_icon;

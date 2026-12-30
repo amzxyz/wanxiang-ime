@@ -9,7 +9,7 @@
 
 namespace weasel {
 enum class PanelCommand : unsigned {
-  Select, Highlight, Auxiliary, Previous, Next, Emoji, Expand, Collapse
+  Select, Highlight, Auxiliary, Previous, Next, Emoji, Expand, Collapse, EmojiGroup
 };
 
 struct PanelRequest {
@@ -31,7 +31,31 @@ struct PanelData {
   int inline_offset = 0;  // measured by the TSF client, never sent over IPC
   std::wstring tips;
   std::vector<PanelWord> auxiliary;
+  size_t emoji_group = 0;
+  std::vector<std::wstring> emoji_groups;
   bool has_info() const { return !tips.empty() || !auxiliary.empty(); }
+
+  // Empty labels mean pointer-only items. Only publish chords for slots the
+  // server actually numbered, including 0 when the tenth slot is available.
+  size_t numbered_slots() const {
+    if (!revision || emoji)
+      return 0;
+    size_t count = 0;
+    while (count < auxiliary.size() && count < 10 &&
+           auxiliary[count].label == std::to_wstring((count + 1) % 10))
+      ++count;
+    return count;
+  }
+
+  bool auxiliary_shortcut(unsigned key, PanelRequest& request) const {
+    if (key < '0' || key > '9')
+      return false;
+    const auto slot = (key - '0' + 9) % 10;
+    if (slot >= numbered_slots())
+      return false;
+    request = {revision, PanelCommand::Auxiliary, auxiliary[slot].index};
+    return true;
+  }
 };
 
 inline std::wstring EncodePanelRequest(const PanelRequest& r) {
@@ -45,7 +69,7 @@ inline bool DecodePanelRequest(const std::wstring& value, PanelRequest& r) {
   in.imbue(std::locale::classic());
   unsigned version, action;
   if (!(in >> version >> r.revision >> action >> r.index) || version != 1 ||
-      !r.revision || action > static_cast<unsigned>(PanelCommand::Collapse) ||
+      !r.revision || action > static_cast<unsigned>(PanelCommand::EmojiGroup) ||
       !in.eof()) return false;
   r.command = static_cast<PanelCommand>(action);
   return true;
@@ -92,6 +116,11 @@ inline std::wstring EncodePanel(const PanelData& p) {
     out << ' ' << item.index << ' ' << std::quoted(PanelField(item.text))
         << ' ' << std::quoted(PanelField(item.label))
         << ' ' << std::quoted(PanelField(item.comment));
+  if (p.emoji && !p.emoji_groups.empty()) {
+    out << ' ' << p.emoji_group << ' ' << p.emoji_groups.size();
+    for (const auto& name : p.emoji_groups)
+      out << ' ' << std::quoted(PanelField(name));
+  }
   return out.str();
 }
 
@@ -110,6 +139,16 @@ inline PanelData DecodePanel(const std::wstring& line) {
         !ReadPanelField(in, item.text) || !ReadPanelField(in, item.label) ||
         !ReadPanelField(in, item.comment)) return {};
     p.auxiliary.push_back(std::move(item));
+  }
+  if (p.emoji && in.peek() != std::wistream::traits_type::eof()) {
+    size_t groups;
+    if (!(in >> p.emoji_group >> groups) || p.emoji_group >= groups ||
+        groups > line.size()) return {};
+    for (size_t i = 0; i < groups; ++i) {
+      std::wstring name;
+      if (!ReadPanelField(in, name) || name.empty()) return {};
+      p.emoji_groups.push_back(std::move(name));
+    }
   }
   if (in.peek() != std::wistream::traits_type::eof()) return {};
   return p;

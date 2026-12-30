@@ -28,7 +28,7 @@ index be09b73..fd6bf8d 100644
  }
 
 diff --git a/src/rimecandidate.cpp b/src/rimecandidate.cpp
-index e339241..2ce02c5 100644
+index e339241..e2785ef 100644
 --- a/src/rimecandidate.cpp
 +++ b/src/rimecandidate.cpp
 @@ -36,8 +36,8 @@ void RimeCandidateWord::forget(RimeState *state) const {
@@ -42,7 +42,7 @@ index e339241..2ce02c5 100644
      setText(Text{candidate.text});
      if (candidate.comment && candidate.comment[0]) {
          setComment(Text{candidate.comment});
-@@ -46,14 +46,78 @@ RimeGlobalCandidateWord::RimeGlobalCandidateWord(RimeEngine *engine,
+@@ -46,14 +46,87 @@ RimeGlobalCandidateWord::RimeGlobalCandidateWord(RimeEngine *engine,
 
  void RimeGlobalCandidateWord::select(InputContext *inputContext) const {
      if (auto *state = engine_->state(inputContext)) {
@@ -96,6 +96,15 @@ index e339241..2ce02c5 100644
 +      revision_(panel.revision), hasPrev_(!auxiliary_ && panel.page_start != 0),
 +      hasNext_(!auxiliary_ && panel.has_next) {
 +    setActionable(this);
++#ifdef RIME_EVO_EMOJI_GROUPS
++    if (panel.emoji_open && RIME_STRUCT_HAS_MEMBER(panel, panel.emoji_groups)) {
++        emojiGroup_ = panel.emoji_group;
++        hasPrev_ = hasPrev_ || emojiGroup_ != 0;
++        for (size_t i = 0; i < panel.num_emoji_groups; ++i)
++            emojiGroups_.emplace_back(panel.emoji_groups[i]);
++        layout_ = CandidateLayoutHint::Horizontal;
++    }
++#endif
 +    if (!auxiliary_) {
 +        setPageable(this);
 +        if (!panel.expanded) {
@@ -121,7 +130,7 @@ index e339241..2ce02c5 100644
  RimeCandidateList::RimeCandidateList(RimeEngine *engine, InputContext *ic,
                                       const RimeContext &context)
      : engine_(engine), ic_(ic), hasPrev_(context.menu.page_no != 0),
-@@ -128,7 +192,7 @@ const CandidateWord &RimeCandidateList::candidateFromAll(int idx) const {
+@@ -128,7 +201,7 @@ const CandidateWord &RimeCandidateList::candidateFromAll(int idx) const {
          globalCandidateWords_.resize(index + 1);
      }
      globalCandidateWords_[index] =
@@ -130,7 +139,7 @@ index e339241..2ce02c5 100644
      api->candidate_list_end(&iter);
      return *globalCandidateWords_[index];
  }
-@@ -143,6 +207,18 @@ bool RimeCandidateList::hasAction(const CandidateWord & /*candidate*/) const {
+@@ -143,6 +216,22 @@ bool RimeCandidateList::hasAction(const CandidateWord & /*candidate*/) const {
  std::vector<CandidateAction>
  RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
      std::vector<CandidateAction> actions;
@@ -143,13 +152,17 @@ index e339241..2ce02c5 100644
 +    };
 +    if (hasMain_ && hasAuxiliary_) add(1, auxiliary_ ? "返回主候选" : "辅助候选");
 +    if (canExpand_) add(2, "展开或收起候选");
-+    if (hasMain_) add(3, "表情库");
-+    if (auxiliary_) return actions;
++    if (hasMain_) add(3, emojiGroups_.empty() ? "表情库" : "返回候选");
++    for (size_t i = 0; i < emojiGroups_.size(); ++i) {
++        auto name = (i == emojiGroup_ ? "✓ " : "") + emojiGroups_[i];
++        add(4 + static_cast<int>(i), name.c_str());
++    }
++    if (auxiliary_ || !emojiGroups_.empty()) return actions;
 +#endif
      CandidateAction action;
      action.setId(0);
      action.setText(_("Forget word"));
-@@ -151,6 +227,21 @@ RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
+@@ -151,6 +240,28 @@ RimeCandidateList::candidateActions(const CandidateWord & /*candidate*/) const {
  }
 
  void RimeCandidateList::triggerAction(const CandidateWord &candidate, int id) {
@@ -162,6 +175,13 @@ index e339241..2ce02c5 100644
 +                               0, revision_);
 +            return;
 +        }
++#ifdef RIME_EVO_EMOJI_GROUPS
++        if (!emojiGroups_.empty()) {
++            if (id >= 4 && static_cast<size_t>(id - 4) < emojiGroups_.size())
++                state->panelAction(RIME_PANEL_EMOJI_GROUP, id - 4, revision_);
++            return;
++        }
++#endif
 +        if (auto *word = dynamic_cast<const PanelWord *>(&candidate)) {
 +            if (!auxiliary_ && id == 0) word->forget(state);
 +            return;
@@ -171,7 +191,7 @@ index e339241..2ce02c5 100644
      if (id != 0) {
          return;
      }
-@@ -176,6 +267,9 @@ void RimeCandidateList::setGlobalCursorIndex(int index) {
+@@ -176,6 +287,9 @@ void RimeCandidateList::setGlobalCursorIndex(int index) {
          return;
      }
      auto *api = engine_->api();
@@ -182,7 +202,7 @@ index e339241..2ce02c5 100644
  }
  #endif
 diff --git a/src/rimecandidate.h b/src/rimecandidate.h
-index f3bc112..399ce7b 100644
+index f3bc112..7d4d33b 100644
 --- a/src/rimecandidate.h
 +++ b/src/rimecandidate.h
 @@ -32,7 +32,7 @@ private:
@@ -250,7 +270,7 @@ index f3bc112..399ce7b 100644
              throw std::invalid_argument("invalid index");
          }
      }
-@@ -110,6 +130,12 @@ private:
+@@ -110,6 +130,14 @@ private:
      RimeEngine *engine_;
      InputContext *ic_;
      std::vector<Text> labels_;
@@ -259,6 +279,8 @@ index f3bc112..399ce7b 100644
 +    bool canExpand_ = false;
 +    bool expanded_ = false;
 +    bool hasMain_ = false;
++    std::vector<std::string> emojiGroups_;
++    size_t emojiGroup_ = 0;
 +    uint64_t revision_ = 0;
      bool hasPrev_ = false;
      bool hasNext_ = false;
@@ -841,18 +863,22 @@ index a5e8920..5e9e196 100644
      RimeEngine *engine_;
  };
 diff --git a/src/rimestate.cpp b/src/rimestate.cpp
-index 1d18afe..910ef51 100644
+index 1d18afe..9dbaa51 100644
 --- a/src/rimestate.cpp
 +++ b/src/rimestate.cpp
-@@ -63,16 +63,30 @@ RimeSessionId RimeState::session(bool requestNewSession) {
+@@ -63,16 +63,34 @@ RimeSessionId RimeState::session(bool requestNewSession) {
          return 0;
      }
 
 +#ifdef RIME_EVO_PANEL
 +    auto *api = engine_->api();
 +    if (RIME_API_AVAILABLE(api, panel_action)) {
-+        api->configure_panel(session_->id(), RIME_PANEL_ENABLED |
-+            (*engine_->config().panelShortcuts ? RIME_PANEL_SHORTCUTS : 0));
++        int flags = RIME_PANEL_ENABLED;
++#ifdef RIME_EVO_EMOJI_GROUPS
++        flags |= RIME_PANEL_EMOJI_SINGLE_ROW;
++#endif
++        if (*engine_->config().panelShortcuts) flags |= RIME_PANEL_SHORTCUTS;
++        api->configure_panel(session_->id(), flags);
 +    }
 +#endif
      return session_->id();
@@ -876,7 +902,7 @@ index 1d18afe..910ef51 100644
 
  std::string RimeState::asciiModeName(bool abbrev) {
      std::string result = _("Latin Mode");
-@@ -172,6 +186,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+@@ -172,6 +190,9 @@ void RimeState::keyEvent(KeyEvent &event) {
          !event.isRelease()) {
          auto compose =
              engine_->instance()->processComposeString(&ic_, event.key().sym());
@@ -886,7 +912,7 @@ index 1d18afe..910ef51 100644
          if (!compose) {
              event.filterAndAccept();
              return;
-@@ -221,9 +238,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+@@ -221,9 +242,9 @@ void RimeState::keyEvent(KeyEvent &event) {
              clear();
          }
      } else {
@@ -899,7 +925,7 @@ index 1d18afe..910ef51 100644
              event.filterAndAccept();
          }
      }
-@@ -266,6 +283,49 @@ void RimeState::selectCandidate(InputContext *inputContext, int idx,
+@@ -266,6 +287,49 @@ void RimeState::selectCandidate(InputContext *inputContext, int idx,
      updateUI(inputContext);
  }
 
@@ -949,7 +975,7 @@ index 1d18afe..910ef51 100644
  void RimeState::deleteCandidate(int idx, bool global) {
      auto *api = engine_->api();
      if (api->is_maintenance_mode()) {
-@@ -413,6 +473,36 @@ void RimeState::updateUI(InputContext *ic) {
+@@ -413,6 +477,46 @@ void RimeState::updateUI(InputContext *ic) {
 
          updatePreedit(ic, context);
 
@@ -977,6 +1003,16 @@ index 1d18afe..910ef51 100644
 +                else
 +                    inputPanel.setAuxUp(Text("› " + info));
 +            }
++#ifdef RIME_EVO_EMOJI_GROUPS
++            if (view->emoji_open && RIME_STRUCT_HAS_MEMBER(*view, view->emoji_groups) &&
++                view->emoji_group < view->num_emoji_groups) {
++                std::string group = view->emoji_groups[view->emoji_group];
++                group += "  " + std::to_string(view->page_start / view->columns + 1);
++                if (!info.empty() && *engine_->config().auxiliaryAlignment == AuxiliaryAlignment::End)
++                    group += "  │  " + info;
++                inputPanel.setAuxDown(Text(group));
++            }
++#endif
 +            if (view->num_candidates || view->num_aux)
 +                inputPanel.setCandidateList(
 +                    std::make_unique<RimeCandidateList>(engine_, ic, *view));
@@ -986,7 +1022,7 @@ index 1d18afe..910ef51 100644
          if (context.menu.num_candidates) {
              ic->inputPanel().setCandidateList(
                  std::make_unique<RimeCandidateList>(engine_, ic, context));
-@@ -432,7 +522,10 @@ void RimeState::updateUI(InputContext *ic) {
+@@ -432,7 +536,10 @@ void RimeState::updateUI(InputContext *ic) {
      ic->updateUserInterface(UserInterfaceComponent::InputPanel);
  }
 

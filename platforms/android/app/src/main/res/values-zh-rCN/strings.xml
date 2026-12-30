@@ -395,6 +395,9 @@
     <string name="allow_ime_in_password_fields_summary">密码框也交给 Rime 处理；密码框内输入时，用户词学习、输入统计与语音输入仍然关闭。</string>
     <string name="space_bar_password_hint">（密码输入）</string>
     <string name="show_lang_switch_key">显示方案切换键</string>
+    <string name="auxiliary_candidate_bar">辅助候选栏</string>
+    <string name="auxiliary_follow_composition">跟随编码</string>
+    <string name="auxiliary_compact_end">尾部紧凑</string>
     <string name="horizontal_candidate_style">横向候选词样式</string>
     <string name="code_choice_settings">编码筛选器</string>
     <string name="code_choice_display">筛选项显示</string>

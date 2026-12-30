@@ -15,7 +15,7 @@ import zipfile
 SOURCE = Path(__file__).resolve().parents[1] / "manifests/wanxiang-scheme.json"
 REQUIRED = {"default.yaml", "wanxiang.schema.yaml", "wanxiang.dict.yaml",
             "aux_code.yaml", "wanxiang_algebra.yaml", "dicts/zi.dict.yaml",
-            "dicts/jichu.dict.yaml"}
+            "dicts/jichu.dict.yaml", "wanxiang_symbols.yaml", "wanxiang_emoji.yaml"}
 # Inputs of the default schema's native Rewrite compiler, not generated binaries.
 REWRITE_SOURCES = {"data/charset.txt", "data/emoji.txt", "data/abbrev.txt", "data/tips.txt",
                    "data/sentence.txt", "data/STPhrases.txt", "data/STCharacters.txt",

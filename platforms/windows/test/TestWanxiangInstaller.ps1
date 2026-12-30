@@ -1228,17 +1228,28 @@ function Assert-LiveCandidatePage($response, [int]$size, [int]$page) {
 function Get-LivePanel($response) {
     $line = [regex]::Match($response.Body, '(?m)^ctx\.panel=1 ([1-9]\d*) (\d+) (\d+) ([01]) ([01]) ([01]) ([01]) ([01]) (\d+) ')
     if (-not $line.Success) { throw 'Missing or malformed EVO input panel in the installed server response' }
+    $group = -1
+    if ($line.Groups[6].Value -eq '1') {
+        # In the library there are no auxiliary items between the quoted tips and the group index.
+        $fields = [regex]::Match($response.Body.Substring($line.Index + $line.Length), '^"(?:[^"\\\r\n]|\\.)*" (\d+) (\d+) ')
+        if (-not $fields.Success -or [int]$fields.Groups[1].Value -ge [int]$fields.Groups[2].Value) {
+            throw 'Missing or out-of-range emoji group'
+        }
+        $group = [int]$fields.Groups[1].Value
+    }
     [pscustomobject]@{
+        EmojiGroup = $group
         Revision = $line.Groups[1].Value
         Columns = [int]$line.Groups[2].Value
         First = [int]$line.Groups[3].Value
         Expanded = $line.Groups[4].Value -eq '1'
+        Focused = $line.Groups[5].Value -eq '1'
         Emoji = $line.Groups[6].Value -eq '1'
         AuxiliaryCount = [int]$line.Groups[9].Value
     }
 }
-function Invoke-LivePanelAction($pipe, $session, $panel, [int]$command) {
-    $request = "1 $($panel.Revision) $command 0"
+function Invoke-LivePanelAction($pipe, $session, $panel, [int]$command, [int]$index = 0) {
+    $request = "1 $($panel.Revision) $command $index"
     $reply = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
     if ($reply.Value -ne 1) { throw "The installed panel rejected command $command" }
     return (Get-LivePanel $reply)
@@ -1252,14 +1263,47 @@ function Test-LivePanelControls($pipe, $session, $initial) {
     $panel = Invoke-LivePanelAction $pipe $session $panel 3
     if ($panel.First -ne 0) { throw 'Previous did not restore the first page' }
     $panel = Invoke-LivePanelAction $pipe $session $panel 5
-    if (-not $panel.Emoji -or $panel.AuxiliaryCount -eq 0) { throw 'Emoji library did not open' }
+    if (-not $panel.Emoji -or -not $panel.Expanded -or $panel.AuxiliaryCount -ne 0 -or
+        $panel.EmojiGroup -ne 0 -or $panel.Columns -ne 8) { throw 'Expected the expanded emoji grid' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 4
+    if ($panel.First -ne 24 -or $panel.EmojiGroup -ne 0) { throw 'Emoji library did not page within the group' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 8 1
+    if ($panel.First -ne 0 -or $panel.EmojiGroup -ne 1) { throw 'Emoji tab did not jump to the group start' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 3
+    if ($panel.First -eq 0 -or $panel.EmojiGroup -ne 0) { throw 'Expected the last page of the previous group' }
+    $panel = Invoke-LivePanelAction $pipe $session $panel 4
+    if ($panel.First -ne 0 -or $panel.EmojiGroup -ne 1) { throw 'Expected the first page of the next group' }
     $panel = Invoke-LivePanelAction $pipe $session $panel 5
-    if ($panel.Emoji) { throw 'Emoji library did not close' }
+    if ($panel.Emoji -or $panel.Expanded -or $panel.First -ne 0 -or $panel.Columns -ne 6) { throw 'Emoji library did not restore the candidate page' }
     $panel = Invoke-LivePanelAction $pipe $session $panel 6
     if (-not $panel.Expanded) { throw 'Input panel did not expand' }
     $panel = Invoke-LivePanelAction $pipe $session $panel 7
     if ($panel.Expanded) { throw 'Input panel did not collapse' }
     Write-Host 'Verified live EVO panel paging, emoji library, expansion and collapse with the installed server.'
+}
+
+function Test-LivePanelSelection($pipe, $session) {
+    # The previous test left "ni" composing. Start from a known auxiliary match.
+    [void](Invoke-InputRequest $pipe 0x8004 0xff1b $session)
+    $normal = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 97 $session)
+    if ($normal.AuxiliaryCount -lt 1 -or $normal.Focused) { throw 'Missing numbered auxiliary items' }
+    $held = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 0xffe9 $session)
+    if (-not $held.Focused) { throw 'Left Alt did not show auxiliary numbers' }
+    $released = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 0x4000ffe9 $session)
+    if ($released.Focused) { throw 'Left Alt did not release the auxiliary row' }
+    # Exactly the shortcut request used when TSF delivers the chord without Alt-down.
+    $request = "1 $($released.Revision) 2 0"
+    $choice = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
+    if ($choice.Value -ne 1 -or $choice.Body -notmatch '(?m)^commit=😲\r?$') {
+        throw 'Auxiliary shortcut did not commit its first emoji'
+    }
+    $normal = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 97 $session)
+    $palette = Invoke-LivePanelAction $pipe $session $normal 5
+    $request = "1 $($palette.Revision) 0 0"
+    $choice = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
+    if ($choice.Body -notmatch '(?m)^commit=😀\r?$' -or $choice.Body -notmatch '(?m)^status\.composing=0\r?$') {
+        throw 'Emoji selection did not replace and clear the original composition'
+    }
 }
 
 function Set-LiveCandidatePageSize($pipe, [int]$size) {
@@ -1301,6 +1345,7 @@ function Check-LiveCandidatePageSize {
             Assert-LiveCandidatePage (Invoke-InputRequest $pipe 0x8010 0 $session) 1 1
             Set-LiveCandidatePageSize $pipe 6
             Assert-LiveCandidatePage (Invoke-InputRequest $pipe 0x800f 0 $session) 6 0
+            Test-LivePanelSelection $pipe $session
             if ((Invoke-InputRequest $pipe 0x8001 0 $session).Value -ne $session) {
                 throw 'Runtime page size change replaced the input session'
             }

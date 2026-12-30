@@ -1323,8 +1323,8 @@ private:
 
     QString generalChoiceLabel(const QString &value, const QString &fallback) const {
         static const QMap<QString, QString> labels{
-            {QStringLiteral("follow"), tr("跟随编辑区")},
-            {QStringLiteral("end"), tr("候选下方（由桌面面板定位）")},
+            {QStringLiteral("follow"), tr("跟随编码")},
+            {QStringLiteral("end"), tr("尾部紧凑（候选下方）")},
             {QStringLiteral("Do not show"), tr("关闭")},
             {QStringLiteral("Composing text"), tr("显示编辑文本")},
             {QStringLiteral("Commit preview"), tr("显示上屏预览")},
@@ -1409,7 +1409,7 @@ private:
         };
 
         addSettings(tr("预编辑"), {
-            {QStringLiteral("auxiliary_alignment"), tr("辅助区位置")},
+            {QStringLiteral("auxiliary_alignment"), tr("辅助候选栏")},
             {QStringLiteral("panel_shortcuts"), tr("左 Alt 辅助选词与展开")},
             {QStringLiteral("PreeditMode"), tr("输入框内的预编辑")},
             {QStringLiteral("PreeditCursorPositionAtBeginning"), tr("预编辑光标固定在开头")},

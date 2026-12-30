@@ -2,7 +2,10 @@
 package org.fcitx.fcitx5.android.input.preedit
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.Gravity
+import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,27 +20,54 @@ import splitties.dimensions.dp
 internal class AuxiliaryStrip(
     ctx: Context,
     private val theme: Theme,
+    private val candidateSizeSp: (() -> Float)?,
     private val select: (AuxiliaryTarget) -> Unit
-) : HorizontalScrollView(ctx) {
+) : LinearLayout(ctx) {
+    private val scroller = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
     private val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
     private var panel: AuxiliaryPanel? = null
     private var fontGeneration = FontProviders.fontGeneration
+    private var mainSize = 0f
 
     init {
-        isHorizontalScrollBarEnabled = false
+        gravity = Gravity.CENTER_VERTICAL
         visibility = GONE
-        addView(row, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        // The marker stays at the boundary even if the user scrolls the words.
+        // It is not part of the preedit, the selectable list or TalkBack order.
+        val marker = object : View(ctx) {
+            private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.blendARGB(theme.keyTextColor, theme.accentKeyBackgroundColor, 0.5f)
+                strokeWidth = 1.7f * resources.displayMetrics.density
+                strokeCap = Paint.Cap.ROUND
+            }
+
+            override fun onDraw(canvas: Canvas) {
+                val x = width / 2f
+                val y = height / 2f
+                val dx = dp(5) / 2f
+                val dy = dp(9) / 2f
+                canvas.drawLine(x - dx, y - dy, x + dx, y, ink)
+                canvas.drawLine(x - dx, y + dy, x + dx, y, ink)
+            }
+        }
+        marker.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(marker, dp(16), dp(20))
+        scroller.addView(row, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        addView(scroller, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
     fun bind(value: AuxiliaryPanel?) {
         val generation = FontProviders.fontGeneration
-        if (panel == value && fontGeneration == generation) return
+        val size = candidateSizeSp?.invoke()
+            ?: FontProviders.getFontSize("cand_font", FontProviders.DEFAULT_CANDIDATE_FONT_SIZE)
+        if (panel == value && fontGeneration == generation && mainSize == size) return
+        mainSize = size
         val resetScroll = panel?.candidates?.map { it.text } != value?.candidates?.map { it.text }
         panel = value
         fontGeneration = generation
         // A new revision invalidates every old touch target, including a finger still down.
         row.removeAllViews()
-        if (value == null) {
+        if (value == null || (value.tips.isEmpty() && value.candidates.isEmpty())) {
             visibility = GONE
             return
         }
@@ -54,14 +84,14 @@ internal class AuxiliaryStrip(
             })
         }
         visibility = VISIBLE
-        if (resetScroll) scrollTo(0, 0)
+        if (resetScroll) scroller.scrollTo(0, 0)
     }
 
     private fun label(value: String) = TextView(context).apply {
         text = value
         setTextColor(theme.keyTextColor)
-        textSize = FontProviders.getFontSize("preedit_font", 16f)
-        typeface = FontProviders.resolveTypeface("preedit_font", typeface)
+        textSize = (mainSize * 2f / 3f).coerceAtLeast(minOf(mainSize, 11f))
+        typeface = FontProviders.resolveTypeface("cand_font", typeface)
         setSingleLine()
         gravity = Gravity.CENTER
         minimumWidth = dp(36)

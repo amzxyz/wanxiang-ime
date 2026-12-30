@@ -19,8 +19,5 @@ void Configurator::Store(Deserializer::KeyType const& key,
     return;
   if (key[1] == L"inline_preedit") {
     config->inline_preedit = !value.empty() && value != L"0";
-  } else if (key[1] == L"inline_candidate_anchor") {
-    if (const auto anchor = ParseInlineCandidateAnchorWireValue(value))
-      config->inline_candidate_anchor = *anchor;
   }
 }

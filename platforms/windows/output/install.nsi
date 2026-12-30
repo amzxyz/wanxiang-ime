@@ -57,6 +57,7 @@ Page custom UserFolderPage UserFolderLeave
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\WanxiangDeployer.exe"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "下载语法模型"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION LaunchModelOnly
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowUpgradeNotice
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -295,6 +296,12 @@ scan_empty:
 empty_root:
   StrCpy $RootOK 1
 validate_done:
+FunctionEnd
+
+Function ShowUpgradeNotice
+  StrCmp $RegisteredRoot "" done
+  ${NSD_SetText} $mui.FinishPage.Text "万象拼音已更新。若仍显示旧版候选窗，请彻底退出并重新打开正在使用输入法的应用。"
+done:
 FunctionEnd
 
 Function DirectoryPagePre

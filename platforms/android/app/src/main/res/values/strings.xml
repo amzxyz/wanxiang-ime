@@ -407,6 +407,9 @@
     <string name="allow_ime_in_password_fields_summary">Hand password fields to Rime as well. While typing in a password field, user word learning, input statistics and voice input stay disabled.</string>
     <string name="space_bar_password_hint">(Password)</string>
     <string name="show_lang_switch_key">Show schema switch key</string>
+    <string name="auxiliary_candidate_bar">Auxiliary candidate bar</string>
+    <string name="auxiliary_follow_composition">Follow composition</string>
+    <string name="auxiliary_compact_end">Compact at end</string>
     <string name="horizontal_candidate_style">Horizontal candidate style</string>
     <string name="code_choice_settings">Code selector</string>
     <string name="code_choice_display">Filter label display</string>
