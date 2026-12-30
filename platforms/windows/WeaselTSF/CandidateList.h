@@ -48,7 +48,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
 
   /* Update */
   void UpdateUI(const weasel::Context& ctx, const weasel::Status& status);
-  void UpdateInputPosition(RECT const& rc);
+  void UpdateInputPosition(const RECT& rc, const RECT& editor);
   bool HasPanelInfo() const;
   const weasel::PanelData& CurrentPanel() const;
   void UpdateInlineOffset(int offset);

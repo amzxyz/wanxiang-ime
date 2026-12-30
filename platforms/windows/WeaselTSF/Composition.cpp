@@ -27,12 +27,21 @@ HWND GetEditorWindow(ITfContextView* view) {
 RECT GetEditorBounds(ITfContextView* view, HWND root) {
   RECT bounds{};
   if (view->GetScreenExt(&bounds) == S_OK && !IsRectEmpty(&bounds))
-    return weasel::ToPhysicalScreenRect(root, bounds);
+    bounds = weasel::ToPhysicalScreenRect(root, bounds);
+  else
+    bounds = {};
 
   weasel::ThreadDpiAwarenessScope dpi_scope;
-  bounds = {};
-  if (root && !IsIconic(root))
-    GetWindowRect(root, &bounds);
+  RECT client{};
+  POINT origin{};
+  if (root && !IsIconic(root) && GetClientRect(root, &client) &&
+      !IsRectEmpty(&client) && ClientToScreen(root, &origin)) {
+    OffsetRect(&client, origin.x, origin.y);
+    RECT visible{};
+    if (!IsRectEmpty(&bounds) && IntersectRect(&visible, &client, &bounds))
+      return visible;
+    return client;
+  }
   return bounds;
 }
 
@@ -292,7 +301,7 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
           offset = weasel::panel::InlineAdvance(rect, full);
       }
     }
-    _pTextService->_SetCompositionPosition(rect, offset);
+    _pTextService->_SetCompositionPosition(rect, view, offset);
     return true;
   };
 
@@ -324,13 +333,13 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
 
   const RECT caret = GetWindowCaret(window, root);
   if (IsCaretRect(caret, view)) {
-    _pTextService->_SetCompositionPosition(caret);
+    _pTextService->_SetCompositionPosition(caret, view);
     return S_OK;
   }
 
   if (_enhancedPosition && !IsRectEmpty(&view)) {
     _pTextService->_SetCompositionPosition(
-        {view.left, view.top, view.left, view.top});
+        {view.left, view.top, view.left, view.top}, view);
   } else {
     // This host cannot supply an anchor yet. Keep candidates usable, and
     // let the existing layout-change notification retry the position.
@@ -362,12 +371,13 @@ BOOL WeaselTSF::_UpdateCompositionWindow(com_ptr<ITfContext> pContext) {
   return FALSE;
 }
 
-void WeaselTSF::_SetCompositionPosition(const RECT& rc, int inline_offset) {
+void WeaselTSF::_SetCompositionPosition(const RECT& rc, const RECT& editor,
+                                        int inline_offset) {
   const bool layout_only = !_pendingUIContext;
   if (!layout_only)
     _pendingUIContext->panel.inline_offset = inline_offset;
   m_client.UpdateInputPosition(rc);
-  _cand->UpdateInputPosition(rc);
+  _cand->UpdateInputPosition(rc, editor);
   if (layout_only)
     _cand->UpdateInlineOffset(inline_offset);
   _FlushPendingUI();

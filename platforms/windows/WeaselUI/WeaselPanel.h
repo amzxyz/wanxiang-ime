@@ -21,7 +21,7 @@ class WeaselPanel {
     if (!m_current_full_icon.empty())
       DestroyIcon(m_iconFull);
   }
-  void MoveTo(RECT rc);
+  void MoveTo(const RECT& rc, const RECT& editor);
   void Refresh();
   void RepositionPreview();
 
@@ -82,6 +82,7 @@ class WeaselPanel {
   void _ClearTimers();
 
   RECT m_inputPos{0, 0, 0, 0};
+  RECT m_editorBounds{};  // TSF client only, in physical screen coordinates
   CPoint m_lastCursorPos = {-1, -1};
 
   Context& m_ctx;
@@ -138,7 +139,7 @@ class WeaselPanel {
   std::optional<PanelRequest> m_panelPress;
   int m_offsety_panel = 0;
   CRect _PanelRect(const PanelItem& item) const;
-  void _LayoutPanel();
+  void _LayoutPanel(int available);
   void _DrawPanel();
   std::optional<PanelRequest> _HitPanel(CPoint point);
   void _PanelOverflow(size_t from, uint64_t revision);

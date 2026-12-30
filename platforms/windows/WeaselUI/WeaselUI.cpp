@@ -47,9 +47,9 @@ UI::~UI() {
 BOOL UI::IsShown() const {
   return pimpl_ && pimpl_->IsShown();
 }
-void UI::UpdateInputPosition(RECT const& rc) {
+void UI::UpdateInputPosition(const RECT& rc, const RECT& editor) {
   if (pimpl_ && pimpl_->panel.IsWindow()) {
-    pimpl_->panel.MoveTo(rc);
+    pimpl_->panel.MoveTo(rc, editor);
   }
 }
 void UI::Update(const Context& ctx, const Status& status) {

@@ -41,7 +41,7 @@ class UI {
   // Reattach an undragged preview window to its parent dialog.
   void RepositionPreview();
   // 置输入焦点位置（光标跟随时移动候选窗）但不重绘
-  void UpdateInputPosition(RECT const& rc);
+  void UpdateInputPosition(const RECT& rc, const RECT& editor = {});
   // 更新界面显示内容
   void Update(Context const& ctx, Status const& status);
   Context& ctx() { return ctx_; }

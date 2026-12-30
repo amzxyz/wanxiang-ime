@@ -6,6 +6,7 @@
 #include <PanelRegion.h>
 #include <KeyEvent.h>
 #pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "d2d1.lib")
 #endif
 
 int main() {
@@ -14,6 +15,46 @@ int main() {
   static_assert(panel::AuxiliaryPoints(22) == 15);
   static_assert(panel::AuxiliaryPoints(6) <= 6);
   struct Bounds { long left, top, right, bottom; };
+  for (int dpi : {96, 120, 144, 168, 192, 288}) {
+    const int header = 27 * dpi / 96;
+    for (int padding : {0, 2, 17}) {
+      const int plain = panel::InlineTop(250, padding, 0);
+      const int joined = panel::InlineTop(250, padding, header);
+      assert(joined + padding + header == 250);
+      assert(joined + padding + header == plain + padding);
+    }
+  }
+  {
+    const Bounds work{-1920, 0, 0, 1040};
+    const Bounds caret{-110, 570, -109, 592};
+    const auto view = panel::EditorArea(work, Bounds{-770, 100, -90, 600}, caret);
+    assert(panel::ClampLeft(work, view, 470, -116) == -560);
+    assert(panel::ClampLeft(work, view, 470, -900) == -770);
+    assert(panel::ClampLeft(work, view, 680, -116) == -770);
+    assert(panel::ClampLeft(work, view, 720, -116) == -720);
+    // Even though there is space on the screen below the document, flip
+    // above its final line. Keep the row anchored when the shelf changes.
+    for (int height : {48, 76, 200}) {
+      const auto last = panel::PlaceVertically(work, view, height, 592, 564 - height, false);
+      assert(last.above && last.top + height == 564);
+      const auto first = panel::PlaceVertically(work, view, height, 124, 94 - height, true);
+      assert(!first.above && first.top == 124);
+    }
+    const Bounds field{-700, 565, -90, 598};
+    const auto outside = panel::PlaceVertically(work, field, 80, 592, 484, false);
+    assert(!outside.above && outside.top == 592);
+    assert(panel::ClampLeft(work, field, 450, -115) == -540);
+    assert(panel::EditorArea(work, Bounds{}, caret).left == work.left);
+    assert(panel::EditorArea(work, Bounds{-850, 0, -500, 900}, caret).right == 0);
+    const auto clipped = panel::EditorArea(work, Bounds{-420, 110, 170, 1200}, caret);
+    assert(clipped.right == work.right && clipped.bottom == work.bottom);
+    // A live window resize shouldn't leave the panel at its old X position.
+    for (int width = 800; width >= 300; --width) {
+      const Bounds resized{-900, 50, -900 + width, 700};
+      const int x = panel::ClampLeft(work, resized, 300, -625);
+      assert(x >= resized.left && x + 300 <= resized.right);
+    }
+  }
   for (int scale : {1, 2, 3}) {
     const Bounds first{-400, 50, -400 + 10 * scale, 50 + 20 * scale};
     Bounds full = first;
@@ -63,12 +104,29 @@ int main() {
       state[mod] = 0;
     }
   }
+  Microsoft::WRL::ComPtr<ID2D1Factory> factory;
+  assert(SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                                    factory.GetAddressOf())));
   for (int height : {54, 270}) {  // horizontal row and vertical list
     const RECT body{0, 28, 600, 28 + height};
     for (int left : {54, 320}) {  // follow composition and compact end
       const RECT shelf{left, 0, 600, 28};
+      Microsoft::WRL::ComPtr<ID2D1PathGeometry> outline;
+      assert(SUCCEEDED(panel::CreateOutline(factory.Get(), shelf, body, 12, .5f, outline)));
+      const auto inside = [&](float x, float y) {
+        BOOL hit = FALSE;
+        assert(SUCCEEDED(outline->FillContainsPoint({x, y}, nullptr, .05f, &hit)));
+        return hit != FALSE;
+      };
+      assert(!inside(left + 1.f, 1.f) && inside(left + 1.f, 14.5f));
+      assert(!inside(left + 2.f, 5.f) && inside(left + 5.f, 5.f));
+      assert(inside(595, 28) && inside(25, 33) && !inside(25, 25));
       HRGN shape = panel::CreateRegion(shelf, body, 12);
       assert(shape);
+      for (int y = 0; y < 28; ++y)
+        for (int x = left; x < left + 16; ++x)
+          if (inside(x + .5f, y + .5f))
+            assert(PtInRegion(shape, x, y));
       assert(!PtInRegion(shape, left - 1, 14));  // editor receives the click
       assert(!PtInRegion(shape, left, 0));       // rounded entry
       assert(PtInRegion(shape, left + 9, 14));   // marker

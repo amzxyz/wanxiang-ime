@@ -30,6 +30,56 @@ int InlineAdvance(const Rect& first, const Rect& full) {
   return static_cast<int>(full.right - first.left);
 }
 
+// The content rectangle includes neither shadow nor border padding. Anchor
+// the same edge of the candidate body with or without an inline header.
+constexpr int InlineTop(int textBottom, int contentTop, int headerHeight) {
+  return textBottom - contentTop - headerHeight;
+}
+
+// GetScreenExt may report a stale view, a single-line field, or a window
+// spanning multiple displays. Work entirely in physical screen coordinates.
+template <class Rect>
+Rect EditorArea(Rect work, const Rect& editor, const Rect& caret) {
+  const Rect clipped{(std::max)(work.left, editor.left),
+                     (std::max)(work.top, editor.top),
+                     (std::min)(work.right, editor.right),
+                     (std::min)(work.bottom, editor.bottom)};
+  if (clipped.left >= clipped.right || clipped.top >= clipped.bottom ||
+      caret.left < clipped.left || caret.left >= clipped.right ||
+      caret.bottom <= clipped.top || caret.top >= clipped.bottom)
+    return work;
+  return clipped;
+}
+
+// Keep the horizontal constraint even for a single-line field. The panel
+// must fit to stay inside the editor, e.g. an unbreakable word may be wider.
+template <class Rect>
+int ClampLeft(const Rect& work, const Rect& editor, int width, int x) {
+  const auto& area = width <= editor.right - editor.left ? editor : work;
+  const int left = area.left;
+  const int right = area.right - width;
+  return std::clamp(x, left, (std::max)(left, right));
+}
+
+struct Placement {
+  int top;
+  bool above;
+};
+
+template <class Rect>
+Placement PlaceVertically(const Rect& work, const Rect& editor, int height,
+                          int below, int above, bool preferAbove) {
+  const auto fits = [height](const Rect& area, int y) {
+    return y >= area.top && y + height <= area.bottom;
+  };
+  // Only use the monitor if neither side fits inside the text view. Don't
+  // clamp onto the line being edited just to stay within a single-line field.
+  const auto& area = fits(editor, below) || fits(editor, above) ? editor : work;
+  const int top = area.top, bottom = area.bottom - height;
+  const bool flip = (preferAbove && fits(area, above)) || below > bottom;
+  return {std::clamp(flip ? above : below, top, (std::max)(top, bottom)), flip};
+}
+
 // Only the upper part may share a line with application text. Check the
 // *clamped* horizontal position, not the requested one, on narrow monitors.
 inline bool CanAttach(int advance, int start, int gap, int windowX, int windowY,

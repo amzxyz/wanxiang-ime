@@ -123,7 +123,8 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   BOOL _IsComposing();
   BOOL _IsCurrentComposition(ITfComposition* pComposition);
   void _SetComposition(com_ptr<ITfComposition> pComposition);
-  void _SetCompositionPosition(const RECT& rc, int inline_offset = 0);
+  void _SetCompositionPosition(const RECT& rc, const RECT& editor,
+                               int inline_offset = 0);
   BOOL _UpdateCompositionWindow(com_ptr<ITfContext> pContext);
   // Publish UI data after the composition position has been updated.
   void _FlushPendingUI();
