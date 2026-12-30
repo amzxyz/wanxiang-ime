@@ -112,6 +112,35 @@ class WebDavConfigTest {
     }
 
     @Test
+    fun relativePathOfAcceptsAnyEquivalentEscapingOfTheRoot() {
+        // The second form is what Apache mod_dav returns for each folder.
+        for ((folder, href) in listOf(
+            "me@example.com" to "/dav/me@example.com/",
+            "~me" to "/dav/~me/",
+            "rime(备份)" to "/dav/rime(%e5%a4%87%e4%bb%bd)/",
+            "a+b" to "/dav/a+b/"
+        )) {
+            val config = WebDavConfig("https://example.com/dav/", folder, "", "")
+            for (root in listOf(href, URI(config.rootUrl).rawPath, "https://example.com$href")) {
+                assertEquals(root, "Desk/zc.userdb.tsv", config.relativePathOf(root + "Desk/zc.userdb.tsv"))
+                assertEquals(root, "Desk", config.relativePathOf(root + "Desk/"))
+                assertNull(root, config.relativePathOf(root))
+            }
+        }
+    }
+
+    @Test
+    fun relativePathOfOnlyMatchesWholeRootSegments() {
+        val config = WebDavConfig("https://example.com/dav/", "sync", "", "")
+        assertNull(config.relativePathOf("/dav/sync2/a.txt"))
+        assertNull(config.relativePathOf("/dav%2Fsync/a.txt"))
+        assertNull(config.relativePathOf("dav/sync/a.txt"))
+        val origin = WebDavConfig("https://example.com/", "", "", "")
+        assertEquals("sync/a.txt", origin.relativePathOf("/sync/a.txt"))
+        assertNull(origin.relativePathOf("/"))
+    }
+
+    @Test
     fun relativePathOfRejectsTraversalAndEncodedSeparators() {
         val config = WebDavConfig("https://example.com/dav/", "sync", "", "")
         assertNull(config.relativePathOf("/dav/sync/../private.txt"))
