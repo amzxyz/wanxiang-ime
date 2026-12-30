@@ -55,6 +55,32 @@ class WebDavClientTest {
         }
     }
 
+    @Test
+    fun listingFindsSnapshotsWhenTheServerEscapesTheRootDifferently() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    when (requireNotNull(request.path).replace("%40", "@")) {
+                        "/me@example.com/" -> listing(
+                            "/me@example.com/" to true,
+                            "/me@example.com/Desk/" to true
+                        )
+                        "/me@example.com/Desk/" -> listing(
+                            "/me@example.com/Desk/" to true,
+                            "/me@example.com/Desk/zc.userdb.tsv" to false
+                        )
+                        else -> MockResponse().setResponseCode(404)
+                    }
+            }
+            server.start()
+            val config = WebDavConfig(server.url("/").toString(), "me@example.com", "", "")
+            assertEquals(
+                listOf("Desk/zc.userdb.tsv"),
+                WebDavClient(config).listSnapshots().map { it.path }
+            )
+        }
+    }
+
     private fun listing(vararg entries: Pair<String, Boolean>): MockResponse {
         val responses = entries.joinToString("") { (path, directory) ->
             val type = if (directory) "<D:collection/>" else ""

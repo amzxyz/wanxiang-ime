@@ -60,18 +60,17 @@ data class WebDavConfig(
         if (href.isBlank()) return null
         val rawPath = runCatching { URI(href).rawPath }.getOrNull()
             ?: href.substringBefore('?').substringBefore('#')
-        val root = rootPath
-        val normalizedPath = normalizePercentEncoding(rawPath)
-        val normalizedRoot = normalizePercentEncoding(root)
-        if (!normalizedPath.startsWith(normalizedRoot)) return null
-        val raw = normalizedPath.removePrefix(normalizedRoot).trimEnd('/')
-        if (raw.isEmpty()) return null
-        return decodePath(raw)
+        if (!rawPath.startsWith('/')) return null
+        // Servers choose which characters to escape, so `@` and `%40` name the same directory.
+        // Decoded segments never contain a separator, which keeps the prefix check exact.
+        val path = decodePath(rawPath.removePrefix("/").trimEnd('/')) ?: return null
+        val rawRoot = rootPath.trim('/')
+        if (rawRoot.isEmpty()) return path
+        val root = decodePath(rawRoot) ?: return null
+        return if (path.startsWith("$root/")) path.removePrefix("$root/") else null
     }
 
     companion object {
-        private val encodedOctet = Regex("%[0-9a-fA-F]{2}")
-
         internal fun decodePath(raw: String): String? {
             val rawSegments = raw.split('/')
             if (rawSegments.any(String::isEmpty)) return null
@@ -88,10 +87,6 @@ data class WebDavConfig(
             }
             return decodedSegments.joinToString("/")
         }
-
-        /** Hex digits in percent escapes are case-insensitive; URL path characters are not. */
-        private fun normalizePercentEncoding(path: String): String =
-            encodedOctet.replace(path) { it.value.uppercase(Locale.ROOT) }
 
         /** Percent-encodes every path segment, keeping `/` as separator. */
         fun encodePath(path: String): String = path.split('/')
