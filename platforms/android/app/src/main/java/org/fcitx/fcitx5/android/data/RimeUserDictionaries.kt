@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.data
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -23,6 +24,8 @@ enum class RimeUserDictionaryOperation(val nativeCode: Int) {
 internal object RimeUserDictionaryFiles {
     const val SNAPSHOT_SUFFIX = ".userdb.tsv"
     private const val DB_SUFFIX = ".userdb"
+    private const val HEADER_LIMIT = 64 * 1024
+    private const val RECORD_COUNT = "#@/record_count\t"
     private val reserved = Regex("CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(?:COM|LPT)[1-9¹²³]")
 
     fun validSyncId(id: String): Boolean =
@@ -52,6 +55,26 @@ internal object RimeUserDictionaryFiles {
 
     fun isSyncSnapshotPath(path: String): Boolean =
         validSyncId(path.substringBefore('/', "")) && isSyncSnapshotName(path.substringAfter('/'))
+
+    /** Read the leading part of [input] and require the header of a complete EVO snapshot. */
+    fun readSnapshotHeader(input: InputStream): ByteArray {
+        val buffer = ByteArray(HEADER_LIMIT)
+        var size = 0
+        while (size < buffer.size) {
+            val read = input.read(buffer, size, buffer.size - size)
+            if (read < 0) break
+            size += read
+        }
+        // The last piece has no line ending and may be cut off, so it never counts.
+        val lines = String(buffer, 0, size, Charsets.ISO_8859_1).split('\n').dropLast(1)
+            .map { it.removeSuffix("\r") }
+            .takeWhile { it.isEmpty() || it.startsWith('#') }
+        val count = lines.lastOrNull { it.startsWith(RECORD_COUNT) }?.removePrefix(RECORD_COUNT)
+        if ("#@/db_type\tuserdb" !in lines || count.isNullOrEmpty() || count.any { it !in '0'..'9' }) {
+            throw IOException("Not a complete user dictionary snapshot")
+        }
+        return buffer.copyOf(size)
+    }
 
     private fun isSyncSnapshotName(name: String): Boolean =
         name.endsWith(SNAPSHOT_SUFFIX) && !name.startsWith('.') &&

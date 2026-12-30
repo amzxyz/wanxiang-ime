@@ -165,7 +165,10 @@ class WebDavClientTest {
     fun completedDownloadAtomicallyReplacesExistingFile() {
         MockWebServer().use { server ->
             server.start()
-            server.enqueue(MockResponse().setBody("complete snapshot"))
+            // Longer than the header buffer, so the remaining body is copied as well.
+            val snapshot = "#@/db_name\tzc\r\n#@/db_type\tuserdb\r\n#@/record_count\t9000\r\n" +
+                "ni hao\t\u4f60\u597d\tc=1 d=1 t=1\r\n".repeat(9000)
+            server.enqueue(MockResponse().setBody(snapshot))
             val root = Files.createTempDirectory("webdav-download-test").toFile()
             try {
                 val target = File(root, "snapshot.txt").apply { writeText("previous snapshot") }
@@ -173,8 +176,42 @@ class WebDavClientTest {
 
                 WebDavClient(config).download("snapshot.txt", target, root)
 
-                assertEquals("complete snapshot", target.readText())
+                assertEquals(snapshot, target.readText())
                 assertEquals(listOf("snapshot.txt"), root.listFiles()?.map { it.name })
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun successfulResponseWithoutSnapshotHeaderPreservesExistingFile() {
+        val type = "#@/db_type\tuserdb\n"
+        val count = "#@/record_count\t0\n"
+        val invalid = listOf(
+            "",
+            "<!DOCTYPE html><html><body>Sign in</body></html>\n",
+            type,
+            count,
+            type + "#@/record_count\tmany\n",
+            type + "#@/record_count\t0",
+            "word\tcode\tc=1\n" + type + count
+        )
+        MockWebServer().use { server ->
+            server.start()
+            val root = Files.createTempDirectory("webdav-download-test").toFile()
+            try {
+                val target = File(root, "zc.userdb.tsv").apply { writeText("previous snapshot") }
+                val config = WebDavConfig(server.url("/dav/").toString(), "sync", "", "")
+                invalid.forEach { body ->
+                    server.enqueue(MockResponse().setBody(body))
+                    val result = runCatching {
+                        WebDavClient(config).download("zc.userdb.tsv", target, root)
+                    }
+                    assertTrue("Accepted: $body", result.isFailure)
+                    assertEquals("previous snapshot", target.readText())
+                    assertEquals(listOf("zc.userdb.tsv"), root.listFiles()?.map { it.name })
+                }
             } finally {
                 root.deleteRecursively()
             }
