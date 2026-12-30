@@ -1365,6 +1365,61 @@ function Check-LiveCandidatePageSize {
     Write-Host 'Verified live native candidate pages 6 -> 10 -> 1 -> 6 and pagination, without a restart or custom patch.'
 }
 
+# The full preview must pair each word with its own comment on every expanded row.
+function Check-ExpandedPreviewComments {
+    $custom = Join-Path (Split-Path $build -Parent) 'weasel.custom.yaml'
+    if (Test-Path -LiteralPath $custom) { throw 'Unexpected weasel.custom.yaml before the preview test' }
+    $deployer = Join-Path $root 'WanxiangDeployer.exe'
+    try {
+        [IO.File]::WriteAllText($custom, "patch:`n  style/preedit_type: preview_all`n  style/inline_preedit: false`n")
+        Run-Silent $deployer '/deploy-ui'
+        [void](Wait-ServiceReady)
+        $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $servicePipeName,
+            [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
+        try {
+            $pipe.Connect(1000)
+            $pipe.ReadMode = [IO.Pipes.PipeTransmissionMode]::Message
+            $text = [string]::Join([string][char]10, @('action=session',
+                'session.client_app=wanxiang-preview-ci.exe', 'session.client_type=tsf',
+                'session.caps_lock=0', '.', '')) + [char]0
+            $session = (Invoke-InputRequest $pipe 0x8002 0 0 ([Text.Encoding]::Unicode.GetBytes($text))).Value
+            if ($session -eq 0) { throw 'Could not create an input session for the preview test' }
+            $hints = $false
+            try {
+                [void](Invoke-InputRequest $pipe 0x8004 110 $session)
+                [void](Invoke-InputRequest $pipe 0x8004 105 $session)
+                # Ctrl+A toggles auxiliary code comments in the Wanxiang scheme.
+                $reply = Invoke-InputRequest $pipe 0x8004 0x40061 $session
+                $hints = $true
+                $panel = Invoke-LivePanelAction $pipe $session (Get-LivePanel $reply) 6
+                if (-not $panel.Expanded -or $panel.Columns -ne 6) { throw 'Expected an expanded panel of six columns' }
+                $request = "1 $($panel.Revision) 1 7"
+                $reply = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
+                $archive = [regex]::Match($reply.Body, '(?m)^ctx\.cand=([^\r\n]+)')
+                $preview = [regex]::Match($reply.Body, '(?m)^ctx\.preedit=([^\r\n]+)')
+                if ($reply.Value -ne 1 -or -not $archive.Success -or -not $preview.Success) {
+                    throw 'Could not highlight a candidate on the second row'
+                }
+                Write-Host "Second row preview: $($preview.Groups[1].Value)"
+                $files = @('archive', 'preview') | ForEach-Object { Join-Path $env:RUNNER_TEMP "wanxiang-row-$_.bin" }
+                [IO.File]::WriteAllBytes($files[0], [Text.Encoding]::Unicode.GetBytes($archive.Groups[1].Value))
+                [IO.File]::WriteAllBytes($files[1], [Text.Encoding]::Unicode.GetBytes($preview.Groups[1].Value))
+                & $CandidateVerifier $files[0] 18 0 $files[1] 6
+                if ($LASTEXITCODE -ne 0) { throw 'Full preview comments do not match the highlighted row' }
+            } finally {
+                # The scheme remembers this switch, so restore it for later checks.
+                if ($hints) { [void](Invoke-InputRequest $pipe 0x8004 0x40061 $session) }
+                [void](Invoke-InputRequest $pipe 0x8003 0 $session)
+            }
+        } finally { $pipe.Dispose() }
+    } finally {
+        Remove-Item -LiteralPath $custom -Force -ErrorAction SilentlyContinue
+        Run-Silent $deployer '/deploy-ui'
+    }
+    [void](Wait-ServiceReady)
+    Write-Host 'Verified full preview comments on an expanded row.'
+}
+
 function Wait-ServiceReady([uint32]$differentFrom = 0, [int]$seconds = 90) {
     $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
     $lastState = 'Service window not found'
@@ -1723,6 +1778,7 @@ try {
     Test-InputSession -CommitWord
     Check-UserDictionarySnapshots
     Check-ServiceRestartAndMenuDeploy
+    Check-ExpandedPreviewComments
     Check-GuiSubsystemAndHeadlessDeployment
     Check-ResourceManagement
     if (-not (Test-Path (Join-Path $build '.wanxiang-deployed'))) {
