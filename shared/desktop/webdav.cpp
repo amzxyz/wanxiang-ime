@@ -292,9 +292,14 @@ string sync(Client &client, const fs::path &user, const fs::path &state) {
     int downloads = 0, uploads = 0;
     size_t count = 0;
     std::set<string> unique;
+    // Save after every file so a later failure cannot lose finished transfers.
     auto remember = [&](const string &key, const string &tag, const string &hash) {
         versions[key]["tag"] = tag;
         versions[key]["hash"] = hash;
+        YAML::Node saved;
+        saved["key"] = identity;
+        saved["versions"] = versions;
+        write(cache, YAML::Dump(saved));
     };
     // A device only owns its own directory. Never mirror deletes or forward a
     // foreign snapshot. Peer data is merged by EVO after the transfer.
@@ -392,10 +397,6 @@ string sync(Client &client, const fs::path &user, const fs::path &state) {
         remember(key, sent.tag, hash);
         ++uploads;
     }
-    YAML::Node saved;
-    saved["key"] = identity;
-    saved["versions"] = versions;
-    write(cache, YAML::Dump(saved));
     return "{\"downloaded\":" + std::to_string(downloads) + ",\"uploaded\":" + std::to_string(uploads) +
            "}";
 }
