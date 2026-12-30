@@ -117,5 +117,29 @@ int wmain(int argc, wchar_t** argv) {
   }
   if (!sync(1, 0) || imports != 1)
     return 5;
+
+  // Stop after the first of two uploads. Its record must survive, so later
+  // changes to both dictionaries are ordinary uploads instead of conflicts.
+  const auto second = windows.parent_path() / L"second.userdb.tsv";
+  {
+    std::ofstream output(second, std::ios::binary);
+    output << kHeader << "# second\n";
+    assert(output.good());
+  }
+  const auto append = [](const fs::path& path, const char* line) {
+    std::ofstream output(path, std::ios::binary | std::ios::app);
+    output << line;
+    assert(output.good());
+  };
+  append(windows, "# pending\n");
+  Outcome interrupted;
+  if (SyncSnapshots(settings, root, state, L"Windows+1", apply, interrupted,
+                    [&] { return interrupted.uploaded == 1; }) ||
+      interrupted.uploaded != 1 || interrupted.error.empty())
+    return 6;
+  append(second, "# later\n");
+  append(windows, "# later\n");
+  if (!sync(2, 0) || !sync(0, 0) || imports != 1)
+    return 7;
   return 0;
 }
