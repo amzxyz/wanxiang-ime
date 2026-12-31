@@ -33,6 +33,9 @@ import java.util.concurrent.TimeUnit
 object SyncClient {
     class StaleClipboardContentException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+    /** Retrying cannot help: the server no longer has usable data, or it exceeds the size limit. */
+    private class UnavailableDataException(message: String) : IOException(message)
+
     enum class ServerBackend {
         SYNCCLIPBOARD,
         ONECLIP,
@@ -290,7 +293,14 @@ object SyncClient {
             return fetchResult(null, revision)
         }
 
-        val data = downloadDetails(context, serverUrl, username, pass, partialData, downloadDirUri)
+        val data = try {
+            downloadDetails(context, serverUrl, username, pass, partialData, downloadDirUri)
+        } catch (e: UnavailableDataException) {
+            // Failing here would also block history and uploads. Keep the old revision, so the
+            // item is still picked up if its file appears later.
+            Log.w(TAG, "[Pull] Current clipboard data is unavailable: ${e.message}")
+            return fetchResult(null, lastRevision)
+        }
         val revision = newEtag?.let { REVISION_ETAG_PREFIX + it } ?: buildRevisionToken(data)
         return fetchResult(data, revision)
     }
@@ -388,21 +398,27 @@ object SyncClient {
                 if (preDownloadFilter?.invoke(metadata) == false) {
                     continue
                 }
-                add(
-                    if (record.hasData) {
-                        downloadSyncClipboardHistoryData(
-                            context = context,
-                            serverUrl = serverUrl,
-                            username = username,
-                            pass = pass,
-                            record = record,
-                            metadata = metadata,
-                            downloadDirUri = downloadDirUri
-                        )
-                    } else {
-                        metadata
-                    }
-                )
+                if (!record.hasData) {
+                    add(metadata)
+                    continue
+                }
+                val item = try {
+                    downloadSyncClipboardHistoryData(
+                        context = context,
+                        serverUrl = serverUrl,
+                        username = username,
+                        pass = pass,
+                        record = record,
+                        metadata = metadata,
+                        downloadDirUri = downloadDirUri
+                    )
+                } catch (e: UnavailableDataException) {
+                    // One broken record must not keep the cursor from passing it: every later
+                    // item would stay unreachable and earlier files would be downloaded again.
+                    Log.w(TAG, "[Pull] Skipping history record without usable data: ${e.message}")
+                    continue
+                }
+                add(item)
             }
         }
         return FetchResult(items, encodeSyncClipboardHistoryCursor(nextCursor))
@@ -611,6 +627,7 @@ object SyncClient {
         var newData = data
 
         client.newCall(fileReq).execute().use { response ->
+            response.requireData()
             if (!response.isSuccessful) throw IOException("Failed to download file: $response")
             val bytes = response.bodyBytesAtMost(MAX_TRANSFER_BYTES)
 
@@ -1286,6 +1303,7 @@ object SyncClient {
             .build()
 
         client.newCall(request).execute().use { response ->
+            response.requireData()
             if (!response.isSuccessful) {
                 throw IOException("Failed to download SyncClipboard history data: ${response.code} ${response.message}")
             }
@@ -1458,11 +1476,16 @@ object SyncClient {
             if (read <= 0) break
             total += read
             if (total > limit) {
-                throw IOException("Payload exceeds ${limit / (1024 * 1024)}MB")
+                throw UnavailableDataException("Payload exceeds ${limit / (1024 * 1024)}MB")
             }
             buffer.write(chunk, 0, read)
         }
         return buffer.toByteArray()
+    }
+
+    /** 404: the record or its file is gone; 422: SyncClipboard's stored data is damaged. */
+    private fun Response.requireData() {
+        if (code == 404 || code == 422) throw UnavailableDataException("HTTP $code for ${request.url.encodedPath}")
     }
 
     /**
@@ -1472,7 +1495,7 @@ object SyncClient {
         val body = this.body ?: throw IOException("Response has no body")
         val declared = body.contentLength()
         if (declared > limit) {
-            throw IOException("Response body of $declared bytes exceeds ${limit / (1024 * 1024)}MB")
+            throw UnavailableDataException("Response body of $declared bytes exceeds ${limit / (1024 * 1024)}MB")
         }
         return body.byteStream().readAtMost(limit)
     }
