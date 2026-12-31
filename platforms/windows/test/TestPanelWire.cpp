@@ -146,6 +146,15 @@ int main() {
   assert(!PtInRegion(split, 30, 14) && !PtInRegion(split, 78, 30));
   assert(!PtInRegion(split, 300, 60));
   DeleteObject(split);
+  // A horizontal list can extend past both ends of the independent strip.
+  for (int left : {64, 440}) {
+    HRGN row = panel::CreateRegion({left, 0, left + 200, 28}, {0, 32, 640, 86}, 10);
+    assert(row && PtInRegion(row, left + 60, 14));
+    assert(!PtInRegion(row, left - 1, 14) && !PtInRegion(row, left + 201, 14));
+    assert(!PtInRegion(row, left + 60, 30));
+    assert(PtInRegion(row, 22, 55) && PtInRegion(row, 615, 55));
+    DeleteObject(row);
+  }
 #endif
   PanelData p;
   p.revision = (uint64_t{1} << 46) + 7;
