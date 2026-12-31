@@ -187,6 +187,37 @@ void HorizontalLayout::DoLayout() {
       }
     }
     height = mintop_of_rows[row_cnt] + height_of_rows[row_cnt] - offsetY;
+    // Keep engine row/column indices intact. Reserve the mark in every cell
+    // so changing focus cannot shift the text or any following column.
+    if (panel.expanded) {
+      const int cols = MIN(candidates_count, static_cast<int>(panel.columns));
+      std::vector<int> widths(cols, 0), starts(cols, offsetX + real_margin_x);
+      int pitch = static_cast<int>(54 * _pD2D->m_dpiScaleLayout);
+      const int gap = _style.candidate_spacing;
+      for (int i = 0; i < candidates_count; ++i) {
+        const int col = i % cols;
+        const int span = base_offset + _candidateRects[i].right -
+                         _candidateLabelRects[i].left;
+        widths[col] = MAX(widths[col], span);
+        pitch = MAX(pitch, _candidateRects[i].Height() + gap);
+      }
+      for (int col = 1; col < cols; ++col)
+        starts[col] = starts[col - 1] + widths[col - 1] + gap;
+      max_width_of_rows = starts.back() + widths.back();
+      const int first = mintop_of_rows[0];
+      for (int i = 0; i < candidates_count; ++i) {
+        const int col = i % cols;
+        auto& cell = _candidateRects[i];
+        const int top = first + (i / cols) * pitch;
+        const int dx = starts[col] + base_offset - _candidateLabelRects[i].left;
+        const int dy = top - cell.top + (pitch - gap - cell.Height()) / 2;
+        _candidateLabelRects[i].OffsetRect(dx, dy);
+        _candidateTextRects[i].OffsetRect(dx, dy);
+        _candidateCommentRects[i].OffsetRect(dx, dy);
+        cell.SetRect(starts[col], top, starts[col] + widths[col], top + pitch - gap);
+      }
+      height = _candidateRects[candidates_count - 1].bottom - offsetY;
+    }
     width = MAX(width, max_width_of_rows);
   } else {
     // Only laid-out preedit or auxiliary text contributes trailing spacing.
@@ -204,7 +235,7 @@ void HorizontalLayout::DoLayout() {
     width = MAX(width, _style.min_width);
     height = MAX(height, _style.min_height);
   }
-  if (candidates_count && !palette) {
+  if (candidates_count && !palette && !panel.expanded) {
     for (auto i = 0; i < candidates_count && i < MAX_CANDIDATES_COUNT; ++i) {
       // make rightest candidate's rect right the same for better look
       if ((i < candidates_count - 1 &&
