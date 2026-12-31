@@ -246,7 +246,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             } ?: run {
                 val insertedEntry = clbDb.withTransaction {
                     val rowId = clbDao.insert(normalizedEntry)
-                    removeOutdated()
+                    removeOutdated(rowId.toInt())
                     // new entry can be deleted immediately if clipboard limit == 0
                     clbDao.get(rowId) ?: normalizedEntry
                 }
@@ -645,22 +645,27 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
-    private suspend fun removeOutdated() {
+    /**
+     * [insertedId] 是刚写入的条目。远程条目带的是对端时间，可能早于已有的全部记录，
+     * 清理时始终视为最近一条，避免刚收到就被删除。
+     */
+    private suspend fun removeOutdated(insertedId: Int? = null) {
         var deletedAny = false
-        // 只取 id：旧实现把三类条目的完整 ClipboardEntry 全读出来再排序求保留集，
-        // 每次插入的成本都随历史规模线性增长（含长文本载荷的整对象物化）。
-        // 保留规则完全不变——仍是"按 id 保留最大的 limit 条"，见 trimOutdatedEntries。
+        // 只取 id，避免每次插入都把全部条目（含长文本载荷）读成完整的 ClipboardEntry。
         deletedAny = trimOutdatedEntries(
             clbDao.findUnpinnedTextEntryIdsBySource(ClipboardEntry.SOURCE_LOCAL),
-            localLimitPref.getValue()
+            localLimitPref.getValue(),
+            insertedId
         ) || deletedAny
         deletedAny = trimOutdatedEntries(
             clbDao.findUnpinnedTextEntryIdsBySource(ClipboardEntry.SOURCE_REMOTE),
-            remoteLimitPref.getValue()
+            remoteLimitPref.getValue(),
+            insertedId
         ) || deletedAny
         deletedAny = trimOutdatedEntries(
             clbDao.findUnpinnedMediaEntryIds(),
-            mediaLimitPref.getValue()
+            mediaLimitPref.getValue(),
+            insertedId
         ) || deletedAny
         if (deletedAny) {
             updateItemCount()
@@ -668,24 +673,19 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     }
 
     /**
-     * 按 id 裁剪一类条目，保留 id 最大的 [limit] 条。
+     * 裁剪一类条目，保留最近使用的 [limit] 条。
      *
-     * 与旧实现 `entries.sortedBy { it.id }.takeLast(limit)` 等价：DAO 的 id 查询不保证顺序，
-     * 所以这里自己排序——排 IntArray 比排一堆实体对象便宜得多，也不物化任何文本载荷。
-     * 数量未超限时**不做任何写操作**（与旧实现一致，避免每次插入都触发一次无害但多余的写）。
+     * [recentFirst] 由 DAO 按最近使用时间从新到旧给出，与列表的显示顺序一致。重复复制和点击粘贴
+     * 只更新时间、不改变 id，因此不能按 id 判断新旧。数量未超限时不做任何写操作。
      */
-    private suspend fun trimOutdatedEntries(entryIds: IntArray, limit: Int): Boolean {
+    private suspend fun trimOutdatedEntries(recentFirst: IntArray, limit: Int, insertedId: Int?): Boolean {
         val keep = limit.coerceAtLeast(0)
-        if (entryIds.size <= keep) {
+        if (recentFirst.size <= keep) {
             return false
         }
-        val ascending = entryIds.sortedArray()
-        // 升序后取前 (size - keep) 个即为待删的"较旧"部分
-        val toDelete = IntArray(ascending.size - keep) { ascending[it] }
-        if (toDelete.isEmpty()) {
-            return false
-        }
-        toDelete.toList().chunked(ID_BATCH_SIZE).forEach { clbDao.deleteHistoryIds(it) }
+        // sortedByDescending 是稳定排序，其余条目的先后不变。
+        val toDelete = recentFirst.sortedByDescending { it == insertedId }.drop(keep)
+        toDelete.chunked(ID_BATCH_SIZE).forEach { clbDao.deleteHistoryIds(it) }
         return true
     }
 

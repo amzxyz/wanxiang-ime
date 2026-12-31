@@ -21,6 +21,7 @@ private const val FAVORITES = "folderId<>0 AND deleted=0 AND (:folderId IS NULL 
 private const val SEARCH_TEXT =
     "(text LIKE '%' || :query || '%' ESCAPE '\\' OR originalText LIKE '%' || :query || '%' ESCAPE '\\')"
 private const val ORDER = "ORDER BY pinned DESC, timestamp DESC, id DESC"
+private const val RECENT_FIRST = "ORDER BY timestamp DESC, id DESC"
 
 @Dao
 interface ClipboardDao {
@@ -79,10 +80,10 @@ interface ClipboardDao {
     @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $HISTORY_CATEGORY AND (:skipPinned=0 OR pinned=0)")
     suspend fun historyToDelete(category: String, skipPinned: Boolean): List<ClipboardEntry>
 
-    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND source=:source AND pinned=0 AND NOT $MEDIA")
+    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND source=:source AND pinned=0 AND NOT $MEDIA $RECENT_FIRST")
     suspend fun findUnpinnedTextEntryIdsBySource(source: String): IntArray
 
-    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND pinned=0 AND $MEDIA")
+    @Query("SELECT id FROM $CLIPBOARD WHERE $HISTORY AND pinned=0 AND $MEDIA $RECENT_FIRST")
     suspend fun findUnpinnedMediaEntryIds(): IntArray
 
     @Query("SELECT * FROM $CLIPBOARD WHERE $HISTORY AND $MEDIA")
