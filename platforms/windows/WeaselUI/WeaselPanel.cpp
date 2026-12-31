@@ -1528,19 +1528,37 @@ void WeaselPanel::_Reposition() {
     below = panel::InlineTop(anchor.bottom, contentTop, 0);
   const int sharedY =
       panel::InlineTop(anchor.bottom, contentTop, m_panelInfo.Height());
-  x = panel::ClampLeft(info.rcWork, view, window.Width(), x);
+  const LONG desiredX = x;
+  x = panel::ClampLeft(info.rcWork, view, window.Width(), desiredX);
   const bool keepAbove = m_sticky && above >= view.top;
-  const bool attach = m_inlineIndent > 0 && !keepAbove &&
-      panel::CanAttach(m_ctx.panel.inline_offset, anchor.left, DPI_SCALE(8),
-                       x, sharedY, window.Height(), m_panelInfo.left,
-                       view.top, view.bottom);
-  const bool attached = _SetInlineShape(attach);
-  if (attached)
-    below = sharedY;
-  const auto placement = panel::PlaceVertically(
-      info.rcWork, view, window.Height(), below, above, m_sticky && !attached);
+  // A single-line editor describes its text viewport, not the usable
+  // popup area. Keep the marked range clear, even after horizontal clamping.
+  const auto fits = [&](LONG left, const RECT& area) {
+    return panel::CanAttach(m_ctx.panel.inline_offset, anchor.left, DPI_SCALE(8),
+                            left, sharedY, window.Height(), m_panelInfo.left,
+                            area.top, area.bottom);
+  };
+  bool shareLine = false;
+  if (m_inlineIndent > 0 && !keepAbove) {
+    shareLine = fits(x, view);
+    if (!shareLine) {
+      const LONG screenX = panel::ClampLeft(info.rcWork, info.rcWork,
+                                            window.Width(), desiredX);
+      if (fits(screenX, info.rcWork)) {
+        x = screenX;
+        shareLine = true;
+      }
+    }
+  }
+  // The cutout belongs to the layout, including when a monitor edge forces
+  // the popup below the line. Never share the line if clipping failed.
+  const bool shaped = _SetInlineShape(m_inlineIndent > 0);
+  const auto placement = shareLine && shaped
+      ? panel::Placement{sharedY, false}
+      : panel::PlaceVertically(info.rcWork, view, window.Height(), below,
+                               above, m_sticky);
   m_sticky = placement.above;
-  m_istorepos = m_sticky && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
+  m_istorepos = m_sticky && !shaped && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
                 m_style.layout_type == UIStyle::LAYOUT_VERTICAL;
   SetWindowPos(m_hWnd, HWND_TOPMOST, x, placement.top, 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
