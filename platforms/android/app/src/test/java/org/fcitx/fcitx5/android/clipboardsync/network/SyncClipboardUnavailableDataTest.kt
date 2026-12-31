@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
@@ -91,6 +92,7 @@ class SyncClipboardUnavailableDataTest {
         assertNull("$name: ${result.exceptionOrNull()}", result.exceptionOrNull())
         assertTrue(name, result.getOrThrow().items.isEmpty())
         assertEquals(name, revision, result.getOrThrow().revision)
+        assertFalse(ShadowLog.getLogs().any { it.msg?.contains("broken.bin") == true })
         server.records = listOf(text("later", 5))
         assertEquals(name, listOf("later"), fetch(url, result.getOrThrow().revision).items.map { it.text })
     }

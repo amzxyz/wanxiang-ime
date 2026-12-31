@@ -91,6 +91,21 @@ class SymbolPanelBackspaceTest {
         assertEquals(5, editor.deleted)
     }
 
+    @Test fun aNewHoldRightAfterATapClearsTheCodeCanDeleteText() {
+        val editor = Editor(codeLength = 1)
+        withBackspace(editor) { touch ->
+            touch(MotionEvent.ACTION_DOWN)
+            idle(50)
+            touch(MotionEvent.ACTION_UP)
+            idle(30)
+            touch(MotionEvent.ACTION_DOWN)
+            idle(CustomGestureView.longPressDelay + 500L)
+            touch(MotionEvent.ACTION_UP)
+        }
+        assertTrue(editor.deleted > 0)
+        assertEquals(0, editor.consumed)
+    }
+
     @Test fun aHoldStopsAtTheCodeBoundaryAndLaterTapsDeleteText() {
         val editor = Editor(codeLength = 2)
         withBackspace(editor) { touch ->

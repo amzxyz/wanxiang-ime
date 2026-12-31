@@ -23,10 +23,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
@@ -116,9 +118,20 @@ class ClipCascadeUploadQueueTest {
             ByteArray(ClipCascadePayloadBudget.DEFAULT.maxOutgoingBinaryBytes.toInt() + 1)))
     )
 
-    @Test fun oversizedTextDoesNotBlockLaterUploads() = assertLaterTextIsSent(
-        "x".repeat(ClipCascadePayloadBudget.DEFAULT.maxPayloadBytes.toInt() + 1)
-    )
+    @Test fun oversizedTextIsSkippedWithoutLoggingItsContents() {
+        val marker = "private-clipboard-text"
+        assertLaterTextIsSent(marker + "x".repeat(ClipCascadePayloadBudget.DEFAULT.maxPayloadBytes.toInt() + 1))
+        assertFalse(ShadowLog.getLogs().any { it.msg?.contains(marker) == true })
+    }
+
+    @Test fun interruptedReadKeepsTheQueueForRetry() {
+        val uri = register("slow.bin", object : InputStream() {
+            override fun read(): Int = throw InterruptedIOException("timeout")
+        })
+        upload(uri, "after")
+        assertEquals(listOf(uri, "after"), queued())
+        assertTrue(sent.isEmpty())
+    }
 
     @Test fun readableFileIsSent() {
         upload(register("small.bin", ByteArrayInputStream(byteArrayOf(1, 2, 3))), "after")

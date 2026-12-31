@@ -2513,8 +2513,8 @@ class MainService : Service() {
                         persistPendingUploadsLocked()
                     }
                     Log.d(TAG, "[Push] Uploaded queued clipboard item from $reason")
-                } catch (e: SyncClient.StaleClipboardContentException) {
-                    Log.w(TAG, "[Push] Dropping stale clipboard item from queue: ${next.content.take(200)}", e)
+                } catch (_: SyncClient.StaleClipboardContentException) {
+                    Log.w(TAG, "[Push] Dropping unreadable or oversized clipboard item")
                     pendingUploadMutex.withLock {
                         if (pendingUploads.firstOrNull() == next) {
                             pendingUploads.removeAt(0)

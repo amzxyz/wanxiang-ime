@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.net.URLDecoder
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -879,9 +880,14 @@ object SyncClient {
             }
             val bytes = try {
                 context.contentResolver.openInputStream(uri)?.use { it.readAtMost(transferLimit) }
-            } catch (e: Exception) {
-                throw StaleClipboardContentException("Clipboard URI is unreadable or too large: $uri", e)
-            } ?: throw StaleClipboardContentException("Clipboard URI is no longer readable: $uri")
+            } catch (e: InterruptedIOException) {
+                // A timeout or interrupted read does not invalidate the queued item.
+                throw e
+            } catch (e: IOException) {
+                throw StaleClipboardContentException("Clipboard item is unreadable or too large", e)
+            } catch (e: SecurityException) {
+                throw StaleClipboardContentException("Clipboard read permission expired", e)
+            } ?: throw StaleClipboardContentException("Clipboard item is no longer readable")
             val fileName = getFileName(context, uri) ?: "clipcascade-file"
             val payloadType = if (isImageUri(context, uri)) {
                 "image"
@@ -1507,7 +1513,7 @@ object SyncClient {
 
     /** 404: the record or its file is gone; 422: SyncClipboard's stored data is damaged. */
     private fun Response.requireData() {
-        if (code == 404 || code == 422) throw UnavailableDataException("HTTP $code for ${request.url.encodedPath}")
+        if (code == 404 || code == 422) throw UnavailableDataException("HTTP $code")
     }
 
     /**
