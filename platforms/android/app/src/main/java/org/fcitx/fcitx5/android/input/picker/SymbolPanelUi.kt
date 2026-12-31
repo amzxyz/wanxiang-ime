@@ -76,6 +76,8 @@ class SymbolPanelUi(
     private val policy: PickerPolicy,
     private val keyActionListener: KeyActionListener,
     private val popupActionListener: PopupActionListener,
+    /** 退格键按下（true）与抬手（false），供退格边界保护划分每次按压。 */
+    private val onBackspaceTouch: (Boolean) -> Unit = {},
     private val onCommitText: (String, () -> Unit) -> Unit
 ) : Ui {
 
@@ -641,6 +643,14 @@ class SymbolPanelUi(
         }.apply {
             repeatEnabled = true
             onRepeatListener = { dispatchAction(delete) }
+            onGestureListener = OnGestureListener { _, event ->
+                when (event.type) {
+                    GestureType.Down -> onBackspaceTouch(true)
+                    GestureType.Up -> onBackspaceTouch(false)
+                    else -> {}
+                }
+                false
+            }
             setIconFromTheme("keys.backspace", R.drawable.ic_baseline_backspace_24)
         }
         deleteButton = button

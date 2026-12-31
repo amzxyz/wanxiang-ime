@@ -43,7 +43,8 @@ class PickerLayout(
     keyActionListener: KeyActionListener,
     popupActionListener: PopupActionListener,
     onCommitText: (String, () -> Unit) -> Unit,
-    onSwitchExpression: (PickerWindow.Key) -> Unit
+    onSwitchExpression: (PickerWindow.Key) -> Unit,
+    onBackspaceTouch: (Boolean) -> Unit = {}
 ) : LinearLayout(context) {
 
     val symbolPanel = SymbolPanelUi(
@@ -55,6 +56,7 @@ class PickerLayout(
         policy = policy,
         keyActionListener = keyActionListener,
         popupActionListener = popupActionListener,
+        onBackspaceTouch = onBackspaceTouch,
         onCommitText = onCommitText
     )
 
