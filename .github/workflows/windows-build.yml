@@ -4,13 +4,14 @@ on:
   # Actual platform/shared source changes and manual builds still read version.txt.
   push:
     branches: [dev]
-    paths: &build_paths
+    paths:
       - 'platforms/windows/**'
       - 'shared/common/**'
       - 'shared/desktop/backspace.h'
       - 'shared/brand/**'
       - 'shared/tools/test_brand_assets.py'
       - 'shared/windows/**'
+      - 'shared/manifests/windows-*.json'
       - 'shared/tools/resolve-windows-evo-sdk.py'
       - 'shared/tools/test_resolve_windows_evo_sdk.py'
       - 'shared/tools/bundle-wanxiang-scheme.py'
@@ -19,10 +20,6 @@ on:
       - '.github/workflows/windows-build.yml'
       - '!**/*.md'
       - '!**/*.mdx'
-  pull_request:
-    branches: [dev]
-    types: [opened, synchronize, reopened, edited, labeled]
-    paths: *build_paths
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -36,10 +33,6 @@ permissions:
   contents: read
 jobs:
   compile:
-    # A base change emits edited. The ci:run label also works for older PRs.
-    if: >-
-      (github.event.action != 'edited' || github.event.changes.base != null) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:run')
     concurrency:
       group: wanxiang-windows-${{ inputs.source_sha || github.ref }}
       cancel-in-progress: true

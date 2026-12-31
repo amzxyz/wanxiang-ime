@@ -3,21 +3,20 @@ name: "开发测试｜Linux 安装包（兼供正式发行）"
 on:
   push:
     branches: [dev, 'codex/linux-*']
-    paths: &build_paths
+    paths:
       - 'platforms/linux/**'
+      - 'shared/common/**'
+      - 'shared/linux/**'
       - 'shared/tools/desktop_scheme.py'
       - 'shared/tools/bundle-wanxiang-scheme.py'
       - 'shared/manifests/wanxiang-scheme.json'
       - 'shared/desktop/**'
+      - 'platforms/windows/include/WanxiangModelResume.h'
       - 'platforms/windows/include/WanxiangResourcePatch.h'
       - 'platforms/windows/include/WanxiangWebDav*.h'
       - 'shared/brand/wanxiang.svg'
       - '.github/workflows/linux-build.yml'
       - '!**/*.md'
-  pull_request:
-    branches: [dev]
-    types: [opened, synchronize, reopened, edited, labeled]
-    paths: *build_paths
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -33,10 +32,6 @@ permissions:
 
 jobs:
   sources:
-    # A base change emits edited. The ci:run label also works for older PRs.
-    if: >-
-      (github.event.action != 'edited' || github.event.changes.base != null) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:run')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:

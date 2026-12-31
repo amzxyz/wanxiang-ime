@@ -5,8 +5,11 @@ on:
     branches: [dev]
     paths:
       - 'platforms/macos/**'
+      - 'shared/common/**'
+      - 'shared/macos/**'
       - 'shared/tools/desktop_scheme.py'
       - 'shared/desktop/**'
+      - 'platforms/windows/include/WanxiangModelResume.h'
       - 'platforms/windows/include/WanxiangResourcePatch.h'
       - 'platforms/windows/include/WanxiangWebDav*.h'
       - 'shared/brand/wanxiang.svg'
@@ -17,22 +20,7 @@ on:
       - 'shared/tools/bundle-wanxiang-scheme.py'
       - '.github/workflows/macos-build.yml'
       - '!**/*.md'
-  pull_request:
-    branches: [dev]
-    paths:
-      - 'platforms/macos/**'
-      - 'shared/tools/desktop_scheme.py'
-      - 'shared/desktop/**'
-      - 'platforms/windows/include/WanxiangResourcePatch.h'
-      - 'platforms/windows/include/WanxiangWebDav*.h'
-      - 'shared/brand/wanxiang.svg'
-      - 'shared/brand/settings-palette.h'
-      - 'platforms/windows/resource/settings-icons/*.svg'
-      - 'shared/manifests/macos-upstream.json'
-      - 'shared/manifests/wanxiang-scheme.json'
-      - 'shared/tools/bundle-wanxiang-scheme.py'
-      - '.github/workflows/macos-build.yml'
-      - '!**/*.md'
+      - '!**/*.mdx'
   workflow_dispatch:
   workflow_call:
     inputs:

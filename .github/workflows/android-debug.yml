@@ -4,10 +4,10 @@ on:
   # Actual platform/shared source changes and manual builds still read version.txt.
   push:
     branches: [dev]
-    paths: &build_paths
+    paths:
       - 'platforms/android/**'
       - 'shared/common/**'
-      - 'shared/brand/**'
+      - 'shared/brand/*.svg'
       - 'shared/tools/test_brand_assets.py'
       - 'shared/android/**'
       - 'shared/manifests/android-*.json'
@@ -19,11 +19,12 @@ on:
       - '.github/workflows/android-debug.yml'
       - '!**/*.md'
       - '!**/*.mdx'
-  pull_request:
-    branches: [dev]
-    types: [opened, synchronize, reopened, edited, labeled]
-    paths: *build_paths
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        required: true
 permissions:
   contents: read
 defaults:
@@ -31,11 +32,7 @@ defaults:
     working-directory: platforms/android
 jobs:
   debug:
-    # A base change emits edited. The ci:run label also works for older PRs.
-    if: >-
-      (github.event_name != 'push' || !github.event.created) &&
-      (github.event.action != 'edited' || github.event.changes.base != null) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:run')
+    if: github.event_name != 'push' || !github.event.created
     concurrency:
       group: wanxiang-android-${{ github.ref }}
       cancel-in-progress: true
@@ -46,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 0
           submodules: false
           persist-credentials: false

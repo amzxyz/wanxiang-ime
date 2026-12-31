@@ -1,0 +1,72 @@
+name: "PR 检查｜按改动选择平台"
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, edited, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: 确认受影响的平台
+    # Retargeting to dev emits edited. The ci:run label retries older PRs.
+    if: >-
+      (github.event.action != 'edited' || github.event.changes.base != null) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ci:run')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.platforms.outputs.android }}
+      windows: ${{ steps.platforms.outputs.windows }}
+      linux: ${{ steps.platforms.outputs.linux }}
+      macos: ${{ steps.platforms.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            shared/tools
+            shared/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install PyYAML==6.0.3
+      - run: python3 -m unittest discover -s shared/tools -p test_pr_platforms.py
+      - id: platforms
+        run: python3 shared/tools/pr_platforms.py
+
+  android:
+    name: Android
+    needs: scope
+    if: needs.scope.outputs.android == 'true'
+    uses: ./.github/workflows/android-debug.yml
+    with:
+      source_sha: ${{ github.sha }}
+
+  windows:
+    name: Windows
+    needs: scope
+    if: needs.scope.outputs.windows == 'true'
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      source_sha: ${{ github.sha }}
+
+  linux:
+    name: Linux
+    needs: scope
+    if: needs.scope.outputs.linux == 'true'
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      source_sha: ${{ github.sha }}
+
+  macos:
+    name: macOS
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      source_sha: ${{ github.sha }}
