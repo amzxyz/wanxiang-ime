@@ -69,6 +69,17 @@ class SymbolCatalogParseTest {
     }
 
     @Test
+    fun testSystemTraditionalChineseTagsUseZhHant() {
+        // Android 7+ 系统设置里的繁体中文标签带文字代码
+        for (tag in listOf("zh-Hant-TW", "zh-Hant-HK", "zh-Hant-MO")) {
+            Assert.assertEquals(tag, "英文標點", SymbolCatalogs.parse(sample, tag).groups[0].name)
+        }
+        for (tag in listOf("zh-Hans-CN", "zh-Hans-HK")) {
+            Assert.assertEquals(tag, "英文标点", SymbolCatalogs.parse(sample, tag).groups[0].name)
+        }
+    }
+
+    @Test
     fun testEnglishLocaleFallsBackToEnglish() {
         val catalog = SymbolCatalogs.parse(sample, "en-US")
         Assert.assertEquals("Western Punctuation", catalog.groups[0].name)
