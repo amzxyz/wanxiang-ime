@@ -294,11 +294,30 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
     if (at_start && _measureEnd) {
       com_ptr<ITfRange> all;
       RECT full{};
-      if (_pComposition->GetRange(&all) == S_OK && all &&
-          _pContextView->GetTextExt(ec, all, &full, &clipped) == S_OK && !clipped) {
-        full = weasel::ToPhysicalScreenRect(root, full);
-        if (IsCaretRect(full, view))
-          offset = weasel::panel::InlineAdvance(rect, full);
+      if (_pComposition->GetRange(&all) == S_OK && all) {
+        const auto hr = _pContextView->GetTextExt(ec, all, &full, &clipped);
+        if (hr == S_OK && !clipped) {
+          full = weasel::ToPhysicalScreenRect(root, full);
+          if (IsCaretRect(full, view))
+            offset = weasel::panel::InlineAdvance(rect, full);
+        }
+        // Some editors expose individual glyphs but no usable range box.
+        // A nonempty final glyph avoids the movable selection caret. Never
+        // infer an advance across a line break or an explicitly clipped run.
+        if (!offset && !clipped && (hr != S_OK || full.right <= full.left)) {
+          LONG moved = 0;
+          RECT last{};
+          if (SUCCEEDED(all->Collapse(ec, TF_ANCHOR_END)) &&
+              SUCCEEDED(all->ShiftStart(ec, -1, &moved, nullptr)) && moved == -1 &&
+              _pContextView->GetTextExt(ec, all, &last, &clipped) == S_OK && !clipped) {
+            last = weasel::ToPhysicalScreenRect(root, last);
+            if (IsCaretRect(last, view) && last.left >= rect.left &&
+                last.right > last.left) {
+              last.left = rect.left;
+              offset = weasel::panel::InlineAdvance(rect, last);
+            }
+          }
+        }
       }
     }
     _pTextService->_SetCompositionPosition(rect, view, offset);
