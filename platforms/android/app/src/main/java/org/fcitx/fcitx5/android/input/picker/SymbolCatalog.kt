@@ -224,7 +224,8 @@ object SymbolCatalogs {
      * 组名回退链，与 Foxy 的 `lv0.d` 行为一致：
      *
      * 1. 完整语言标签命中（如 `zh-Hans`）
-     * 2. `zh-TW` / `zh-HK` / `zh-MO` 特判走 `zh-Hant`
+     * 2. 带 `Hant` 的标签（Android 7+ 的繁体中文是 `zh-Hant-TW` 这类）及
+     *    `zh-TW` / `zh-HK` / `zh-MO` 走 `zh-Hant`
      * 3. 语言主标签命中（如 `zh`）
      * 4. 兜底：取字典里的第一个值
      */
@@ -232,7 +233,9 @@ object SymbolCatalogs {
         if (names.isEmpty()) return null
         val language = languageTag.substringBefore('-')
         var name: String? = names[languageTag]
-        if (name == null && language == "zh" && languageTag in zhHantTags) {
+        if (name == null && language == "zh" &&
+            (languageTag in zhHantTags || "Hant" in languageTag.split('-'))
+        ) {
             name = names["zh-Hant"]
         }
         if (name == null) {
