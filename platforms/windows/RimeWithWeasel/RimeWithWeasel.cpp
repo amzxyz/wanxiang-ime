@@ -473,6 +473,34 @@ void RimeWithWeaselHandler::SetEditorContext(WeaselSessionId ipc_id,
 #endif
 }
 
+#ifdef RIME_EVO_PANEL
+// Let EVO own focus and selection. Only cross the edit boundary on a fresh
+// unmodified arrow. Holding Right while editing must stop at the last byte.
+static bool RouteVerticalArrow(RimeSessionId id, const KeyEvent& key, bool repeat) {
+  if ((key.keycode != ibus::Right && key.keycode != ibus::Left) ||
+      (key.mask & ~ibus::LOCK_MASK) || !RIME_API_AVAILABLE(rime_api, panel_action))
+    return false;
+  const char* input = rime_api->get_input(id);
+  if (!input || !*input || std::strlen(input) != rime_api->get_caret_pos(id))
+    return false;
+  const auto* frame = rime_api->get_panel_snapshot(id);
+  if (!frame)
+    return false;
+  const bool eligible = !frame->expanded && !frame->emoji_open &&
+                        frame->num_candidates && frame->num_aux;
+  const bool focused = frame->auxiliary_focus != 0;
+  const auto revision = frame->revision;
+  rime_api->free_panel_snapshot(frame);
+  if (!eligible)
+    return false;
+  const bool enter = key.keycode == ibus::Right;
+  if (repeat || enter == focused)
+    return enter;
+  return rime_api->panel_action(id, revision,
+      enter ? RIME_PANEL_FOCUS_AUX : RIME_PANEL_FOCUS_MAIN, 0);
+}
+#endif
+
 BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
                                             WeaselSessionId ipc_id,
                                             EatLine eat) {
@@ -497,7 +525,13 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
 #endif
   const bool repeat = (keyEvent.mask & ibus::REPEAT_MASK) != 0;
   keyEvent.mask &= ~ibus::REPEAT_MASK;
-  const bool handled = WXProcessDesktopKey(
+  const bool handled =
+#ifdef RIME_EVO_PANEL
+      (session.style.panel_shortcuts &&
+       session.style.layout_type == UIStyle::LAYOUT_VERTICAL &&
+       RouteVerticalArrow(session_id, keyEvent, repeat)) ||
+#endif
+      WXProcessDesktopKey(
       &session.backspace_guard, rime_api, session_id, keyEvent.keycode,
       expand_ibus_modifier(keyEvent.mask), repeat);
   // vim_mode when keydown only
