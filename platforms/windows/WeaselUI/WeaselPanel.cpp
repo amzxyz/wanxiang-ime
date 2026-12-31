@@ -34,6 +34,13 @@ constexpr UINT WM_WEASEL_REFRESH = WM_APP + 1;
 
 // Keep the controls independent of the user's font and inline preedit settings.
 // Reserve exactly the same hit width before wrapping and during placement.
+// A vertical list owns its width. The inline strip is a second surface
+// in the same HWND, so focus and click handling stay in one TSF session.
+int StripGap(const UIStyle& style, const PanelData& panel, int count, float scale) {
+  return count && style.layout_type == UIStyle::LAYOUT_VERTICAL &&
+         !panel.expanded && !panel.emoji ? (std::max)(1, static_cast<int>(4 * scale)) : 0;
+}
+
 int PanelActionWidth(int available, int compact, int regular) {
   return (std::clamp)(available / 16, compact, regular);
 }
@@ -323,6 +330,8 @@ void WeaselPanel::_LayoutPanel(int available) {
   int top = encoding ? preedit.top : bg.top + gap;
   const bool shelf = inlineMode && p.has_info() && m_ctx.aux.empty() &&
                      !m_preview_mode && m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
+  const int stripGap = shelf ? StripGap(m_style, p, m_candidateCount,
+                                        m_pD2D->m_dpiScaleLayout) : 0;
   if (shelf)
     top = bg.top;
   if (encoding) {
@@ -392,7 +401,7 @@ void WeaselPanel::_LayoutPanel(int available) {
                                          : bg.bottom - gap;
     // Keep the original candidate padding below the shared baseline.
     const int shift = shelf && m_candidateCount
-                          ? h : MAX(0, rowBottom - original);
+                          ? h + stripGap : MAX(0, rowBottom - original);
     if (shift) {
       for (int i = 0; i < m_candidateCount; ++i) {
         m_layout->GetCandidateRect(i).OffsetRect(0, shift);
@@ -417,18 +426,20 @@ void WeaselPanel::_LayoutPanel(int available) {
   int need = bg.right;
   for (int i = 0; i < m_candidateCount; ++i)
     need = MAX(need, m_layout->GetCandidateRect(i).right + inset + tools);
+  const int listRight = need;
   need = MAX(need, x + inset);
   if (p.emoji && !p.emoji_groups.empty())
     need = MAX(need, bg.right + tools);
   size.cx += need - bg.right;
-  bg.right = need;
+  // The HWND encloses both rectangles. Keep tools anchored to the list.
+  bg.right = stripGap ? listRight : need;
   if (!m_panelInfo.IsRectEmpty()) {
     const int dx = panel::TailShift(p.align_end && m_candidateCount,
-                                   bg.right - inset, m_panelInfo.right);
+                                   need - inset, m_panelInfo.right);
     for (auto& part : m_panelItems)
       part.rect.OffsetRect(dx, 0);
     m_panelInfo.left += dx;
-    m_panelInfo.right = bg.right;
+    m_panelInfo.right = stripGap ? m_panelInfo.right + dx + inset : bg.right;
     if (!m_candidateCount && shelf) {
       size.cy += m_panelInfo.bottom - bg.bottom;
       bg.bottom = m_panelInfo.bottom;
@@ -522,7 +533,13 @@ void WeaselPanel::_DrawPanel() {
     if (m_istorepos)
       r.OffsetRect(0, m_offsety_panel);
     const bool attached = !m_shelf.IsRectEmpty();
-    const bool joined = attached && m_candidateCount;
+    const bool separate = attached && m_body.top > r.bottom;
+    const bool joined = attached && m_candidateCount && !separate;
+    if (separate) {
+      _HighlightRect(m_body, static_cast<float>(m_bodyRadius),
+                     DPI_SCALE(m_style.border), m_style.back_color,
+                     0, m_style.border_color, IsToRoundStruct{});
+    }
     const RECT body = joined ? static_cast<const RECT&>(m_body) : RECT{};
     const bool border = attached && m_style.border > 0 &&
                         COLORNOTTRANSPARENT(m_style.border_color);
@@ -1449,7 +1466,8 @@ bool WeaselPanel::_SetInlineShape(bool attach) {
     return false;
   }
   CRect body = m_layout->GetContentRect();
-  body.top = m_panelInfo.bottom;
+  body.top = m_panelInfo.bottom + StripGap(m_style, m_ctx.panel,
+                                            m_candidateCount, m_pD2D->m_dpiScaleLayout);
   const int limit = MAX(0, MIN(body.Width(), body.Height()) / 2);
   const int radius = std::clamp(DPI_SCALE(m_style.round_corner_ex), 0, limit);
   if (m_shelf == m_panelInfo && m_body == body && m_bodyRadius == radius)
