@@ -88,14 +88,17 @@ inline HRGN CreateRegion(const RECT& shelf, const RECT& body, int radius) {
     return result;
   };
   const int cap = (std::min)(shelf.right - shelf.left, shelf.bottom - shelf.top);
-  HRGN shape = round(shelf, cap, body.bottom > body.top);
+  const bool separate = body.top > shelf.bottom;
+  HRGN shape = round(shelf, cap, !separate && body.bottom > body.top);
   if (!shape || body.bottom <= body.top)
     return shape;
   HRGN lower = round(body, 2 * radius);
-  const bool ok = lower && CombineRgn(shape, shape, lower, RGN_OR) != ERROR &&
-      SetRectRgn(lower, (std::max)(shelf.left, body.right - radius),
-                 body.top, body.right, body.top + radius) &&
-      CombineRgn(shape, shape, lower, RGN_OR) != ERROR;
+  bool ok = lower && CombineRgn(shape, shape, lower, RGN_OR) != ERROR;
+  // Only a joined shelf squares off the body's top-right corner.
+  if (ok && !separate)
+    ok = SetRectRgn(lower, (std::max)(shelf.left, body.right - radius),
+                    body.top, body.right, body.top + radius) &&
+         CombineRgn(shape, shape, lower, RGN_OR) != ERROR;
   if (lower)
     DeleteObject(lower);
   if (!ok) {
