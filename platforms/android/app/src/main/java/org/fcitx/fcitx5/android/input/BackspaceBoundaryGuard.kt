@@ -144,9 +144,13 @@ class BackspaceBoundaryGuard(
      * 若这次按压紧跟在一次受保护的按住序列抬手之后（[bounceWindowMs] 内），
      * 判定为抬手抖动/回弹：它的退格在 [bounceAbsorbTtlMs] 内一并吞掉。
      * 隔得更久的按压是用户有意操作，不受影响。
+     *
+     * 点按的退格在抬手之后才发给引擎，"删空"因此记在抬手之后，[onUserKeyAction]
+     * 清不到它。新的按压不属于那次删空，须在这里清掉，否则紧接着的长按会被整段吞掉。
      */
     fun onBackspacePressStarted() {
         val now = uptimeMillis()
+        clearedAtMs = -1L
         if (liftedAtMs >= 0L && now - liftedAtMs <= bounceWindowMs) {
             bounceAbsorbUntilMs = now + bounceAbsorbTtlMs
         }
