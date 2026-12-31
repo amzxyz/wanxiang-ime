@@ -160,7 +160,11 @@ class PickerWindow(
         keyActionListener,
         popupActionListener,
         onCommitText = ::commitItem,
-        onSwitchExpression = ::showExpressionPicker
+        onSwitchExpression = ::showExpressionPicker,
+        onBackspaceTouch = { down ->
+            val guard = service.backspaceBoundaryGuard
+            if (down) guard.onBackspacePressStarted() else guard.onUserKeyAction()
+        }
     ).apply {
         pickerLayout = this
     }
