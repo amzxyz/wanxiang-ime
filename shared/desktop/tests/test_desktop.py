@@ -238,6 +238,16 @@ def sync(root):
     parse(lib.WXChangeLocation(profile, bytes(local), b"new", reload, None))
     assert (local / "new/zc.userdb.tsv").is_file() and not (local / "desktop").exists()
     assert yaml.safe_load(install.read_text())["other"] == 12
+    # The macOS settings page passes the same directory without the trailing slash.
+    for index, (stored, given) in enumerate((("/", ""), ("//", ""), ("", "/"))):
+        value = yaml.safe_load(install.read_text())
+        old, new = value["installation_id"], f"slash{index}"
+        install.write_text(yaml.safe_dump(dict(value, sync_dir=str(local) + stored)))
+        parse(lib.WXChangeLocation(profile, (str(local) + given).encode(), new.encode(), reload, None))
+        assert (local / new / "zc.userdb.tsv").is_file() and not (local / old).exists()
+        assert yaml.safe_load(install.read_text())["installation_id"] == new
+    parse(lib.WXChangeLocation(profile, (str(local) + "-other/").encode(), b"moved", reload, None), True)
+    assert (local / new).exists()
     print("PASS WebDAV two profiles, CRLF, TSV only, incremental and conditional writes, ID rollback")
 
 

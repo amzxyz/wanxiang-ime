@@ -280,6 +280,13 @@ enum InstallationCheck {
     let liveID = rime.get_user_id().map { String(cString: $0) }
     try DesktopData.relocate(path, to: dir.path, id: id)
     try require(liveID == "desktop-check", "live sync ID")
+    // A hand-edited sync_dir may end with a slash, which URL.path drops.
+    try DesktopData.relocate(path, to: dir.path + "/", id: id)
+    guard let shown = UserDictionary.syncDirectory?.path, shown == dir.path else {
+      throw Failure(message: "sync directory with a trailing slash")
+    }
+    try DesktopData.relocate(path, to: shown, id: "desktop-slash")
+    try DesktopData.relocate(path, to: shown, id: id)
     let other = user.appendingPathComponent("alternate-sync")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
     try DesktopData.relocate(path, to: other.path, id: id)
