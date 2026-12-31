@@ -144,9 +144,16 @@ class InputStatsActivity : SettingsUiActivity() {
                 val selectedRange=range()
                 var next=store.snapshot(selectedRange,expectedSchema)
                 if (period!=expectedPeriod || schema!=expectedSchema) return@launch
-                if (expectedSchema!=null && next.schemas.none { it.id==expectedSchema }) {
-                    schema=null; expectedSchema=null
-                    next=store.snapshot(selectedRange,null)
+                // 统计页不提供跨方案汇总。首次打开、恢复备份或清除数据后，自动落到一个
+                // 仍存在的具体方案；只有完全没有方案记录时才保留空的占位状态。
+                if (expectedSchema==null || next.schemas.none { it.id==expectedSchema }) {
+                    val fallback=next.schemas.firstOrNull()?.id
+                    if (fallback!=expectedSchema) {
+                        expectedSchema=fallback
+                        schema=expectedSchema
+                        next=store.snapshot(selectedRange,expectedSchema)
+                        if (period!=expectedPeriod || schema!=expectedSchema) return@launch
+                    }
                 }
                 val todayData=if (expectedPeriod==0) next else store.snapshot(StatsRange.today(),expectedSchema)
                 if (period!=expectedPeriod || schema!=expectedSchema) return@launch
@@ -194,7 +201,6 @@ class InputStatsActivity : SettingsUiActivity() {
         content.addView(EditorUi.card(this,box().apply {
             addView(ChipGroup(this@InputStatsActivity).apply {
                 isSingleSelection=true; isSelectionRequired=true
-                addView(chip(getString(R.string.stats_all_schemas),schema==null) { schema=null; refresh() })
                 s.schemas.forEach { entry -> addView(chip(entry.name,entry.id==schema) { schema=entry.id; refresh() }) }
             })
             addView(ChipGroup(this@InputStatsActivity).apply {
@@ -404,7 +410,7 @@ class InputStatsActivity : SettingsUiActivity() {
     }
     private fun showError(error: Exception) { MaterialAlertDialogBuilder(this).setTitle(R.string.stats_failed)
         .setMessage(error.message?:error.javaClass.simpleName).setPositiveButton(android.R.string.ok,null).show() }
-    private fun schemaName()=data?.schemas?.firstOrNull { it.id==schema }?.name?:getString(R.string.stats_all_schemas)
+    private fun schemaName()=data?.schemas?.firstOrNull { it.id==schema }?.name?: "—"
     private fun chip(label: String,checked: Boolean,click: () -> Unit)=Chip(this).apply {
         id=View.generateViewId(); text=label; isCheckable=true; isChecked=checked; minHeight=dp(48)
         isEnabled=!actionBusy && store.settings.value.loaded

@@ -23,7 +23,6 @@
     <string name="stats_enable_words_hint">Word clouds retain frequencies of committed Chinese words locally. Collection starts when enabled. You can turn it off or erase all statistics.</string>
     <string name="stats_disabled">Statistics are off</string>
     <string name="stats_empty">No records in this period</string>
-    <string name="stats_all_schemas">All schemes</string>
     <string name="stats_today">Today</string>
     <string name="stats_week">Week</string>
     <string name="stats_month">Month</string>
