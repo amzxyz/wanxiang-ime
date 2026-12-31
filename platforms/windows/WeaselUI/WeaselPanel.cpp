@@ -364,7 +364,7 @@ void WeaselPanel::_LayoutPanel(int available) {
       const int reserve = p.auxiliary.empty() ? 0 : target + 3 * gap;
       add(p.tips, MIN(measure(p.tips).cx + 2 * gap, right - x - reserve));
       if (!p.auxiliary.empty())
-        add(L"│", gap * 2);
+        add(L"", gap * 2);
     }
     const int label = measure(L"0").cx + gap;
     for (size_t i = 0; i < p.auxiliary.size(); ++i) {
@@ -507,7 +507,13 @@ void WeaselPanel::_DrawPanel() {
                                std::abs(b.b - h.b));
     const auto tint = mix(b, h, MIN(1.f, (dark ? .30f : .15f) / contrast));
     D2D1_GRADIENT_STOP stops[] = {
-        {0, tint}, {.38f, mix(b, tint, .65f)}, {1, mix(b, tint, .30f)}};
+        {0.f, mix(b, tint, .60f)}, {.16f, mix(b, tint, .75f)},
+        {.43f, mix(b, tint, .75f)}, {1.f, mix(b, tint, .36f)}};
+    if (dark) {
+      stops[0].color = mix(tint, color(accent), .18f);
+      stops[1] = {.20f, tint};
+      stops[2] = {1.f, mix(b, tint, .10f)};
+    }
     auto r = m_panelInfo;
     r.left += _DetachedShift();
     if (m_istorepos)
@@ -543,7 +549,7 @@ void WeaselPanel::_DrawPanel() {
     ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1LinearGradientBrush> brush;
     const float end = r.left + MIN(r.Width(), DPI_SCALE((dark ? 310 : 208)));
-    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, D2D1_GAMMA_2_2,
+    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, dark ? 3u : 4u, D2D1_GAMMA_2_2,
             D2D1_EXTEND_MODE_CLAMP, collection.GetAddressOf())) &&
         SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(r.left, 0), D2D1::Point2F(end, 0)), collection.Get(),
@@ -609,6 +615,13 @@ void WeaselPanel::_DrawPanel() {
     }
     if (!format)
       continue;
+    if (!item.enabled && item.text.empty()) {
+      const float x = r.CenterPoint().x + .5f;
+      const float pad = r.Height() * .25f;
+      m_pD2D->SetBrushColor((m_style.candidate_text_color & 0xffffffu) | 0x38000000u);
+      dc->DrawLine({x, r.top + pad}, {x, r.bottom - pad}, m_pD2D->m_pBrush.Get());
+      continue;
+    }
     if (!item.enabled && item.text == L"›") {
       const auto mid = r.CenterPoint();
       const auto dx = 2.5f * m_pD2D->m_dpiScaleLayout;
@@ -616,7 +629,7 @@ void WeaselPanel::_DrawPanel() {
       const auto tip = D2D1::Point2F(mid.x + dx, static_cast<float>(mid.y));
       const float radius = .8f * m_pD2D->m_dpiScaleLayout;
       auto* brush = m_pD2D->m_pBrush.Get();
-      brush->SetColor(mix(color(m_style.candidate_text_color), h, .35f));
+      m_pD2D->SetBrushColor(accent);
       for (const float sign : {-1.f, 1.f}) {
         const auto end = D2D1::Point2F(mid.x - dx, mid.y + dy * sign);
         dc->DrawLine(end, tip, brush, 2 * radius);
@@ -626,6 +639,19 @@ void WeaselPanel::_DrawPanel() {
       continue;
     }
     if (item.enabled && item.index < p.auxiliary.size()) {
+      if (p.focused && item.index == 0 && r.Width() > DPI_SCALE(10)) {
+        const float radius = 5.f * m_pD2D->m_dpiScaleLayout;
+        const auto pill = D2D1::RoundedRect(
+            D2D1::RectF(r.left + 1.f, r.top + 2.f, r.right - 1.f, r.bottom - 2.f),
+            radius, radius);
+        m_pD2D->SetBrushColor(m_style.hilited_candidate_back_color);
+        dc->FillRoundedRectangle(pill, m_pD2D->m_pBrush.Get());
+        ink = m_style.hilited_candidate_text_color;
+        const float x = r.left + radius * .6f;
+        m_pD2D->SetBrushColor(accent);
+        dc->DrawLine({x, r.top + radius}, {x, r.bottom - radius},
+                     m_pD2D->m_pBrush.Get(), radius * .4f);
+      }
       CSize label(0, 0);
       m_pD2D->GetTextSize(L"0", 1, format, &label);
       auto number = r;
@@ -1165,7 +1191,7 @@ bool WeaselPanel::_DrawCandidates() {
   bool drawn = false;
   if (m_candidateCount <= 0)
     return false;
-  const int highlighted = (m_ctx.cinfo.highlighted >= 0 &&
+  const int highlighted = (!m_ctx.panel.focused && m_ctx.cinfo.highlighted >= 0 &&
                            m_ctx.cinfo.highlighted < m_candidateCount)
                               ? m_ctx.cinfo.highlighted
                               : -1;
@@ -1278,7 +1304,7 @@ bool WeaselPanel::_DrawCandidates() {
     const auto rc = _GetInflatedCandRect(highlighted);
     const float left = static_cast<float>(rc.left + DPI_SCALE(2));
     const float y = static_cast<float>(rc.CenterPoint().y);
-    const float half = static_cast<float>(MIN(rc.Height() / 3, DPI_SCALE(8)));
+    const float half = static_cast<float>(MIN(rc.Height() / 3, DPI_SCALE(18)));
     m_pD2D->SetBrushColor(m_style.hilited_candidate_text_color);
     m_pD2D->dc->DrawLine(D2D1::Point2F(left, y - half), D2D1::Point2F(left, y + half),
                          m_pD2D->m_pBrush.Get(), 2.f * m_pD2D->m_dpiScaleLayout);
