@@ -476,7 +476,7 @@ void RimeWithWeaselHandler::SetEditorContext(WeaselSessionId ipc_id,
 #ifdef RIME_EVO_PANEL
 // Let EVO own focus and selection. Only cross the edit boundary on a fresh
 // unmodified arrow. Holding Right while editing must stop at the last byte.
-static bool RouteVerticalArrow(RimeSessionId id, const KeyEvent& key, bool repeat) {
+static bool RoutePanelArrow(RimeSessionId id, const KeyEvent& key, bool repeat) {
   if ((key.keycode != ibus::Right && key.keycode != ibus::Left) ||
       (key.mask & ~ibus::LOCK_MASK) || !RIME_API_AVAILABLE(rime_api, panel_action))
     return false;
@@ -528,8 +528,9 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
   const bool handled =
 #ifdef RIME_EVO_PANEL
       (session.style.panel_shortcuts &&
-       session.style.layout_type == UIStyle::LAYOUT_VERTICAL &&
-       RouteVerticalArrow(session_id, keyEvent, repeat)) ||
+       (session.style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
+        session.style.layout_type == UIStyle::LAYOUT_VERTICAL) &&
+       RoutePanelArrow(session_id, keyEvent, repeat)) ||
 #endif
       WXProcessDesktopKey(
       &session.backspace_guard, rime_api, session_id, keyEvent.keycode,
