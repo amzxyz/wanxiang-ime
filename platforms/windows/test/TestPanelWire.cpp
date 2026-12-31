@@ -140,6 +140,12 @@ int main() {
   HRGN tip = panel::CreateRegion({54, 0, 204, 28}, {0, 28, 204, 28}, 0);
   assert(tip && PtInRegion(tip, 80, 14) && !PtInRegion(tip, 80, 30));
   DeleteObject(tip);
+  // A long auxiliary strip must not create a wide, clickable blank list.
+  HRGN split = panel::CreateRegion({60, 0, 330, 28}, {0, 32, 146, 240}, 10);
+  assert(split && PtInRegion(split, 300, 14) && PtInRegion(split, 78, 60));
+  assert(!PtInRegion(split, 30, 14) && !PtInRegion(split, 78, 30));
+  assert(!PtInRegion(split, 300, 60));
+  DeleteObject(split);
 #endif
   PanelData p;
   p.revision = (uint64_t{1} << 46) + 7;
