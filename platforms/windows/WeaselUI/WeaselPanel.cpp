@@ -33,9 +33,15 @@ namespace {
 constexpr UINT WM_WEASEL_REFRESH = WM_APP + 1;
 
 // Keep the controls independent of the user's font and inline preedit settings.
+// Reserve exactly the same hit width before wrapping and during placement.
+int PanelActionWidth(int available, int compact, int regular) {
+  return (std::clamp)(available / 16, compact, regular);
+}
+
 void DrawPanelControl(ID2D1RenderTarget* dc, ID2D1Brush* brush, const CRect& rect,
-                      PanelCommand command) {
-  const float unit = static_cast<float>(MIN(rect.Width(), rect.Height())) / 24.f;
+                      PanelCommand command, float scale) {
+  const float unit = MIN(static_cast<float>(MIN(rect.Width(), rect.Height())) / 24.f,
+                         scale * 1.2f);
   if (unit <= 0 || !brush)
     return;
   const auto mid = rect.CenterPoint();
@@ -339,7 +345,7 @@ void WeaselPanel::_LayoutPanel(int available) {
                          m_ctx.aux.empty() && NOT_FULLSCREENLAYOUT(m_style) &&
                          m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
   const int h = p.has_info() || sharedRow
-                    ? MAX(DPI_SCALE(24), measure(L"字").cy + DPI_SCALE(6)) : 0;
+                    ? MAX(DPI_SCALE((encoding ? 36 : 28)), measure(L"字").cy + DPI_SCALE(6)) : 0;
   if (encoding && top == preedit.top)
     top += MAX(0, (preedit.Height() - h) / 2);
   if (p.has_info()) {
@@ -402,7 +408,9 @@ void WeaselPanel::_LayoutPanel(int available) {
       m_style.layout_type == UIStyle::LAYOUT_VERTICAL &&
       m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
           m_layout->GetCandidateRect(0).top >= 4 * target;
-  const int tools = m_verticalControls ? target : 4 * target;
+  const int actionWidth = m_verticalControls ? target :
+      PanelActionWidth(available, target, DPI_SCALE(40));
+  const int tools = m_verticalControls ? target : 4 * actionWidth;
   int need = bg.right;
   for (int i = 0; i < m_candidateCount; ++i)
     need = MAX(need, m_layout->GetCandidateRect(i).right + inset + tools);
@@ -455,18 +463,18 @@ void WeaselPanel::_LayoutPanel(int available) {
     bg.bottom += rows * labelHeight;
     size.cy += rows * labelHeight;
   }
-  const int height = m_verticalControls ? target : MIN(target, row.Height() + 2 * gap);
+  const int height = m_verticalControls ? target : MIN(actionWidth, row.Height() + 2 * gap);
   int y = m_verticalControls
               ? (row.top + m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
                  4 * target) / 2
               : row.CenterPoint().y - height / 2;
   const auto command = [&](PanelCommand action, bool enabled) {
-    m_panelItems.push_back({CRect(start, y, start + target, y + height),
+    m_panelItems.push_back({CRect(start, y, start + actionWidth, y + height),
                             {}, action, 0, enabled});
     if (m_verticalControls)
       y += target;
     else
-      start += target;
+      start += actionWidth;
   };
   command(PanelCommand::Previous, p.first > 0 || p.emoji_group > 0);
   command(PanelCommand::Next, !m_ctx.cinfo.is_last_page);
@@ -596,7 +604,7 @@ void WeaselPanel::_DrawPanel() {
       else if (item.command == PanelCommand::Emoji && p.emoji)
         ink = accent;
       m_pD2D->SetBrushColor(ink);
-      DrawPanelControl(dc, m_pD2D->m_pBrush.Get(), r, item.command);
+      DrawPanelControl(dc, m_pD2D->m_pBrush.Get(), r, item.command, m_pD2D->m_dpiScaleLayout);
       continue;
     }
     if (!format)
@@ -818,7 +826,8 @@ void WeaselPanel::Refresh() {
       auto& style = m_layout->_style;
       const int target = MAX(18, DPI_SCALE(24));
       const int inset = MAX(2, DPI_SCALE(5), std::abs(style.margin_x));
-      const int tools = m_ctx.panel.revision ? 4 * target : 0;
+      const int tools = m_ctx.panel.revision
+          ? 4 * PanelActionWidth(available, target, DPI_SCALE(40)) : 0;
       const int width = available - 2 * m_layout->offsetX - tools -
                         MAX(0, inset - m_layout->real_margin_x);
       if (width >= 2 * target + 2 * m_layout->real_margin_x) {
