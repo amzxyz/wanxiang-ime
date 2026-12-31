@@ -14,6 +14,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Credentials
 import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -483,7 +485,7 @@ object SyncClient {
                     ?: throw StaleClipboardContentException("Clipboard URI is no longer readable: $uri")
 
                 Log.d(TAG, "[Push] Uploading file $fileName (${bytes.size} bytes)")
-                val fileUrl = "${baseUrl}file/$fileName"
+                val fileUrl = syncClipboardFileUrl(baseUrl, fileName)
                 val fileBody = bytes.toRequestBody(OCTET_STREAM_TYPE)
                 val fileReq = Request.Builder()
                     .url(fileUrl)
@@ -600,7 +602,7 @@ object SyncClient {
 
         val (baseUrl, _) = getBaseAndJsonUrl(serverUrl)
         val credential = Credentials.basic(username, pass)
-        val fileUrl = "${baseUrl}file/${data.dataName}"
+        val fileUrl = syncClipboardFileUrl(baseUrl, data.dataName)
 
         val fileReq = Request.Builder()
             .url(fileUrl)
@@ -1545,6 +1547,13 @@ object SyncClient {
         if (!url.endsWith("/")) url += "/"
         return url to "${url}SyncClipboard.json"
     }
+
+    /**
+     * Names are arbitrary text: a raw `#` or `?` would cut the path short, and `%20` would be
+     * decoded, so the server would store the file under a name the JSON does not refer to.
+     */
+    private fun syncClipboardFileUrl(baseUrl: String, fileName: String): HttpUrl =
+        baseUrl.toHttpUrl().newBuilder().addPathSegment("file").addPathSegment(fileName).build()
 
     private fun oneClipUrl(serverUrl: String, path: String): String {
         val base = resolveUrl(serverUrl).trimEnd('/')
