@@ -2514,7 +2514,7 @@ class MainService : Service() {
                     }
                     Log.d(TAG, "[Push] Uploaded queued clipboard item from $reason")
                 } catch (e: SyncClient.StaleClipboardContentException) {
-                    Log.w(TAG, "[Push] Dropping stale clipboard item from queue: ${next.content}", e)
+                    Log.w(TAG, "[Push] Dropping stale clipboard item from queue: ${next.content.take(200)}", e)
                     pendingUploadMutex.withLock {
                         if (pendingUploads.firstOrNull() == next) {
                             pendingUploads.removeAt(0)

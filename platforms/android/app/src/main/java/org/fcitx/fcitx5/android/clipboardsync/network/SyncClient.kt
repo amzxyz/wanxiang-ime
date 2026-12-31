@@ -845,7 +845,25 @@ object SyncClient {
         }
     }
 
+    /**
+     * Throws [StaleClipboardContentException] for content that can never be sent, so the upload
+     * queue drops it instead of retrying it forever ahead of everything copied later.
+     */
     fun buildClipCascadeClipboardData(
+        context: Context,
+        content: String
+    ): ClipCascadeClipboardData {
+        val data = readClipCascadeClipboardData(context, content)
+        try {
+            // Always encrypted: the client refuses to connect without deriving a key.
+            ClipCascadePayloadBudget.DEFAULT.checkOutgoing(data, encrypted = true)
+        } catch (e: ClipCascadeMessageTooLargeException) {
+            throw StaleClipboardContentException("Clipboard content is too large for ClipCascade", e)
+        }
+        return data
+    }
+
+    private fun readClipCascadeClipboardData(
         context: Context,
         content: String
     ): ClipCascadeClipboardData {
@@ -857,22 +875,24 @@ object SyncClient {
                 context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
             }.getOrNull() ?: -1L
             if (declaredSize > transferLimit) {
-                throw IOException("ClipCascade file of $declaredSize bytes exceeds the send budget of $transferLimit bytes")
+                throw StaleClipboardContentException("ClipCascade file of $declaredSize bytes exceeds the send budget of $transferLimit bytes")
             }
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readAtMost(transferLimit) }
-            if (bytes != null) {
-                val fileName = getFileName(context, uri) ?: "clipcascade-file"
-                val payloadType = if (isImageUri(context, uri)) {
-                    "image"
-                } else {
-                    "file_eager"
-                }
-                return ClipCascadeClipboardData(
-                    payload = Base64.encodeToString(bytes, Base64.NO_WRAP),
-                    type = payloadType,
-                    filename = fileName
-                )
+            val bytes = try {
+                context.contentResolver.openInputStream(uri)?.use { it.readAtMost(transferLimit) }
+            } catch (e: Exception) {
+                throw StaleClipboardContentException("Clipboard URI is unreadable or too large: $uri", e)
+            } ?: throw StaleClipboardContentException("Clipboard URI is no longer readable: $uri")
+            val fileName = getFileName(context, uri) ?: "clipcascade-file"
+            val payloadType = if (isImageUri(context, uri)) {
+                "image"
+            } else {
+                "file_eager"
             }
+            return ClipCascadeClipboardData(
+                payload = Base64.encodeToString(bytes, Base64.NO_WRAP),
+                type = payloadType,
+                filename = fileName
+            )
         }
 
         return ClipCascadeClipboardData(
