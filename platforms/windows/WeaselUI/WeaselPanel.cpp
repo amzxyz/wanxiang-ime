@@ -32,15 +32,16 @@ using namespace weasel;
 namespace {
 constexpr UINT WM_WEASEL_REFRESH = WM_APP + 1;
 
-// Keep the controls independent of the user's font and inline preedit settings.
-// Reserve exactly the same hit width before wrapping and during placement.
-// A vertical list owns its width. The inline strip is a second surface
+// Both list orientations own their width. The inline strip is a second surface
 // in the same HWND, so focus and click handling stay in one TSF session.
 int StripGap(const UIStyle& style, const PanelData& panel, int count, float scale) {
-  return count && style.layout_type == UIStyle::LAYOUT_VERTICAL &&
-         !panel.expanded && !panel.emoji ? (std::max)(1, static_cast<int>(4 * scale)) : 0;
+  const bool list = style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
+                    style.layout_type == UIStyle::LAYOUT_VERTICAL;
+  return count && list && !panel.expanded && !panel.emoji
+             ? (std::max)(1, static_cast<int>(4 * scale)) : 0;
 }
 
+// Reserve exactly the same hit width before wrapping and during placement.
 int PanelActionWidth(int available, int compact, int regular) {
   return (std::clamp)(available / 16, compact, regular);
 }
