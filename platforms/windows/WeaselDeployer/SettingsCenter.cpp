@@ -3359,6 +3359,9 @@ class SettingsCenter {
         enabled, [this, key, values](int index) {
           if (index < 0 || index >= static_cast<int>(values.size())) return;
           SetBehavior(key, values[index].first);
+          if (key == "layout_type" &&
+              weasel::theme_preview::Vertical(ResolvedStyle()) != (width_slider_ != nullptr))
+            DeferPageRebuild();
           if (key == "antialias_mode" && font_preview_hwnd_)
             InvalidateRect(font_preview_hwnd_, nullptr, FALSE);
           UpdateChrome();
@@ -3477,7 +3480,8 @@ class SettingsCenter {
         {{"horizontal", L"横排"}, {"vertical", L"竖排"},
          {"vertical_text", L"文字竖排"}, {"horizontal+fullscreen", L"横排全屏"},
          {"vertical+fullscreen", L"竖排全屏"}, {"vertical_text+fullscreen", L"文字竖排全屏"}}, width, y);
-    VerticalWidthSlider(width, y);
+    if (weasel::theme_preview::Vertical(ResolvedStyle()))
+      VerticalWidthSlider(width, y);
     BehaviorChoice("layout_align_type", L"对齐方式",
         {{"top", L"顶部"}, {"center", L"居中"}, {"bottom", L"底部"}}, width, y);
     const std::vector<std::pair<std::string, std::wstring>> on_off = {
