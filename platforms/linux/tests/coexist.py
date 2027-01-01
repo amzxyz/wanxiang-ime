@@ -45,11 +45,7 @@ def wait_until(check, message, process, timeout=30):
     raise RuntimeError(f"Timed out waiting for {message}")
 
 
-def input_method(bus, process, controller, context, name, path, interface, schema, menus, commits,
-                 keys="nihao", word="你好"):
-    controller.SetCurrentIM(name)
-    wait_until(lambda: controller.CurrentInputMethod() == name, f"Fcitx to activate {name}", process)
-    service = dbus.Interface(bus.get_object(SERVICE, path, introspect=False), interface)
+def prepare_schema(service, name, schema, process):
     def select_schema():
         if schema not in service.ListAllSchemas():
             return False
@@ -60,6 +56,14 @@ def input_method(bus, process, controller, context, name, path, interface, schem
 
     wait_until(select_schema, f"{name} to deploy and select {schema}", process, DEPLOY_TIMEOUT)
     service.SetAsciiMode(False)
+
+
+def input_method(bus, process, controller, context, name, path, interface, schema, menus, commits,
+                 keys="nihao", word="你好"):
+    controller.SetCurrentIM(name)
+    wait_until(lambda: controller.CurrentInputMethod() == name, f"Fcitx to activate {name}", process)
+    service = dbus.Interface(bus.get_object(SERVICE, path, introspect=False), interface)
+    prepare_schema(service, name, schema, process)
     context.Reset()
     menus.clear()
     commits.clear()
@@ -98,6 +102,21 @@ def backspace_boundary(context):
     print("Backspace stopped on empty preedit and resumed on a new press", flush=True)
 
 
+def panel_fonts(bus, controller, process):
+    service = dbus.Interface(bus.get_object(SERVICE, "/wanxiang_ime", introspect=False),
+                             "org.fcitx.Fcitx.WanxiangIme1")
+    uri = "fcitx://config/addon/wanxiang-ime"
+    saved = controller.GetConfig(uri)[0]
+    for family, size in (("DejaVu Sans", "24"), (saved["panel_font"], saved["panel_font_size"])):
+        values = {"panel_font": family, "panel_font_size": size}
+        controller.SetConfig(uri, dbus.Dictionary(values, signature="sv", variant_level=1))
+        # SetConfig restarts Rime. Wait before restoring the font or sending keys.
+        prepare_schema(service, "wanxiang-ime", "wanxiang", process)
+        actual = controller.GetConfig(uri)[0]
+        assert all(actual[key] == value for key, value in values.items())
+        assert actual["panel_mode"] == saved["panel_mode"]
+
+
 def panel_selection(context, menus, commits, process):
     # Use physical left Alt events, including the release, through Fcitx.
     def key(symbol, modifiers=0, release=False):
@@ -110,9 +129,11 @@ def panel_selection(context, menus, commits, process):
     context.Reset()
     menus.clear()
     commits.clear()
-    for letter in "ni":
-        assert key(ord(letter))
-    wait_until(lambda: len(menus) == 6 and "你" in menus, "panel first row", process)
+    assert key(ord("n"))
+    wait_until(lambda: bool(menus), "first keystroke", process)
+    menus.clear()
+    assert key(ord("i"))
+    wait_until(lambda: len(menus) == 6, "panel first row", process)
     first = list(menus)
     for attempt in range(2):
         key(alt)
@@ -135,17 +156,19 @@ def panel_selection(context, menus, commits, process):
     menus.clear()
     commits.clear()
     assert key(ord("a"))
-    wait_until(lambda: "啊" in menus, "main candidate before left Alt", process)
+    wait_until(lambda: menus and menus[0] != "CI-A", "main candidates before Right", process)
+    main = list(menus)
     assert key(0xff53)
-    wait_until(lambda: "😲" in menus, "Right enters auxiliary candidates", process)
+    wait_until(lambda: menus[:2] == ["CI-A", "CI-B"], "Right enters auxiliary candidates", process)
+    expected = menus[0]
     assert key(0xff51)
-    wait_until(lambda: "啊" in menus, "Left returns to main candidates", process)
+    wait_until(lambda: menus == main, "Left returns to main candidates", process)
     assert key(alt)
     assert key(ord("1"), 8)
     key(ord("1"), 8, True)
     key(alt, 0, True)
     wait_until(lambda: commits and not menus, "auxiliary commit and clear", process)
-    assert commits == ["😲"], commits
+    assert commits == [expected], (commits, expected)
     print("Left Alt+1 selects one auxiliary item and clears the menu: OK", flush=True)
 
 
@@ -372,9 +395,15 @@ def check(prefix, addon_dir, root, log, standalone, panel):
     data_root = root / "data/fcitx5"
     wanxiang_data = data_root / "wanxiang"
     wanxiang_data.mkdir(parents=True)
-    (wanxiang_data / "wanxiang.custom.yaml").write_text(
-        "patch:\n  runtime_settings/direct_aux_mode/fixed: off\n", encoding="utf-8"
-    )
+    patch = "patch:\n  runtime_settings/direct_aux_mode/fixed: off\n"
+    if panel:
+        # Exercise the real auxiliary menu independently of the user's emoji and tips settings.
+        (wanxiang_data / "ci_panel.tsv").write_text("a\tCI-A\na\tCI-B\n", encoding="utf-8")
+        patch += """  build/$ci_panel: {type: rewrite, files: [ci_panel.tsv]}
+  engine/filters/@before 0: rewriter@ci_panel
+  ci_panel: {data: $ci_panel, option: true, mode: lookup, match_source: input, output: aux_menu}
+"""
+    (wanxiang_data / "wanxiang.custom.yaml").write_text(patch, encoding="utf-8")
     (wanxiang_data / "default.custom.yaml").write_text(
         "patch:\n  menu/page_size: 6\n", encoding="utf-8"
     )
@@ -443,6 +472,7 @@ def check(prefix, addon_dir, root, log, standalone, panel):
                      "org.fcitx.Fcitx.WanxiangIme1", "wanxiang", menus, commits)
         backspace_boundary(context)
         if panel:
+            panel_fonts(bus, controller, process)
             panel_selection(context, menus, commits, process)
         runtime_settings(bus, context, menus, process)
 

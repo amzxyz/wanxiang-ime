@@ -56,6 +56,11 @@ int wmain(int argc, wchar_t** argv) {
     boost::archive::text_wiarchive archive(stream);
     weasel::CandidateInfo candidates;
     archive >> candidates;
+    if (argc == 4 && std::wstring(argv[2]) == L"--first") {
+      if (candidates.candies.empty() || candidates.candies.front().str != argv[3])
+        throw std::runtime_error("Committed text differs from the first displayed candidate");
+      return 0;
+    }
     const auto expected = static_cast<size_t>(std::stoi(argv[2]));
     if (candidates.candies.size() != expected || candidates.labels.size() != expected ||
         candidates.currentPage != std::stoi(argv[3]))

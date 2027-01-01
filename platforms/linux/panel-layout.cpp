@@ -104,9 +104,17 @@ void background(cairo_t *c, const Frame &f, const Palette &p) {
 class Text {
     PangoLayout *layout;
     PangoFontDescription *font = pango_font_description_new();
+    double scale;
 public:
-    explicit Text(cairo_t *c) : layout(pango_cairo_create_layout(c)) {
-        pango_font_description_set_family(font, "sans-serif");
+    Text(cairo_t *c, const std::string &family, double scale)
+        : layout(pango_cairo_create_layout(c)), scale(scale) {
+        // The compositor may move this ARGB surface onto another display.
+        // Do not bake a particular LCD subpixel order into its glyphs.
+        auto *options = cairo_font_options_create();
+        cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_GRAY);
+        pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
+        cairo_font_options_destroy(options);
+        pango_font_description_set_family(font, (family.empty() ? defaultFontFamily() : family).c_str());
         pango_layout_set_single_paragraph_mode(layout, true);
         pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
     }
@@ -127,12 +135,13 @@ public:
         const int w = measure(s, size, box.w);
         int h;
         pango_layout_get_pixel_size(layout, nullptr, &h);
-        const double x = box.x + (center ? (box.w - w) / 2. : 0);
+        const auto snap = [this](double v) { return std::round(v * scale) / scale; };
+        const double x = snap(box.x + (center ? (box.w - w) / 2. : 0));
         cairo_save(c);
         cairo_rectangle(c, box.x, box.y, box.w, box.h);
         cairo_clip(c);
         color(c, ink);
-        cairo_move_to(c, x, box.y + (box.h - h) / 2.);
+        cairo_move_to(c, x, snap(box.y + (box.h - h) / 2.));
         pango_cairo_show_layout(c, layout);
         if (cursor >= 0 && size_t(cursor) <= s.size()) {
             PangoRectangle pos{};
@@ -185,6 +194,36 @@ void fit(std::vector<int> &widths, int space) {
 int sum(const std::vector<int> &v) { return std::accumulate(v.begin(), v.end(), 0); }
 } // namespace
 
+const std::string &defaultFontFamily() {
+    // Pick the system's Chinese sans family for digits and Latin text too.
+    // Keep normal Pango fallback for missing characters and emoji.
+    auto *map = pango_cairo_font_map_get_default();
+    const auto serial = pango_font_map_get_serial(map);
+    static thread_local unsigned lastSerial = 0;
+    static thread_local std::string family;
+    if (!family.empty() && serial == lastSerial) return family;
+    family = "sans-serif";
+    lastSerial = serial;
+    auto *context = pango_font_map_create_context(map);
+    auto *desc = pango_font_description_from_string("sans-serif 12");
+    auto *set = pango_context_load_fontset(context, desc, pango_language_from_string("zh-cn"));
+    if (set) {
+        if (auto *font = pango_fontset_get_font(set, U'中')) {
+            if (pango_font_has_char(font, U'中') && pango_font_has_char(font, U'1') &&
+                pango_font_has_char(font, U'A')) {
+                auto *match = pango_font_describe(font);
+                if (const char *name = pango_font_description_get_family(match)) family = name;
+                pango_font_description_free(match);
+            }
+            g_object_unref(font);
+        }
+        g_object_unref(set);
+    }
+    pango_font_description_free(desc);
+    g_object_unref(context);
+    return family;
+}
+
 Model Model::copy(const RimePanelSnapshot &s, Style style) {
     Model m;
     m.style = style;
@@ -225,6 +264,34 @@ std::optional<Command> Frame::hit(int x, int y) const {
     return {};
 }
 
+Rect Frame::place(const Bounds &work, const Bounds &caret, std::optional<int> inlineStart,
+                  bool atEnd) const {
+    namespace geom = weasel::panel;
+    double sx, sy;
+    cairo_surface_get_device_scale(image.get(), &sx, &sy);
+    const int w = cairo_image_surface_get_width(image.get());
+    const int h = cairo_image_surface_get_height(image.get());
+    const int left = inlineStart.value_or(caret.left);
+    const int x = geom::ClampLeft(work, work, w, left);
+    const int center = caret.top + (caret.bottom - caret.top) / 2;
+    // A caret can be shorter than the capsule, or as tall as the entire
+    // entry. Keep the body at a stable height when the strip comes and goes.
+    int below = caret.bottom + 2;
+    if (inlineStart) {
+        const int half = int(std::ceil(bandHeight * sy / 2));
+        below = std::clamp(below, center + half, center + std::max(half, int(19 * sy)));
+    }
+    if (inlineStart && atEnd && strip.w) {
+        // A standalone tip has no candidate row to align underneath it.
+        const int y = body.h ? below - int(std::ceil(body.y * sy)) : center - h / 2;
+        if (geom::CanAttach(caret.left - left, left, int(std::ceil(5 * sx)), x, y,
+                            h, int(strip.x * sx), work.top, work.bottom))
+            return {x, y, w, h};
+    }
+    const auto fallback = geom::PlaceVertically(work, work, h, below, caret.top - h - 2, false);
+    return {x, fallback.top, w, h};
+}
+
 Model preview(Style style) {
     Model m;
     m.style = style;
@@ -244,9 +311,10 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     if (maxWidth < 180 || scale < .5 || scale > 4 || !std::isfinite(scale)) return f;
     maxWidth = std::min(maxWidth, 2400);
     const auto &p = palettes[std::clamp(m.style.theme, 0, int(std::size(palettes)) - 1)];
-    const int font = std::clamp(m.style.font, 14, 28);
+    const int font = std::clamp(m.style.font, MinFontSize, MaxFontSize);
     const int small = weasel::panel::AuxiliaryPoints(font);
     const int row = font + 21, band = small + 15;
+    f.bandHeight = band;
     const bool vertical = m.style.vertical && !m.emoji;
     const int n = m.main.size(), controls = m.emoji ? 3 : 4;
     const int buttons = controls * 31 + 8;
@@ -264,7 +332,7 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     auto *scratch = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_surface_set_device_scale(scratch, scale, scale);
     auto *measure = cairo_create(scratch);
-    Text text(measure);
+    Text text(measure, m.style.family, scale);
     cairo_destroy(measure);
     cairo_surface_destroy(scratch);
     const auto column = [&](int i) { return vertical ? i / slots : i % slots; };

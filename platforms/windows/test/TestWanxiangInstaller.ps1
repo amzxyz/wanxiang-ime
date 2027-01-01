@@ -1285,8 +1285,12 @@ function Test-LivePanelControls($pipe, $session, $initial) {
 function Test-LivePanelSelection($pipe, $session) {
     # The previous test left "ni" composing. Start from a known auxiliary match.
     [void](Invoke-InputRequest $pipe 0x8004 0xff1b $session)
-    $normal = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 97 $session)
-    if ($normal.AuxiliaryCount -lt 1 -or $normal.Focused) { throw 'Missing numbered auxiliary items' }
+    $reply = Invoke-InputRequest $pipe 0x8004 97 $session
+    $normal = Get-LivePanel $reply
+    if ($normal.AuxiliaryCount -lt 2 -or $normal.Focused -or
+        $reply.Body -notmatch '(?m)^ctx\.panel=[^\r\n]* 0 "CI-A" "1" "" 1 "CI-B" "2" ') {
+        throw 'Missing numbered auxiliary test items'
+    }
     $held = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 0xffe9 $session)
     if (-not $held.Focused) { throw 'Left Alt did not show auxiliary numbers' }
     $released = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 0x4000ffe9 $session)
@@ -1294,16 +1298,29 @@ function Test-LivePanelSelection($pipe, $session) {
     # Exactly the shortcut request used when TSF delivers the chord without Alt-down.
     $request = "1 $($released.Revision) 2 0"
     $choice = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
-    if ($choice.Value -ne 1 -or $choice.Body -notmatch '(?m)^commit=😲\r?$') {
-        throw 'Auxiliary shortcut did not commit its first emoji'
+    $commits = [regex]::Matches($choice.Body, '(?m)^commit=([^\r\n]*)')
+    if ($choice.Value -ne 1 -or $commits.Count -ne 1 -or $commits[0].Groups[1].Value -cne 'CI-A' -or
+        $choice.Body -notmatch '(?m)^status\.composing=0\r?$') {
+        throw 'Auxiliary shortcut did not commit only the first test item and clear the composition'
     }
     $normal = Get-LivePanel (Invoke-InputRequest $pipe 0x8004 97 $session)
-    $palette = Invoke-LivePanelAction $pipe $session $normal 5
+    $request = "1 $($normal.Revision) 5 0"
+    $reply = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
+    $palette = Get-LivePanel $reply
+    $archive = [regex]::Match($reply.Body, '(?m)^ctx\.cand=([^\r\n]+)')
+    if ($reply.Value -ne 1 -or -not $palette.Emoji -or -not $archive.Success) {
+        throw 'Missing live emoji library candidates'
+    }
     $request = "1 $($palette.Revision) 0 0"
     $choice = Invoke-InputRequest $pipe 0x8012 $request.Length $session ([Text.Encoding]::Unicode.GetBytes($request))
-    if ($choice.Body -notmatch '(?m)^commit=😀\r?$' -or $choice.Body -notmatch '(?m)^status\.composing=0\r?$') {
+    $commits = [regex]::Matches($choice.Body, '(?m)^commit=([^\r\n]+)')
+    if ($choice.Value -ne 1 -or $commits.Count -ne 1 -or $choice.Body -notmatch '(?m)^status\.composing=0\r?$') {
         throw 'Emoji selection did not replace and clear the original composition'
     }
+    $temp = Join-Path $env:RUNNER_TEMP 'wanxiang-emoji-candidates.bin'
+    [IO.File]::WriteAllBytes($temp, [Text.Encoding]::Unicode.GetBytes($archive.Groups[1].Value))
+    & $CandidateVerifier $temp --first ($commits[0].Groups[1].Value)
+    if ($LASTEXITCODE -ne 0) { throw 'Commit did not match the first displayed emoji' }
 }
 
 function Set-LiveCandidatePageSize($pipe, [int]$size) {
@@ -1774,10 +1791,26 @@ try {
             throw "Unmodified installation unnecessarily created $name"
         }
     }
-    Check-LiveCandidatePageSize
     Test-InputSession -CommitWord
     Check-UserDictionarySnapshots
-    Check-ServiceRestartAndMenuDeploy
+    # Install two distinct test items during the existing CI-only deployment.
+    $panelPatch = Join-Path (Split-Path $build -Parent) 'wanxiang.custom.yaml'
+    $panelTable = Join-Path (Split-Path $build -Parent) 'ci_panel.tsv'
+    if ((Test-Path $panelPatch) -or (Test-Path $panelTable)) { throw 'Panel fixture would overwrite existing data' }
+    try {
+        [IO.File]::WriteAllText($panelTable, "a`tCI-A`na`tCI-B`n")
+        [IO.File]::WriteAllText($panelPatch, @'
+patch:
+  build/$ci_panel: {type: rewrite, files: [ci_panel.tsv]}
+  engine/filters/@before 0: rewriter@ci_panel
+  ci_panel: {data: $ci_panel, option: true, mode: lookup, match_source: input, output: aux_menu}
+'@
+        )
+        Check-ServiceRestartAndMenuDeploy
+        Check-LiveCandidatePageSize
+    } finally {
+        Remove-Item -LiteralPath $panelPatch,$panelTable -ErrorAction SilentlyContinue
+    }
     Check-ExpandedPreviewComments
     Check-GuiSubsystemAndHeadlessDeployment
     Check-ResourceManagement

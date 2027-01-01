@@ -31,6 +31,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QUrl>
+#include <QFontDatabase>
 #include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
@@ -1342,7 +1343,7 @@ private:
             const QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(call);
             if (reply.isError()) {
                 panelPreview_ = nullptr;
-        generalControls_.clear();
+                generalControls_.clear();
                 generalScroll_->setWidget(centeredMessage(
                     tr("无法读取万象通用设置。请确认 Fcitx5 已启动，再点击刷新。")));
                 generalScroll_->widget()->setToolTip(reply.error().message());
@@ -1410,13 +1411,19 @@ private:
                 style.vertical = value == "true";
             } else if (id == "panel_theme" && c.select) {
                 style.theme = c.select->currentIndex();
+            } else if (id == "panel_font") {
+                style.family = value.toStdString();
+                c.select->setToolTip(c.select->currentText());
+            } else if (id == "panel_font_size") {
+                style.font = value.toInt();
             } else if (id == "auxiliary_alignment") {
                 style.tail = value == "end";
             }
         }
         for (const auto &entry : generalControls_) {
             const auto &id = entry.control.setting.id;
-            if (id == "panel_theme" || id == "panel_vertical" || id == "auxiliary_alignment")
+            if (id == "panel_theme" || id == "panel_vertical" || id == "auxiliary_alignment" ||
+                id == "panel_font" || id == "panel_font_size")
                 entry.control.field->setEnabled(!system);
         }
         if (system) {
@@ -1470,7 +1477,17 @@ private:
                 const auto initial = option->defaultValue.variant();
                 entry.saved = values.value(id, initial).toString();
                 entry.defaultValue = initial.toString();
-                if (option->type == QStringLiteral("Boolean")) {
+                if (id == "panel_font") {
+                    const auto family = QString::fromStdString(wanxiang::panel::defaultFontFamily());
+                    setting.choices.append({QStringLiteral(""), tr("自动（%1）").arg(family)});
+                    const auto fonts = QFontDatabase::families();
+                    if (!entry.saved.isEmpty() && !fonts.contains(entry.saved))
+                        setting.choices.append({entry.saved, tr("%1（未安装）").arg(entry.saved)});
+                    for (const auto &name : fonts) setting.choices.append({name, name});
+                } else if (id == "panel_font_size") {
+                    for (int px = wanxiang::panel::MinFontSize; px <= wanxiang::panel::MaxFontSize; ++px)
+                        setting.choices.append({QString::number(px), tr("%1 px").arg(px)});
+                } else if (option->type == QStringLiteral("Boolean")) {
                     setting.mode = Boolean;
                     setting.choices = {{QStringLiteral("false"), {}}, {QStringLiteral("true"), {}}};
                     entry.saved = entry.saved.toLower();
@@ -1500,27 +1517,36 @@ private:
                     stageGeneralValue(index, value);
                     updateGeneralDraftStatus();
                 });
+                if (id == "panel_font") {
+                    auto *fonts = saved.control.select;
+                    fonts->setMaximumWidth(320);
+                    fonts->setMinimumWidth(260);
+                }
                 addRow(body, saved.control);
                 stageGeneralValue(index, staged.value(id, saved.saved).toString());
             }
+            return body;
         };
 
-        addSettings(tr("候选窗"), {
+        auto *panel = addSettings(tr("候选窗"), {
             {QStringLiteral("panel_mode"), tr("显示模式")},
             {QStringLiteral("panel_theme"), tr("配色")},
+            {QStringLiteral("panel_font"), tr("候选字体")},
+            {QStringLiteral("panel_font_size"), tr("主候选字号")},
             {QStringLiteral("panel_vertical"), tr("竖排候选")},
             {QStringLiteral("auxiliary_alignment"), tr("辅助候选栏")},
             {QStringLiteral("panel_shortcuts"), tr("左 Alt 选词、展开与方向键切换")},
         });
-        if (options.contains("panel_mode")) {
-            auto *body = addCard(stack, tr("候选窗预览"));
+        if (panel && options.contains("panel_mode")) {
             panelPreview_ = new QLabel;
+            panelPreview_->setAccessibleName(tr("候选窗预览"));
             panelPreview_->setAlignment(Qt::AlignCenter);
-            body->addWidget(panelPreview_);
+            panelPreview_->setMargin(4);
+            panel->insertWidget(0, panelPreview_);
             auto *note = new QLabel(tr("精简模式下，按右方向键或左 Alt 显示辅助候选。"
                                       "当前应用不支持万象候选窗时，自动使用系统候选窗。"));
             note->setWordWrap(true);
-            body->addWidget(note);
+            panel->addWidget(note);
         }
         addSettings(tr("预编辑"), {
             {QStringLiteral("PreeditMode"), tr("输入框内的预编辑")},

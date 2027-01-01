@@ -2,6 +2,7 @@
 #include "panel-layout.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -42,9 +43,84 @@ void checkCorner(const Frame &f, Rect r, int scale) {
     }
     check(partial >= 5 * scale, "binary clipping on a rounded edge");
 }
+
+void checkInlinePlacement() {
+    const Bounds work{0, 0, 1920, 1080};
+    const Bounds caret{150, 200, 151, 218};
+    const int start = 100;
+    for (double scale : {1., 1.25, 1.5, 2.}) {
+        const int advance = std::ceil((caret.left - start) / scale);
+        Model tip;
+        tip.tips = "无效日期";
+        auto f = render(tip, 900, scale, advance);
+        checkFrame(f);
+        const auto pos = f.place(work, caret, start, true);
+        check(!f.body.h && f.targets.empty() && pos.y + pos.h / 2 == 209 &&
+              pos.x + f.strip.x * scale > caret.right, "standalone tip not beside N2999");
+        check(f.place(work, caret, start, false).y > caret.bottom &&
+              f.place(work, caret, std::nullopt, true).y > caret.bottom,
+              "unsafe attachment without a confirmed end");
+        const Bounds edge{1890, 200, 1891, 218};
+        auto clamped = f.place(work, edge, 1840, true);
+        check(clamped.y > edge.bottom && clamped.x + clamped.w <= work.right,
+              "clamped tip covers the preedit");
+        const Bounds bottom{150, 1060, 151, 1078};
+        auto above = f.place(work, bottom, start, true);
+        check(above.y + above.h <= bottom.top, "tip clipped at bottom");
+
+        auto words = preview({});
+        words.code.clear();
+        auto joined = render(words, 900, scale, advance);
+        checkFrame(joined);
+        const auto posWith = joined.place(work, caret, start, true);
+        words.aux.clear();
+        auto plain = render(words, 900, scale, advance);
+        checkFrame(plain);
+        const auto posWithout = plain.place(work, caret, start, true);
+        check(posWith.y < caret.bottom && posWith.x == start &&
+              posWith.y + std::ceil(joined.body.y * scale) == posWithout.y &&
+              posWithout.y >= caret.bottom, "candidate row jumped on a short line");
+    }
+}
+
+void checkFonts() {
+    check(!defaultFontFamily().empty(), "empty automatic font");
+    auto m = preview({});
+    m.main = {{"Mix 123 中文", "", "", 0}};
+    m.aux.clear();
+    m.code.clear();
+    m.highlight = 1; // Sample ordinary text, without the accent or selection.
+    for (double scale : {1., 1.25, 1.5, 2.}) {
+        int previousHeight = 0;
+        for (int size : {MinFontSize, DefaultFontSize, MaxFontSize}) {
+            m.style.font = size;
+            auto f = render(m, 800, scale);
+            checkFrame(f);
+            const auto r = f.targets.front().rect;
+            check(r.h > previousHeight, "font size not applied");
+            previousHeight = r.h;
+            auto *s = f.image.get();
+            const auto *data = cairo_image_surface_get_data(s);
+            // Morandi paper and ink both have channel spreads below 28.
+            // A grayscale glyph mixes those colors without RGB fringes.
+            for (int y = (r.y + 2) * scale; y < (r.y + r.h - 2) * scale; ++y) {
+                auto *row = reinterpret_cast<const uint32_t *>(data + y * cairo_image_surface_get_stride(s));
+                for (int x = (r.x + 6) * scale; x < (r.x + r.w - 6) * scale; ++x) {
+                    const auto pixel = row[x];
+                    auto [lo, hi] = std::minmax({pixel >> 16 & 255, pixel >> 8 & 255, pixel & 255});
+                    check(hi - lo <= 28, "subpixel color on text");
+                }
+            }
+        }
+    }
+    m.style.family = "Wanxiang missing font";
+    checkFrame(render(m, 450, 1.25));
+}
 } // namespace
 
 int main() {
+    checkFonts();
+    checkInlinePlacement();
     for (int theme = 0; theme < 6; ++theme) {
         for (int scale : {1, 2}) {
             auto m = preview({theme});

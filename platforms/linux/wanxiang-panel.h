@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <memory>
-#include <rime_api.h>
+#include "panel-layout.h"
 
 namespace fcitx {
 class InputContext;
