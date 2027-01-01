@@ -435,6 +435,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                             }
                         }
                     }
+                    // The number pad replaces these layers. Left set, they would cover it again
+                    // once a later one-shot layer or voice session ends.
+                    latchedLayerKey = null
+                    oneShotLayerKey = null
                     target = TextKeyboard.Name
                 }
             } else if (target == TextKeyboard.Name && fromUserKey) {
@@ -571,6 +575,11 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         if (oneShotLayerKey == null) return
         if (action is KeyAction.LayoutSwitchAction || action is KeyAction.LayerSwitchAction) return
         if (action is MacroAction && !action.hasExecutableStep()) return
+        leaveOneShotLayer()
+    }
+
+    /** Return to whatever the one-shot layer was covering. */
+    private fun leaveOneShotLayer() {
         val hadAuxBarConfig = textKeyboardHasAuxBarConfig()
         oneShotLayerKey = null
         applyEffectiveTextLayer()
@@ -592,7 +601,15 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                 return
             }
         }
-        if (action.mode == KeyAction.LayerSwitchMode.BACK && returnFromCompanionSymbolLayout()) return
+        if (action.mode == KeyAction.LayerSwitchMode.BACK) {
+            // Entering a one-shot layer records nothing in layerHistory: it only covers the
+            // current layout, so BACK uncovers that layout instead of popping past it.
+            if (oneShotLayerKey != null) {
+                leaveOneShotLayer()
+                return
+            }
+            if (returnFromCompanionSymbolLayout()) return
+        }
         val hadAuxBarConfig = textKeyboardHasAuxBarConfig()
         val heightBefore = TextKeyboard.currentLayoutHeightPercentOverride()
         if (action.mode == KeyAction.LayerSwitchMode.BACK) {
