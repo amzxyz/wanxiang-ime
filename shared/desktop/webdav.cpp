@@ -76,6 +76,7 @@ struct Response {
     size_t limit = 0;
     string body;
     string tag;
+    int64_t modified = 0;
     static size_t receive(char *ptr, size_t a, size_t b, void *data) noexcept {
         auto &r = *static_cast<Response *>(data);
         if (a * b > r.limit - r.body.size())
@@ -94,6 +95,10 @@ struct Response {
             if (line.substr(0, 5) == "HTTP/") {
                 r.body.clear();
                 r.tag.clear();
+                r.modified = 0;
+            }
+            if (line.size() > 14 && !strncasecmp(ptr, "last-modified:", 14)) {
+                r.modified = curl_getdate(string(line.substr(14)).c_str(), nullptr);
             }
             if (line.size() > 5 && !strncasecmp(ptr, "etag:", 5)) {
                 line.remove_prefix(5);
@@ -385,13 +390,24 @@ string sync(Client &client, const fs::path &user, const fs::path &state) {
                 auto plan = ChooseTransfer(present ? &local : nullptr, exists ? &remote : nullptr,
                                            !hash.empty() && reliable ? &record : nullptr);
                 if (plan.transfer == Transfer::None) continue;
-                string guard;
-                if (strong(file.tag)) guard = "If-Match: " + file.tag;
-                else if (file.modified > 0) guard = "If-Unmodified-Since: " + file.date;
-                if (exists && (plan.transfer == Transfer::Download || plan.conflict)) {
-                    auto response = client.request("GET", request, false, {}, guard);
+                auto condition = [](const Entry &entry) -> string {
+                    if (strong(entry.tag)) return "If-Match: " + entry.tag;
+                    if (entry.modified > 0) return "If-Unmodified-Since: " + entry.date;
+                    return {};
+                };
+                auto fetch = [&](const Entry &entry) {
+                    auto response = client.request("GET", request, false, {}, condition(entry));
                     response.expect("GET", 200);
+                    check(!entry.folder &&
+                          (entry.tag.empty() || response.tag.empty() || entry.tag == response.tag) &&
+                          (entry.modified <= 0 || response.modified <= 0 || entry.modified == response.modified) &&
+                          (entry.size < 0 || entry.size == static_cast<int64_t>(response.body.size())),
+                          "下载时远端快照版本或长度已变化，请重试 " + key);
                     validate(response.body, name);
+                    return response;
+                };
+                if (exists && (plan.transfer == Transfer::Download || plan.conflict)) {
+                    auto response = fetch(file);
                     const auto other = digest(response.body);
                     if (other == local.digest) {
                         remember(key, file, other);
@@ -420,15 +436,19 @@ string sync(Client &client, const fs::path &user, const fs::path &state) {
                     client.request("MKCOL", path, true).expect("MKCOL", 201);
                     created = true;
                 }
-                if (!exists) guard = "If-None-Match: *";
+                const auto guard = exists ? condition(file) : "If-None-Match: *";
                 check(!guard.empty(), "服务器缺少安全覆盖条件 " + key);
                 check(present && digest(read(dest, maxSnapshot)) == local.digest, "本地快照已变化，请重试");
                 auto sent = client.request("PUT", request, false, data, guard);
                 check(sent.code == 200 || sent.code == 201 || sent.code == 204,
                       "PUT 返回 HTTP " + std::to_string(sent.code));
-                ++uploads;
                 Entry uploaded{false, sent.tag, {}, 0, static_cast<int64_t>(data.size())};
-                if (!strong(sent.tag)) uploaded = client.list(path).at(name);
+                if (!strong(sent.tag)) {
+                    // A concurrent writer may have replaced the file between PUT and PROPFIND.
+                    uploaded = client.list(path).at(name);
+                    check(fetch(uploaded).body == data, "上传后远端快照已变化，请重试 " + key);
+                }
+                ++uploads;
                 remember(key, uploaded, local.digest);
             } catch (const std::exception &error) {
                 if (!failed++) failure = error.what();

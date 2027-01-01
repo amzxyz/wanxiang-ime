@@ -138,6 +138,7 @@ class Dav(BaseHTTPRequestHandler):
     # After one successful request with this method, answer 503 until reset.
     fail_after = None
     down = False
+    fault = None
 
     def log_message(self, *args):
         pass
@@ -149,8 +150,10 @@ class Dav(BaseHTTPRequestHandler):
         self.requests.append((self.command, self.path))
         self.send_response(code)
         self.send_header("Content-Length", str(len(data)))
-        if self.path in self.files:
-            self.send_header("ETag", self.etag(self.path))
+        if self.path in self.files and not (self.command == "PUT" and Dav.fault in ("race", "no-tag")):
+            self.send_header("ETag", '"changed"' if Dav.fault == "tag" else self.etag(self.path))
+            if Dav.fault == "date":
+                self.send_header("Last-Modified", "Wed, 16 Nov 1994 12:45:26 GMT")
         self.end_headers()
         self.wfile.write(data)
 
@@ -186,7 +189,8 @@ class Dav(BaseHTTPRequestHandler):
     def do_GET(self):
         if Dav.down:
             return self.reply(503)
-        self.transferred(200, self.files[self.path])
+        data = self.files[self.path]
+        self.transferred(200, data[:-1] if Dav.fault == "short" else data)
 
     def do_PUT(self):
         data = self.rfile.read(int(self.headers["Content-Length"]))
@@ -196,7 +200,7 @@ class Dav(BaseHTTPRequestHandler):
             assert self.headers["If-Match"] == self.etag(self.path)
         else:
             assert self.headers["If-None-Match"] == "*"
-        self.files[self.path] = data
+        self.files[self.path] = data + (b"other" if Dav.fault == "race" else b"")
         self.transferred(201)
 
 
@@ -277,6 +281,23 @@ def sync(root):
         Dav.files[peer] = backup + b"newer"
         assert run("sync") == outcome(downloaded=1, conflicts=1)
         assert cached.read_bytes() == Dav.files[peer]
+        assert run("sync") == outcome()
+        versions = root / ".webdav/versions.yaml"
+        previous = cached.read_bytes(), versions.read_bytes()
+        Dav.files[peer] = backup + b"changed"
+        for Dav.fault in ("tag", "date", "short"):
+            assert "下载时远端" in run("sync", fail=True)["error"]
+            assert (cached.read_bytes(), versions.read_bytes()) == previous
+        Dav.fault = None
+        assert run("sync") == outcome(downloaded=1)
+        cached.write_bytes(backup + b"local")
+        previous = versions.read_bytes()
+        Dav.fault = "race"
+        assert "上传后远端" in run("sync", fail=True)["error"]
+        assert versions.read_bytes() == previous
+        Dav.fault = "no-tag"
+        assert run("sync") == outcome(uploaded=1, conflicts=1)
+        Dav.fault = None
         assert run("sync") == outcome()
         Dav.files["/home/rime-sync/desktop/zc.userdb.tsv"] = b"collision"
         run("sync", fail=True)
