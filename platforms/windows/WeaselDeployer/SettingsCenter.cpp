@@ -3664,17 +3664,25 @@ class SettingsCenter {
     const auto& sample = themes_[active < themes_.size() ? active : 0].style;
     const bool vertical = weasel::theme_preview::Vertical(sample);
     if (active < themes_.size()) {
-      Label(L"选中主题预览", kMargin, y + 4, width - 148, 26, false, true);
-      const auto direction = [&](bool upright, const wchar_t* caption, int x) {
-        const bool selected = preview_vertical_ == upright;
-        PageButton(caption, x, y, 64, 30, [this, upright] {
-          if (preview_vertical_ == upright) return;
-          preview_vertical_ = upright;
+      // Both switches are local to the large preview. Keep both pairs on
+      // one line even at the minimum page width (300 logical pixels).
+      const bool narrow = width < 430;
+      Label(L"选中主题预览", kMargin, y + 4, narrow ? width : width - 312, 26, false, true);
+      if (narrow) y += 32;
+      const int x = kMargin + width - 300;
+      const bool embedded = preview_inline_.value_or(sample.inline_preedit);
+      const auto option = [&](const wchar_t* caption, int offset, int w,
+                              bool selected, auto change) {
+        PageButton(caption, x + offset, y, w, 30, [this, selected, change] {
+          if (selected) return;
+          change();
           BuildPage();
         }, selected ? ButtonKind::Primary : ButtonKind::Normal);
       };
-      direction(false, L"横排", kMargin + width - 134);
-      direction(true, L"竖排", kMargin + width - 64);
+      option(L"横排", 0, 64, !preview_vertical_, [this] { preview_vertical_ = false; });
+      option(L"竖排", 70, 64, preview_vertical_, [this] { preview_vertical_ = true; });
+      option(L"嵌入", 150, 64, embedded, [this] { preview_inline_ = true; });
+      option(L"非嵌入", 220, 80, !embedded, [this] { preview_inline_ = false; });
       y += 38;
       HWND preview = Button(page_hwnd_, L"", ButtonKind::Preview, [] {}, Page::Theme, active);
       SetWindowLongPtrW(preview, GWL_STYLE, GetWindowLongPtrW(preview, GWL_STYLE) & ~WS_TABSTOP);
@@ -5667,6 +5675,7 @@ class SettingsCenter {
     // the user's actual layout, and no change is written to the theme.
     auto style = theme.style;
     if (preview) {
+      style.inline_preedit = preview_inline_.value_or(style.inline_preedit);
       style.layout_type = preview_vertical_ ? weasel::UIStyle::LAYOUT_VERTICAL
                                            : weasel::UIStyle::LAYOUT_HORIZONTAL;
     }
@@ -6265,6 +6274,7 @@ class SettingsCenter {
   std::vector<std::string> app_custom_keys_;
   std::map<std::string, HWND> app_option_controls_;
   bool preview_vertical_ = false;
+  std::optional<bool> preview_inline_;
   weasel::theme_preview::Gallery gallery_;
   std::vector<ThemeChoice> themes_;
   weasel::font_settings::Values font_original_, font_draft_;

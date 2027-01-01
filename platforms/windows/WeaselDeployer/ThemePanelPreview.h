@@ -50,9 +50,10 @@ class Gallery {
                                   : (std::max)(23.f, aux * 1.4f + 4.f);
     const float capTop = embedded ? 0.f : (std::max)(5.f, (34.f - header) * .5f);
     const float code = 2.4f * aux;
-    const float capsule = (large || vertical ? 10.6f : 8.6f) * aux;
+    const float capsule = 8.6f * aux;
     const float tools = vertical ? 42.f : (large ? 140.f : 108.f);
-    const float cell = label * 1.25f + em + (large || vertical ? comment * 1.7f : 0) + gap + 9.f;
+    const float readingWidth = large || vertical ? comment * 3.f : 0.f;
+    const float cell = label * 1.25f + em + readingWidth + gap + 9.f;
     const float list = vertical ? (std::max)(static_cast<float>(s.min_width), cell + pad * 2)
                                 : count * cell + pad * 2;
     const float w = (std::max)(code + capsule + 5.f, list + tools);
@@ -115,16 +116,21 @@ class Gallery {
       rt->FillRoundedRectangle(cap, brush.Get());
     }
     const uint32_t codeInk = embedded ? (0xff000000u | ink) : s.text_color;
-    text(L"ni", 0, capTop, code, header, s.font_face, aux, codeInk);
+    text(L"ub", 0, capTop, code, header, s.font_face, aux, codeInk);
     if (embedded) line(code*.21f, header-3, code*.79f, header-3, codeInk);
     else line(10, y - 1, w - 10, y - 1, (s.candidate_text_color & 0xffffffu) | 0x20000000u);
     const float mid = capTop + header / 2;
     for (float side : {-1.f, 1.f})
       line(start+9, mid+side*4, start+13, mid, colors.arrow, 1.8f);
-    text(large || vertical ? L"你好   你们   你说" : L"你好   你们", start+19, capTop,
-         capsule-23, header, s.font_face, aux, colors.ink);
-    const wchar_t* words[] = {L"你", L"泥", L"拟", L"腻", L"逆"};
-    const wchar_t* readings[] = {L"nǐ", L"ní", L"nǐ", L"nì", L"nì"};
+    // Separate cells keep the emoji visible even with wide custom fonts.
+    const float first = start + 1.5f * aux;
+    const float wordWidth = 2.6f * aux;
+    text(L"设备", first, capTop, wordWidth, header, s.font_face, aux, colors.ink);
+    text(L"上班", first + wordWidth, capTop, wordWidth, header, s.font_face, aux, colors.ink);
+    text(L"\u270B\uFE0F", first + 2 * wordWidth, capTop, 1.5f * aux, header,
+         L"Segoe UI Emoji", aux, colors.ink);
+    const wchar_t* words[] = {L"手", L"收", L"首", L"受", L"守"};
+    const wchar_t* readings[] = {L"shǒu", L"shōu", L"shǒu", L"shòu", L"shǒu"};
     const float step = vertical ? w - tools : (w - tools) / count;
     const float px = (std::clamp)(static_cast<float>(s.hilite_padding_x), 0.f, pad);
     const float py = (std::clamp)(static_cast<float>(s.hilite_padding_y), 0.f, (row-textHeight)*.5f);
@@ -152,7 +158,7 @@ class Gallery {
       text(words[i], origin + number, top, em+4, row, s.font_face, em,
            i ? s.candidate_text_color : s.hilited_candidate_text_color);
       if (large || vertical)
-        text(readings[i], right - comment*1.7f - 4, top, comment*1.7f, row,
+        text(readings[i], right - readingWidth - 4, top, readingWidth, row,
              s.comment_font_face, comment, i ? s.comment_text_color : s.hilited_comment_text_color);
     }
     const float toolStep = vertical ? (std::min)(36.f, (h-y)/4) : tools/4;
