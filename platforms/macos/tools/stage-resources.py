@@ -17,7 +17,9 @@ from desktop_scheme import desktop_english
 
 def squirrel(source, weasel):
     # Preserve ABGR literals (including transparent alpha) and macOS-specific settings.
-    windows = yaml.load(weasel, Loader=yaml.BaseLoader)["preset_color_schemes"]
+    config = yaml.load(weasel, Loader=yaml.BaseLoader)
+    windows = config["preset_color_schemes"]
+    defaults = config.get("style", {})
     before, rest = source.split("preset_color_schemes:\n")
     presets, after = rest.split("\napp_options:")
     blocks = re.split(r"(?m)(?=^  [\w-]+:\s*$)", presets)
@@ -25,10 +27,11 @@ def squirrel(source, weasel):
     aliases = {"hilited_label_color": "hilited_candidate_label_color"}
     lines = ["wanxiang_theme_order: " + json.dumps(" ".join(windows)), "preset_color_schemes:"]
     for key, scheme in windows.items():
-        if not re.fullmatch(r"[\w-]+", key) or scheme["color_format"] != "abgr":
+        if not re.fullmatch(r"[\w-]+", key) or scheme.get("color_format", "abgr") != "abgr":
             raise ValueError(f"Unsupported Windows theme: {key}")
-        style = scheme["style"]
-        layout = style["layout"]
+        # Windows presets may override only colors or a subset of layout fields.
+        style = {**defaults, **scheme.get("style", {})}
+        layout = {**defaults.get("layout", {}), **style.get("layout", {})}
         lines.append(f"  {key}:")
         for field in ("name", "author"):
             if field in scheme:
