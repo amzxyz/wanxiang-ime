@@ -96,10 +96,21 @@ int main() {
     full.right += 23 * scale;
     const int end = panel::InlineAdvance(first, full);
     assert(end == 33 * scale);
-    const int x = first.left - 12 * scale;
+    const int padding = 12 * scale;
+    const Bounds monitor{-1200, 0, 1200, 900};
+    const Bounds field{first.left, 0, 1200, 800};
+    const int right = padding + 220 * scale;
+    const int x = panel::InlineWindowLeft(monitor, field, first.left, padding, right, right);
+    assert(x + padding == first.left);
+    assert(panel::InlineWindowLeft(monitor, field, first.left, 0, 220 * scale, 0) == first.left);
+    // Clamp to the furthest visible edge, even when a following strip
+    // extends past a short list. Shadows can fall outside the text field.
+    const int tail = right + 35 * scale;
+    assert(panel::InlineWindowLeft(monitor, field, 1195, padding, right, tail) + tail == field.right);
+    assert(panel::InlineWindowLeft(monitor, field, 1195, padding, right, 0) + right == field.right);
     const int y = first.bottom - 28 * scale;
     const int gap = 8 * scale;
-    const int follow = 12 * scale + end + gap;
+    const int follow = padding + end + gap;
     // A compact tail, a following strip, and the same positions on a
     // secondary monitor all leave the entire input range unobstructed.
     assert(panel::CanAttach(end, first.left, gap, x, y, 82 * scale, follow, 0, 500));

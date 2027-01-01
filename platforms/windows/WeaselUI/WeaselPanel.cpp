@@ -339,8 +339,9 @@ void WeaselPanel::_LayoutPanel(int available) {
   if (encoding) {
     x = preedit.right + gap;
   } else if (shelf && p.inline_offset > 0) {
-    const int origin = m_candidateCount ? m_layout->GetCandidateRect(0).left : contentLeft;
-    const int after = origin + p.inline_offset + DPI_SCALE(8);
+    // The TSF advance starts at the visible body edge, before row padding.
+    const int origin = m_candidateCount ? bg.left : contentLeft;
+    const int after = MAX(contentLeft, origin + p.inline_offset + DPI_SCALE(8));
     // Only the arrow and one compact item have to fit after the code.
     // The four toolbar buttons occupy the candidate row below.
     if (after + 2 * target <= contentLeft + limit) {
@@ -1552,13 +1553,10 @@ void WeaselPanel::_Reposition() {
     if (m_style.shadow_offset_x < 0)
       x += m_layout->offsetX;
   }
-  // The composition owns the top-left cutout. Align the first candidate
-  // with its start, independently of where the editing caret has moved.
+  // Keep row margins and highlight padding inside the visible window.
   const bool inlineText = m_layout->IsInlinePreedit() && m_ctx.panel.revision &&
                           m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
-  if (inlineText && m_candidateCount)
-    x = anchor.left - m_layout->GetCandidateRect(0).left;
-  else if (inlineText && m_inlineIndent > 0)
+  if (inlineText && !m_candidateCount && m_inlineIndent > 0)
     x = anchor.left - (m_panelInfo.left - m_inlineIndent);
   const int contentTop = m_layout->GetContentRect().top;
   if (inlineText && m_candidateCount && m_ctx.aux.empty())
@@ -1566,7 +1564,16 @@ void WeaselPanel::_Reposition() {
   const int sharedY =
       panel::InlineTop(anchor.bottom, contentTop, m_panelInfo.Height());
   const LONG desiredX = x;
-  x = panel::ClampLeft(info.rcWork, view, window.Width(), desiredX);
+  const auto placeLeft = [&](const RECT& area) -> LONG {
+    if (inlineText && m_candidateCount) {
+      const auto& body = m_layout->GetContentRect();
+      return panel::InlineWindowLeft(info.rcWork, area, anchor.left,
+                                     body.left, body.right,
+                                     m_panelInfo.IsRectEmpty() ? body.right : m_panelInfo.right);
+    }
+    return panel::ClampLeft(info.rcWork, area, window.Width(), desiredX);
+  };
+  x = placeLeft(view);
   const bool keepAbove = m_sticky && above >= view.top;
   // A single-line editor describes its text viewport, not the usable
   // popup area. Keep the marked range clear, even after horizontal clamping.
@@ -1579,8 +1586,7 @@ void WeaselPanel::_Reposition() {
   if (m_inlineIndent > 0 && !keepAbove) {
     shareLine = fits(x, view);
     if (!shareLine) {
-      const LONG screenX = panel::ClampLeft(info.rcWork, info.rcWork,
-                                            window.Width(), desiredX);
+      const LONG screenX = placeLeft(info.rcWork);
       if (fits(screenX, info.rcWork)) {
         x = screenX;
         shareLine = true;

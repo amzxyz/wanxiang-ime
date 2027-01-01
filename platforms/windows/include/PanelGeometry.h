@@ -61,6 +61,16 @@ int ClampLeft(const Rect& work, const Rect& editor, int width, int x) {
   return std::clamp(x, left, (std::max)(left, right));
 }
 
+// Align the visible panel body to the start of the composition. Clamp its
+// visible span (including an overhanging strip), not the transparent HWND
+// padding. Convert to window coordinates only after clamping.
+template <class Rect>
+int InlineWindowLeft(const Rect& work, const Rect& editor, int start,
+                     int bodyLeft, int bodyRight, int stripRight) {
+  const int width = (std::max)(bodyRight, stripRight) - bodyLeft;
+  return ClampLeft(work, editor, width, start) - bodyLeft;
+}
+
 struct Placement {
   int top;
   bool above;
