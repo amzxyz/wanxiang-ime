@@ -215,6 +215,13 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     return input.pointee != 0
   }
 
+  private var idleForWebDAV: Bool {
+    let events: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .mouseMoved, .scrollWheel]
+    return !composing && events.allSatisfy {
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) >= 30
+    }
+  }
+
   func reloadSchedule(retry: Bool = false) {
     syncTimer?.invalidate()
     syncTimer = nil
@@ -232,7 +239,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
           self.reloadSchedule()
           return
         }
-        if self.canDeployModel && self.syncUserData(webdav: true) && self.synchronizing {
+        if self.canDeployModel && self.idleForWebDAV && self.syncUserData(webdav: true) && self.synchronizing {
           self.scheduledRun = (user, next)
         } else {
           self.reloadSchedule(retry: true)
@@ -261,7 +268,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
 
   @MainActor private func mergeWhenIdle() {
     guard initialized, syncPhase == .merging else { return }
-    if composing || rimeAPI.is_maintenance_mode() {
+    if composing || rimeAPI.is_maintenance_mode() || (scheduledRun != nil && !idleForWebDAV) {
       DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.mergeWhenIdle() }
       return
     }
@@ -393,6 +400,12 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
 
   func addObservers() {
     let center = NSWorkspace.shared.notificationCenter
+    center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.scheduledRun == nil else { return }
+        self.reloadSchedule()
+      }
+    }
     center.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: nil, using: workspaceWillPowerOff)
 
     let notifCenter = DistributedNotificationCenter.default()
