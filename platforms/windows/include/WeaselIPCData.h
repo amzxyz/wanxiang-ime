@@ -235,7 +235,7 @@ struct UIStyle {
 
   bool inline_preedit;
   bool panel_shortcuts = true;
-  bool auxiliary_end = false;
+  bool auxiliary_end = true;
   bool display_tray_icon;
   bool ascii_tip_follow_cursor;
   bool paging_on_scroll;

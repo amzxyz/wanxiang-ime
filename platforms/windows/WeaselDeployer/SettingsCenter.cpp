@@ -3449,8 +3449,9 @@ class SettingsCenter {
     BehaviorChoice("inline_preedit", L"行内预编辑", on_off, width, y,
         L"应用专属行内预编辑优先；全屏横排或竖直候选窗口不启用行内预编辑。");
     GeneralSection(L"候选窗口交互", width, y);
-    BehaviorChoice("auxiliary_alignment", L"辅助候选栏",
-        {{"follow", L"跟随编码"}, {"end", L"尾部紧凑"}}, width, y);
+    BehaviorChoice("auxiliary_alignment", L"渐变胶囊",
+        {{"end", L"尾部紧凑"}, {"follow", L"跟随编码"}}, width, y,
+        L"胶囊内显示提示和辅助候选。选择「尾部紧凑」靠右排列，选择「跟随编码」紧接输入位置。");
     BehaviorChoice("panel_shortcuts", L"左 Alt 辅助选词与展开", on_off, width, y);
     BehaviorChoice("paging_on_scroll", L"鼠标滚轮行为",
         {{"true", L"翻页"}, {"false", L"逐项选择"}}, width, y);

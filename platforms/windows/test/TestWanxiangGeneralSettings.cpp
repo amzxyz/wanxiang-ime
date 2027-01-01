@@ -14,7 +14,7 @@ struct Style {
                 LAYOUT_HORIZONTAL, LAYOUT_VERTICAL_TEXT_FULLSCREEN };
   enum Align { ALIGN_BOTTOM, ALIGN_CENTER, ALIGN_TOP };
   enum Antialias { DEFAULT, CLEARTYPE, GRAYSCALE, ALIASED };
-  bool panel_shortcuts = true, auxiliary_end = false;
+  bool panel_shortcuts = true, auxiliary_end = true;
   bool inline_preedit = false, ascii_tip_follow_cursor = false,
        paging_on_scroll = false, enhanced_position = false,
        display_tray_icon = true, click_to_capture = false;
@@ -103,6 +103,12 @@ patch:
   dark.hover_type = Style::HILITE;
   const auto decode = [](const std::string& str) { return std::wstring(str.begin(), str.end()); };
   const auto encode = [](const std::wstring& str) { return std::string(str.begin(), str.end()); };
+  Style alignment;
+  assert(behavior::Get(alignment, "auxiliary_alignment", encode) == "end");
+  behavior::Apply({{"auxiliary_alignment", "follow"}}, alignment, decode);
+  assert(!alignment.auxiliary_end);
+  behavior::Apply({{"auxiliary_alignment", "end"}}, alignment, decode);
+  assert(alignment.auxiliary_end);
   behavior::Apply(after.overrides, light, decode);
   behavior::Apply(after.overrides, dark, decode);
   assert(light.inline_preedit && dark.inline_preedit);
