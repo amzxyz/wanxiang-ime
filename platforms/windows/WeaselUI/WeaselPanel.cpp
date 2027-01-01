@@ -321,17 +321,20 @@ void WeaselPanel::_LayoutPanel(int available) {
   const int contentLeft = bg.left + inset;
   int x = contentLeft;
   int top = encoding ? preedit.top : bg.top + gap;
+  const bool shelf = inlineMode && p.has_info() && m_ctx.aux.empty() &&
+                     !m_preview_mode && m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
+  if (shelf)
+    top = bg.top;
   if (encoding) {
     x = preedit.right + gap;
-  } else if (inlineMode && p.has_info() && p.inline_offset > 0 &&
-             m_ctx.aux.empty() && !m_preview_mode &&
-             m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT) {
+  } else if (shelf && p.inline_offset > 0) {
     const int origin = m_candidateCount ? m_layout->GetCandidateRect(0).left : contentLeft;
     const int after = origin + p.inline_offset + DPI_SCALE(8);
-    if (after + 4 * target <= contentLeft + limit) {
+    // Only the arrow and one compact item have to fit after the code.
+    // The four toolbar buttons occupy the candidate row below.
+    if (after + 2 * target <= contentLeft + limit) {
       x = after;
-      m_inlineIndent = x - contentLeft;
-      top = bg.top;
+      m_inlineIndent = MAX(1, x - contentLeft);
     }
   }
   // A clipped composition, a wrapped run or insufficient remaining space
@@ -388,7 +391,7 @@ void WeaselPanel::_LayoutPanel(int available) {
     const int original = m_candidateCount ? m_layout->GetCandidateRect(0).top
                                          : bg.bottom - gap;
     // Keep the original candidate padding below the shared baseline.
-    const int shift = m_inlineIndent > 0 && m_candidateCount
+    const int shift = shelf && m_candidateCount
                           ? h : MAX(0, rowBottom - original);
     if (shift) {
       for (int i = 0; i < m_candidateCount; ++i) {
@@ -426,7 +429,7 @@ void WeaselPanel::_LayoutPanel(int available) {
       part.rect.OffsetRect(dx, 0);
     m_panelInfo.left += dx;
     m_panelInfo.right = bg.right;
-    if (!m_candidateCount && m_inlineIndent > 0) {
+    if (!m_candidateCount && shelf) {
       size.cy += m_panelInfo.bottom - bg.bottom;
       bg.bottom = m_panelInfo.bottom;
     }
@@ -1528,19 +1531,40 @@ void WeaselPanel::_Reposition() {
     below = panel::InlineTop(anchor.bottom, contentTop, 0);
   const int sharedY =
       panel::InlineTop(anchor.bottom, contentTop, m_panelInfo.Height());
-  x = panel::ClampLeft(info.rcWork, view, window.Width(), x);
+  const LONG desiredX = x;
+  x = panel::ClampLeft(info.rcWork, view, window.Width(), desiredX);
   const bool keepAbove = m_sticky && above >= view.top;
-  const bool attach = m_inlineIndent > 0 && !keepAbove &&
-      panel::CanAttach(m_ctx.panel.inline_offset, anchor.left, DPI_SCALE(8),
-                       x, sharedY, window.Height(), m_panelInfo.left,
-                       view.top, view.bottom);
-  const bool attached = _SetInlineShape(attach);
-  if (attached)
-    below = sharedY;
-  const auto placement = panel::PlaceVertically(
-      info.rcWork, view, window.Height(), below, above, m_sticky && !attached);
+  // A single-line editor describes its text viewport, not the usable
+  // popup area. Keep the marked range clear, even after horizontal clamping.
+  const auto fits = [&](LONG left, const RECT& area) {
+    return panel::CanAttach(m_ctx.panel.inline_offset, anchor.left, DPI_SCALE(8),
+                            left, sharedY, window.Height(), m_panelInfo.left,
+                            area.top, area.bottom);
+  };
+  bool shareLine = false;
+  if (m_inlineIndent > 0 && !keepAbove) {
+    shareLine = fits(x, view);
+    if (!shareLine) {
+      const LONG screenX = panel::ClampLeft(info.rcWork, info.rcWork,
+                                            window.Width(), desiredX);
+      if (fits(screenX, info.rcWork)) {
+        x = screenX;
+        shareLine = true;
+      }
+    }
+  }
+  // The cutout belongs to the layout, including when a monitor edge forces
+  // the popup below the line. Never share the line if clipping failed.
+  // Even without a usable TSF extent, clip the header rather than
+  // filling the entire top row. Only shareLine can move it over the editor.
+  const bool shaped = _SetInlineShape(inlineText && m_ctx.aux.empty() &&
+                                      !m_panelInfo.IsRectEmpty());
+  const auto placement = shareLine && shaped
+      ? panel::Placement{sharedY, false}
+      : panel::PlaceVertically(info.rcWork, view, window.Height(), below,
+                               above, m_sticky);
   m_sticky = placement.above;
-  m_istorepos = m_sticky && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
+  m_istorepos = m_sticky && !shaped && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
                 m_style.layout_type == UIStyle::LAYOUT_VERTICAL;
   SetWindowPos(m_hWnd, HWND_TOPMOST, x, placement.top, 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
