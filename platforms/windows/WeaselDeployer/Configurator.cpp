@@ -17,6 +17,7 @@
 #include <rime_levers_api.h>
 #pragma warning(default : 4005)
 #include <WanxiangDeployment.h>
+#include <WanxiangThemeDocument.h>
 #include "../../../shared/desktop/ime_migration.h"
 #include <WanxiangWebDavBackground.h>
 #include <algorithm>

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "panel-layout.h"
 #include "PanelGeometry.h"
+#include "WanxiangColorValue.h"
+#include <yaml-cpp/yaml.h>
 
 #include <pango/pangocairo.h>
 #include <algorithm>
@@ -10,8 +12,8 @@
 
 namespace wanxiang::panel {
 namespace {
-struct Palette {
-    int bg, ink, muted, selected, activeInk, activeMuted, accent;
+constexpr const char *themeIds[] = {
+#include "wanxiang-theme-ids.inc"
 };
 constexpr Palette palettes[] = {
 #include "wanxiang-palettes.inc"
@@ -43,30 +45,31 @@ void line(cairo_t *c, double x, double y, double u, double v, double width) {
 
 // One path avoids overlapping antialiased outlines along the shared edge.
 // The half-circle leaves the inline text and its caret outside the window.
-void joinedOutline(cairo_t *c, const Frame &f) {
+void joinedOutline(cairo_t *c, const Frame &f, int radiusSetting) {
+    const auto r = std::min<double>(radiusSetting, f.body.h / 2.);
     const double q = std::numbers::pi / 2;
     const double radius = f.strip.h / 2.;
     const double right = f.width - .5, bottom = f.height - .5;
     cairo_new_sub_path(c);
     cairo_arc(c, f.strip.x + .5 + radius, .5 + radius, radius, q, 3 * q);
-    cairo_arc(c, right - 10, 10.5, 10, -q, 0);
-    cairo_arc(c, right - 11, bottom - 11, 11, 0, q);
-    cairo_arc(c, 11.5, bottom - 11, 11, q, 2 * q);
-    cairo_arc(c, 11.5, f.body.y + 11.5, 11, 2 * q, 3 * q);
+    cairo_arc(c, right - r, .5 + r, r, -q, 0);
+    cairo_arc(c, right - r, bottom - r, r, 0, q);
+    cairo_arc(c, .5 + r, bottom - r, r, q, 2 * q);
+    cairo_arc(c, .5 + r, f.body.y + .5 + r, r, 2 * q, 3 * q);
     cairo_close_path(c);
 }
 
-void background(cairo_t *c, const Frame &f, const Palette &p) {
+void background(cairo_t *c, const Frame &f, const Palette &p, int radius) {
     const auto r = f.strip;
     const bool joined = r.h && f.body.h && f.body.y == r.h;
     if (joined) {
-        joinedOutline(c, f);
+        joinedOutline(c, f, radius);
         cairo_save(c);
         cairo_clip(c);
         color(c, p.bg);
         cairo_paint(c);
     } else if (f.body.h) {
-        rounded(c, f.body, 11);
+        rounded(c, f.body, radius);
         color(c, p.bg);
         cairo_fill_preserve(c);
         color(c, p.muted, .24);
@@ -91,7 +94,7 @@ void background(cairo_t *c, const Frame &f, const Palette &p) {
         cairo_restore(c);
         color(c, p.muted, .20);
         line(c, r.x + r.h / 2., r.h + .5, f.width - 10, r.h + .5, 1);
-        joinedOutline(c, f);
+        joinedOutline(c, f, radius);
         color(c, p.muted, .24);
     } else {
         cairo_fill_preserve(c);
@@ -224,6 +227,55 @@ const std::string &defaultFontFamily() {
     return family;
 }
 
+Appearance loadAppearance(const std::string &directory, int index, bool preview) {
+    if (directory.empty() || index < 0 || size_t(index) >= std::size(themeIds)) return {};
+    try {
+        auto doc = YAML::LoadFile(directory + "/build/wanxiang_ime.yaml");
+        const auto platform = doc["platform"]["linux"]["style"];
+        const auto common = doc["style"];
+        const auto selected = platform.IsMap() ? platform["color_scheme"].as<std::string>("") : "";
+        const auto id = preview ? themeIds[index] :
+            selected.empty() ? common["color_scheme"].as<std::string>(themeIds[index]) : selected;
+        auto theme = doc["preset_color_schemes"][id];
+        if (!theme.IsMap()) return {};
+        const auto local = theme["style"];
+        Appearance result;
+        auto colors = palettes[index];
+        const auto format = theme["color_format"].as<std::string>("abgr");
+        auto read = [&](const char *key, int &rgb) {
+            unsigned value = 0;
+            const auto order = format == "argb" || format == "rgb" ? weasel::COLOR_ARGB :
+                               format == "rgba" ? weasel::COLOR_RGBA : weasel::COLOR_ABGR;
+            if (weasel::ParseColorValue(theme[key].as<std::string>(""), order, &value))
+                rgb = weasel::ARGB2ABGR(value) & 0xffffff;
+        };
+        read("back_color", colors.bg);
+        read("text_color", colors.ink);
+        read("candidate_text_color", colors.ink);
+        read("comment_text_color", colors.muted);
+        read("hilited_candidate_back_color", colors.selected);
+        read("hilited_candidate_text_color", colors.activeInk);
+        read("hilited_comment_text_color", colors.activeMuted);
+        read("hilited_mark_color", colors.accent);
+        result.palette = colors;
+        for (const auto &style : {common, local, platform}) {
+            if (!style.IsDefined() || !style.IsMap()) continue;
+            auto size = [&](const char *key, int &px) {
+                const double pt = style[key].as<double>(-1);
+                if (std::isfinite(pt) && pt >= 0)
+                    px = pt == 0 ? 0 : int(std::round(std::clamp(pt * 4 / 3, 8., 40.)));
+            };
+            size("label_font_point", result.label);
+            size("comment_font_point", result.comment);
+            const auto layout = style["layout"];
+            if (!layout.IsDefined() || !layout.IsMap()) continue;
+            result.radius = std::clamp(layout["corner_radius"].as<int>(result.radius), 0, 32);
+            result.highlightRadius = std::clamp(layout["round_corner"].as<int>(result.highlightRadius), 0, 32);
+        }
+        return result;
+    } catch (const YAML::Exception &) { return {}; }
+}
+
 Model Model::copy(const RimePanelSnapshot &s, Style style) {
     Model m;
     m.style = style;
@@ -310,10 +362,13 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     Frame f;
     if (maxWidth < 180 || scale < .5 || scale > 4 || !std::isfinite(scale)) return f;
     maxWidth = std::min(maxWidth, 2400);
-    const auto &p = palettes[std::clamp(m.style.theme, 0, int(std::size(palettes)) - 1)];
+    const auto &appearance = m.style.appearance;
+    const auto p = appearance.palette.value_or(palettes[std::clamp(m.style.theme, 0, int(std::size(palettes)) - 1)]);
     const int font = std::clamp(m.style.font, MinFontSize, MaxFontSize);
     const int small = weasel::panel::AuxiliaryPoints(font);
-    const int row = font + 21, band = small + 15;
+    const int labelSize = appearance.label ? appearance.label : small;
+    const int commentSize = appearance.comment ? appearance.comment : small;
+    const int row = std::max({font, labelSize, commentSize}) + 21, band = small + 15;
     f.bandHeight = band;
     const bool vertical = m.style.vertical && !m.emoji;
     const int n = m.main.size(), controls = m.emoji ? 3 : 4;
@@ -342,8 +397,8 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
         auto &a = m.main[i];
         if (m.emoji) continue;
         const int length = text.measure(a.text, font) + 22 +
-            (a.label.empty() ? 0 : text.measure(a.label, small) + 6) +
-            (a.comment.empty() ? 0 : text.measure(a.comment, small) + 6);
+            (a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6) +
+            (a.comment.empty() ? 0 : text.measure(a.comment, commentSize) + 6);
         auto &w = widths[column(i)];
         w = std::max(w, length);
     }
@@ -405,7 +460,7 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     cairo_set_tolerance(c, .025);
     cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
 
-    background(c, f, p);
+    background(c, f, p, m.style.appearance.radius);
     if (haveStrip) {
         auto r = f.strip;
         int x = r.x + 5;
@@ -445,7 +500,7 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             const int y = header + 5 + rowAt(i) * row, w = widths[j];
             const bool active = !m.focused && a.index == m.highlight;
             if (active) {
-                rounded(c, {x, y, w, row}, 7);
+                rounded(c, {x, y, w, row}, m.style.appearance.highlightRadius);
                 color(c, p.selected);
                 cairo_fill(c);
                 color(c, p.accent);
@@ -458,17 +513,17 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
                 continue;
             }
             const int muted = active ? p.activeMuted : p.muted;
-            const int label = a.label.empty() ? 0 : text.measure(a.label, small) + 6;
+            const int label = a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6;
             int left = x + 10;
             if (label && label + 17 + font <= w) {
-                text.draw(c, {left, y, label, row}, a.label, small, muted);
+                text.draw(c, {left, y, label, row}, a.label, labelSize, muted);
                 left += label;
             }
             const int room = x + w - left - 7;
             text.draw(c, {left, y, room, row}, a.text, font, active ? p.activeInk : p.ink);
             left += text.measure(a.text, font) + 6;
-            if (left + small < x + w - 6)
-                text.draw(c, {left, y, x + w - left - 6, row}, a.comment, small, muted);
+            if (left + commentSize < x + w - 6)
+                text.draw(c, {left, y, x + w - left - 6, row}, a.comment, commentSize, muted);
         }
         int x = bodyW - buttons;
         const int y = footer ? f.height - 36 : header + 5;

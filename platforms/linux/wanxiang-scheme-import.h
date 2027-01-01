@@ -41,6 +41,8 @@ inline int importScheme(const QString &sourcePath, const QString &targetPath) {
             if (name == "build" || name == "sync" || name.contains(".userdb") ||
                 name == "user.yaml" || name == "installation.yaml" || name == "default.yaml" ||
                 name == "default.custom.yaml" || name == "fcitx5.yaml" ||
+                name == "weasel.yaml" || name == "squirrel.yaml" ||
+                name == "weasel.custom.yaml" || name == "squirrel.custom.yaml" ||
                 name == "wanxiang_ime.yaml" || name == "wanxiang_ime.custom.yaml" ||
                 name == "fcitx5.custom.yaml") {
                 continue;

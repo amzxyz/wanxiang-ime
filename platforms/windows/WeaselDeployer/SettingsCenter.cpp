@@ -3753,7 +3753,7 @@ class SettingsCenter {
           for (size_t i = 0; i < 2; ++i) {
             if (selected[i] == original[i]) continue;
             if (!api->customize_string(settings.settings(),
-                    i ? "style/color_scheme_dark" : "style/color_scheme",
+                    i ? "platform/windows/style/color_scheme_dark" : "platform/windows/style/color_scheme",
                     selected[i].c_str())) return false;
           }
           if (!api->save_settings(settings.settings())) return false;

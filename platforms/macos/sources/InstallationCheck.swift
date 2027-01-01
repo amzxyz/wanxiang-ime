@@ -510,6 +510,10 @@ enum InstallationCheck {
     let style = SquirrelConfig()
     try require(style.openBaseConfig(), "read style before personal edits")
     let original = FrontendSettings(style)
+    // checkAppearance wrote a macOS override. Resetting a personal edit must
+    // restore that layer even when clean_white has its own body size.
+    let platformSize = style.getDouble("platform/macos/style/font_point")
+    try require(platformSize == 20, "macOS style persisted independently")
     var edited = original
     edited[text: "style/color_scheme"] = "clean_white"
     edited[text: "style/color_scheme_dark"] = "clean_white"
@@ -562,14 +566,14 @@ enum InstallationCheck {
     let preview = restored.preview(over: style, from: saved, scheme: "clean_white", dark: false)
     try require(!restored.hasOverride(FrontendSettings.candidateKeys) &&
                 restored[number: FrontendSettings.verticalWidthKey] == 100, "reset width to automatic")
-    try require(preview.linear && preview.font.pointSize == 16, "preview follows the preset after reset")
+    try require(preview.linear && preview.font.pointSize == platformSize, "preview restores platform override after reset")
     style.close()
     try require(RimePreferences.saveAppearance(restored.changes(from: saved)) && style.openBaseConfig(),
                 "persist reset of personal layout")
     let resolved = SquirrelTheme()
     resolved.load(config: style, dark: true)
     try require(style.getDouble(FrontendSettings.verticalWidthKey) == 100, "persist automatic width")
-    try require(resolved.linear && resolved.font.pointSize == 16 && style.getDouble("personal_style/font_point") == nil &&
+    try require(resolved.linear && resolved.font.pointSize == platformSize && style.getDouble("personal_style/font_point") == nil &&
                 style.getAppOptions(app)["simplification"] == false && style.getAppOptions(app)["no_inline"] == true,
                 "reset follows theme without losing app options")
     style.close()

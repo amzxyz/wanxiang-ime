@@ -58,7 +58,7 @@ add_library(wanxiang-panel-layout STATIC panel-layout.cpp)
 target_compile_features(wanxiang-panel-layout PUBLIC cxx_std_20)
 target_include_directories(wanxiang-panel-layout PUBLIC "${WANXIANG_EVO_SOURCE}/src"
     "${CMAKE_CURRENT_BINARY_DIR}/evo/src" PRIVATE "${common_headers}" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(wanxiang-panel-layout PUBLIC PkgConfig::WX_PANGO)
+target_link_libraries(wanxiang-panel-layout PUBLIC PkgConfig::WX_PANGO yaml-cpp)
 enable_testing()
 add_executable(wanxiang-panel-test panel-layout-test.cpp)
 target_link_libraries(wanxiang-panel-test PRIVATE wanxiang-panel-layout)

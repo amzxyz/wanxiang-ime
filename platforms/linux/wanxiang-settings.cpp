@@ -842,6 +842,7 @@ private:
             dav_->setEnabled(valid);
             if (valid) {
                 const auto paths = reply.value();
+                desktopDirectory_ = paths[0].toStdString();
                 dav_->load(paths[0]);
                 syncPath_->setText(paths[1]);
                 syncId_->setText(paths[2]);
@@ -1425,6 +1426,7 @@ private:
             panelPreview_->setText(tr("外观和排列由 Fcitx5 或当前应用控制。"));
             return;
         }
+        style.appearance = wanxiang::panel::loadAppearance(desktopDirectory_, style.theme, true);
         auto sample = wanxiang::panel::preview(style);
         if (compact) sample.aux.clear();
         const double scale = panelPreview_->devicePixelRatioF();
@@ -1911,6 +1913,7 @@ private:
     QComboBox *dictionaries_ = nullptr;
     ResourcePage *resources_ = nullptr;
     WebDavForm *dav_ = nullptr;
+    std::string desktopDirectory_;
     QLabel *syncPath_ = nullptr;
     QLabel *syncId_ = nullptr;
     QWidget *dictionaryActions_ = nullptr;

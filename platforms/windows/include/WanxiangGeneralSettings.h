@@ -32,10 +32,15 @@ inline bool BoolValue(const YAML::Node& node, bool fallback) {
   if (!node.IsScalar()) return fallback;
   try { return node.as<bool>(); } catch (...) { return fallback; }
 }
+inline YAML::Node WindowsField(const YAML::Node& root, const std::string& key) {
+  using theme::Member;
+  auto field = Member(Member(Member(root, "platform"), "windows"), key);
+  return field.IsDefined() ? field : Member(root, key);
+}
 inline Settings Read(const YAML::Node& root) {
   using theme::Member;
   Settings out;
-  auto show = Member(root, "show_notifications");
+  auto show = WindowsField(root, "show_notifications");
   if (show.IsScalar()) out.notifications = BoolValue(show, true) ?
       Notifications::All : Notifications::Off;
   else if (show.IsSequence()) {
@@ -47,12 +52,12 @@ inline Settings Read(const YAML::Node& root) {
     } else if (!out.options.empty()) out.notifications = Notifications::Selected;
     // An empty native list follows the original default (all).
   }
-  const auto ms = Member(root, "show_notifications_time");
+  const auto ms = WindowsField(root, "show_notifications_time");
   int number = 0;
   if (ms.IsScalar() && behavior::ParseNumber(ms.Scalar(), 60000, number))
     out.duration = number;
-  out.global_ascii = BoolValue(Member(root, "global_ascii"), false);
-  out.force_notifications = BoolValue(Member(root, "wanxiang_notifications_global"), false);
+  out.global_ascii = BoolValue(WindowsField(root, "global_ascii"), false);
+  out.force_notifications = BoolValue(WindowsField(root, "wanxiang_notifications_global"), false);
   const auto fields = Member(root, behavior::kPath);
   if (fields.IsMap())
     for (const auto& item : fields)
@@ -80,24 +85,25 @@ inline void Store(YAML::Node root, const YAML::Node& compiled,
   if (before == after) return;
   if (!root["patch"].IsMap()) root["patch"] = YAML::Node(YAML::NodeType::Map);
   auto patch = root["patch"];
+  const std::string prefix = theme::Member(compiled, "platform").IsMap() ? "platform/windows/" : "";
   if (NotificationChanged(before, after)) {
     // Delete element patches for this edited option only; their old indexes
     // would otherwise be replayed over a newly selected list.
     std::vector<std::string> remove;
     for (const auto& item : patch)
-      if (item.first.IsScalar() && item.first.Scalar().rfind("show_notifications/", 0) == 0)
+      if (item.first.IsScalar() && item.first.Scalar().rfind(prefix + "show_notifications/", 0) == 0)
         remove.push_back(item.first.Scalar());
     for (const auto& key : remove) patch.remove(key);
     if (after.notifications == Notifications::Selected) {
       YAML::Node list(YAML::NodeType::Sequence);
       for (const auto& option : after.options) list.push_back(option);
-      patch["show_notifications"] = list;
-    } else patch["show_notifications"] = after.notifications == Notifications::All;
+      patch[prefix + "show_notifications"] = list;
+    } else patch[prefix + "show_notifications"] = after.notifications == Notifications::All;
   }
-  if (before.duration != after.duration) patch["show_notifications_time"] = after.duration;
-  if (before.global_ascii != after.global_ascii) patch["global_ascii"] = after.global_ascii;
+  if (before.duration != after.duration) patch[prefix + "show_notifications_time"] = after.duration;
+  if (before.global_ascii != after.global_ascii) patch[prefix + "global_ascii"] = after.global_ascii;
   if (before.force_notifications != after.force_notifications)
-    patch["wanxiang_notifications_global"] = after.force_notifications;
+    patch[prefix + "wanxiang_notifications_global"] = after.force_notifications;
   if (before.overrides != after.overrides) {
     // Preserve any unknown fields in the dedicated map, and untouched manual
     // patches. Own only the recognized behavior keys.

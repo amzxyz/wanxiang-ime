@@ -14,7 +14,8 @@ enum SchemeImport {
       throw CocoaError(.fileReadInvalidFileName)
     }
     let excluded: Set<String> = ["build", "sync", "user.yaml", "installation.yaml",
-                                 "default.yaml", "default.custom.yaml", "wanxiang_ime.yaml", "wanxiang_ime.custom.yaml"]
+                                 "default.yaml", "default.custom.yaml", "wanxiang_ime.yaml", "wanxiang_ime.custom.yaml",
+                                 "weasel.yaml", "weasel.custom.yaml", "squirrel.yaml", "squirrel.custom.yaml"]
     let allowed: Set<String> = ["yaml", "txt", "tsv", "lua", "json", "bin", "dlm",
                                 "ico", "png", "jpg", "jpeg", "svg"]
     let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]

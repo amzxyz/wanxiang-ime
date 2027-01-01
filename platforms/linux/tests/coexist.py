@@ -107,13 +107,14 @@ def panel_fonts(bus, controller, process):
                              "org.fcitx.Fcitx.WanxiangIme1")
     uri = "fcitx://config/addon/wanxiang-ime"
     saved = controller.GetConfig(uri)[0]
+    assert saved["panel_font_size"] == "22" and saved["panel_theme"] == "mist", saved
     for family, size in (("DejaVu Sans", "24"), (saved["panel_font"], saved["panel_font_size"])):
         values = {"panel_font": family, "panel_font_size": size}
         controller.SetConfig(uri, dbus.Dictionary(values, signature="sv", variant_level=1))
         # SetConfig restarts Rime. Wait before restoring the font or sending keys.
         prepare_schema(service, "wanxiang-ime", "wanxiang", process)
         actual = controller.GetConfig(uri)[0]
-        assert all(actual[key] == value for key, value in values.items())
+        assert all(actual[key] == value for key, value in values.items()), (values, actual)
         assert actual["panel_mode"] == saved["panel_mode"]
 
 
@@ -407,6 +408,14 @@ def check(prefix, addon_dir, root, log, standalone, panel):
     (wanxiang_data / "default.custom.yaml").write_text(
         "patch:\n  menu/page_size: 6\n", encoding="utf-8"
     )
+    desktop = wanxiang_data / "wanxiang_ime.custom.yaml"
+    desktop.write_text("""patch:
+  style/font_point: 12
+  platform/linux/style/font_point: 16.5
+  platform/linux/style/color_scheme: capsule_mist
+  platform/windows/style/font_point: 19
+  platform/macos/unknown: retained
+""", encoding="utf-8")
     stock_data = data_root / "rime"
     stock_data.mkdir(parents=True)
     (stock_data / "default.custom.yaml").write_text(
@@ -473,6 +482,9 @@ def check(prefix, addon_dir, root, log, standalone, panel):
         backspace_boundary(context)
         if panel:
             panel_fonts(bus, controller, process)
+            preserved = desktop.read_text(encoding="utf-8")
+            assert "platform/macos/unknown: retained" in preserved and "platform/windows/style/font_point: 19" in preserved
+            assert (wanxiang_data / "wanxiang.custom.yaml").read_text(encoding="utf-8") == patch
             panel_selection(context, menus, commits, process)
         runtime_settings(bus, context, menus, process)
 

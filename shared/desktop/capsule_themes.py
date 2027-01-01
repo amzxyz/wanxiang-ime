@@ -43,6 +43,7 @@ def choices(folder):
     names = [key.removeprefix("capsule_") for key in ids]
     if len(names) != len(set(names)):
         raise ValueError("Duplicate Fcitx theme name")
+    (folder / "wanxiang-theme-ids.inc").write_text(", ".join(map(json.dumps, ids)) + "\n")
     enums = ", ".join("Theme" + str(i) for i in range(len(ids)))
     options = ", ".join(f'N_("{name}")' for name in names)
     (folder / "wanxiang-theme-enum.inc").write_text(

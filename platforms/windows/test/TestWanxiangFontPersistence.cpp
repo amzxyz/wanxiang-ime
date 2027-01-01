@@ -4,6 +4,8 @@
 #include <rime_levers_api.h>
 #include "../WeaselDeployer/FontOrder.h"
 #include <cassert>
+#include "../../../shared/desktop/ime_config.h"
+#include "../../../shared/desktop/ime_migration.h"
 #include <iostream>
 
 namespace fs = std::filesystem;
@@ -69,7 +71,7 @@ static YAML::Node Fonts(int point) {
 
 static void VerifyNative(RimeApi* api, int point) {
   RimeConfig config = {};
-  assert(api->config_open("wanxiang_ime", &config));
+  assert(wanxiang::ime::openView(api, &config, "windows"));
   int actual = -1;
   assert(api->config_get_int(&config, "style/font_point", &actual) && actual == 16);
   assert(api->config_get_int(&config, "preset_color_schemes/custom/style/font_point", &actual) &&
@@ -112,16 +114,23 @@ style:
 preset_color_schemes:
   light: {name: Light, back_color: 0xFFFFFF}
   dark: {name: Dark, back_color: 0x000000}
+platform:
+  windows: {}
+  macos: {style: {font_point: 21, layout: {corner_radius: 0}, panel_shortcuts: false}}
+  linux: {style: {font_point: 15}}
 app_options:
-  Code.exe: {full_shape: true, ascii_mode: false}
-  code.exe: {ascii_punct: true}
-  empty.exe: {ascii_mode: true}
+  macos: {com.example: {ascii_mode: true}}
+  windows:
+    Code.exe: {full_shape: true, ascii_mode: false}
+    code.exe: {ascii_punct: true}
+    empty.exe: {ascii_mode: true}
 )")));
   const auto initial_custom = theme::Parse(R"(
 customization: {generator: test}
 patch:
   style/color_scheme_dark: dark
-  app_options/example.exe/full_shape: true
+  app_options/windows/example.exe/full_shape: true
+  platform/linux/future_flag: preserve
   preset_color_schemes/custom:
     name: Custom
     back_color: 0x888888
@@ -148,13 +157,34 @@ patch:
   // clean-install rollback test cannot accidentally compare against a
   // stale personalized build after multiple saves in the same second.
   assert(!fs::exists(custom));
+  const auto legacyFile = user / "weasel.custom.yaml";
+  assert(theme::SaveThemeFile(legacyFile, theme::Parse("patch: {app_options/x.exe/ascii_mode: false}")));
+  assert(wanxiang::ime::migrate(user, "windows"));
+  assert(fs::exists(legacyFile));
+  assert(!theme::Parse(theme::ReadThemeFile(custom))["patch"]["app_options/windows/x.exe/ascii_mode"].as<bool>());
+  assert(fs::remove(custom) && fs::remove(legacyFile));
   assert(api->deploy_config_file("wanxiang_ime.yaml", "config_version"));
   const auto clean_compiled = theme::Parse(theme::ReadThemeFile(compiled));
   assert(theme::SaveThemeFile(custom, initial_custom));
 
   assert(theme::SaveAndDeployFontOverride(api, custom, compiled,
       theme::Parse(theme::ReadThemeFile(custom)), Fonts(24)));
+  RimeConfig mac{}, other{};
+  assert(wanxiang::ime::openView(api, &mac, "macos"));
+  assert(wanxiang::ime::openView(api, &other, "linux"));
+  int number = -1;
+  Bool flag = True;
+  assert(api->config_get_int(&mac, "preset_color_schemes/custom/style/font_point", &number) && number == 21);
+  assert(api->config_get_int(&mac, "style/layout/margin_x", &number) && number == 10);
+  assert(api->config_get_int(&mac, "style/layout/corner_radius", &number) && number == 0);
+  assert(api->config_get_bool(&mac, "style/panel_shortcuts", &flag) && !flag);
+  assert(!api->config_get_bool(&mac, "app_options/example.exe/full_shape", &flag));
+  assert(api->config_get_bool(&mac, "app_options/com.example/ascii_mode", &flag) && flag);
+  assert(api->config_get_int(&other, "style/font_point", &number) && number == 15);
+  assert(std::string(api->config_get_cstring(&other, "future_flag")) == "preserve");
   VerifyNative(api, 24);
+  api->config_close(&mac);
+  api->config_close(&other);
   auto saved = theme::Parse(theme::ReadThemeFile(custom));
   auto patch = theme::Member(saved, "patch");
   assert(!theme::Member(patch, "wanxiang_font_override/font_point").IsDefined());
@@ -196,7 +226,7 @@ patch:
   assert(patch["style/layout/margin_x"].as<int>() == 10);
   assert(patch["style/color_scheme"].as<std::string>() == "custom");
   assert(patch["style/color_scheme_dark"].as<std::string>() == "dark");
-  assert(patch["app_options/example.exe/full_shape"].as<bool>());
+  assert(patch["app_options/windows/example.exe/full_shape"].as<bool>());
 
   // Restoring theme fonts removes only the independent font override.
   assert(theme::SaveAndDeployFontOverride(api, custom, compiled, saved, YAML::Node()));
@@ -232,7 +262,7 @@ patch:
   }));
   const auto verify_apps = [&] {
     RimeConfig config = {};
-    assert(api->config_open("wanxiang_ime", &config));
+    assert(wanxiang::ime::openView(api, &config, "windows"));
     Bool value = False;
     assert(!api->config_get_bool(&config, "app_options/Code.exe/full_shape", &value));
     assert(!api->config_get_bool(&config, "app_options/code.exe/full_shape", &value));
@@ -281,7 +311,7 @@ patch:
   assert(theme::DeployVerified(api, custom, compiled, common_matches));
   const auto verify_general = [&] {
     RimeConfig config = {};
-    assert(api->config_open("wanxiang_ime", &config));
+    assert(wanxiang::ime::openView(api, &config, "windows"));
     Bool value = False;
     int duration = -1;
     assert(api->config_get_bool(&config, "global_ascii", &value) && value);

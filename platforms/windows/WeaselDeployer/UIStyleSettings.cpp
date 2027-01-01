@@ -943,7 +943,8 @@ bool UIStyleSettings::DeploySelectedThemes(const std::string& light,
   return DeployVerified(rime_get_api(), user / L"wanxiang_ime.custom.yaml",
                         user / L"build" / L"wanxiang_ime.yaml",
                         [&](const YAML::Node& compiled) {
-    const auto style = weasel::theme::Member(compiled, "style");
+    const auto windows = weasel::theme::Member(weasel::theme::Member(compiled, "platform"), "windows");
+    const auto style = weasel::theme::Member(windows, "style");
     const auto matches = [&](const char* key, const std::string& value) {
       const auto field = weasel::theme::Member(style, key);
       return value.empty() || (field.IsScalar() && field.Scalar() == value);
@@ -974,7 +975,8 @@ bool UIStyleSettings::DeleteTheme(const std::string& id,
       return false;
     }
     weasel::theme::RemoveOwnPatch(root, id);
-    for (const char* key : {"style/color_scheme", "style/color_scheme_dark"}) {
+    for (const char* key : {"style/color_scheme", "style/color_scheme_dark",
+                            "platform/windows/style/color_scheme", "platform/windows/style/color_scheme_dark"}) {
       const char* current = rime->config_get_cstring(&config, key);
       if (current && id == current) root["patch"][key] = fallback;
     }

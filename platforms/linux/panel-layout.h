@@ -15,13 +15,28 @@ namespace wanxiang::panel {
 inline constexpr int MinFontSize = 14, DefaultFontSize = 20, MaxFontSize = 28;
 const std::string &defaultFontFamily();
 
+struct Palette {
+    int bg, ink, muted, selected, activeInk, activeMuted, accent;
+};
+
+struct Appearance {
+    std::optional<Palette> palette;
+    int label = 0, comment = 0;
+    int radius = 11, highlightRadius = 7;
+};
+
 struct Style {
     int theme = 0;
     int font = DefaultFontSize;
     bool vertical = false;
     bool tail = false;
     std::string family;
+    Appearance appearance{};
 };
+
+// Resolve the deployed theme once when preferences change, never per keystroke.
+Appearance loadAppearance(const std::string &directory, int index, bool preview = false);
+
 
 struct Word {
     std::string text, label, comment;
