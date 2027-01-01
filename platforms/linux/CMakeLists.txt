@@ -110,6 +110,13 @@ foreach(schema IN ITEMS wanxiang wanxiang_english)
     endif()
 endforeach()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Install selectable themes without changing the user's global Classic UI.
+set(capsule_generator "${desktop}/capsule_themes.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${capsule_generator}")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${capsule_generator}"
+    "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes" COMMAND_ERROR_IS_FATAL ANY)
+install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes/"
+    DESTINATION "${FCITX_INSTALL_PKGDATADIR}/themes")
 set(WANXIANG_DESKTOP_TOOL "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/tools/desktop_scheme.py"
     CACHE FILEPATH "Prepare desktop scheme resources")
 set(english_source "${WANXIANG_SCHEME_SOURCE}/wanxiang_english.schema.yaml")

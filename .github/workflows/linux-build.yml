@@ -170,6 +170,11 @@ jobs:
               ;;
           esac
           test -x /usr/bin/wanxiang-settings
+          for color in morandi mist wisteria apricot rose pine; do
+            for asset in theme.conf panel.svg active.svg prev.svg next.svg; do
+              test -s "/usr/share/fcitx5/themes/wanxiang-$color/$asset"
+            done
+          done
           test -f /usr/share/applications/org.wanxiang.IME.Settings.desktop
       - name: Verify the installed source receipt
         if: needs.sources.outputs.prepared == 'true'

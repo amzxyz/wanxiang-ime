@@ -134,7 +134,9 @@ final class SquirrelConfig {
       guard has(section: "preset_color_schemes/\(id)") else { continue }
       result.append(Scheme(id: id, name: getString("preset_color_schemes/\(id)/name") ?? id))
     }
-    return result
+    let recommended = ["morandi", "mist", "wisteria", "apricot", "rose", "pine"].map { "capsule_" + $0 }
+    return recommended.compactMap { id in result.first { $0.id == id } }
+      + result.filter { !recommended.contains($0.id) }
   }
 
   func applicationIDs() -> [String] {

@@ -23,6 +23,8 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QScrollBar>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QFontMetrics>
 #include <QFrame>
@@ -1017,11 +1019,12 @@ private:
     }
 
     QDBusPendingCall addonConfigCall(const QString &method,
-                                    const QVariantList &arguments = {}) {
+                                    const QVariantList &arguments = {},
+                                    const QString &uri = AddonConfigUri) {
         auto message = QDBusMessage::createMethodCall(
             FcitxService, QStringLiteral("/controller"),
             QStringLiteral("org.fcitx.Fcitx.Controller1"), method);
-        message.setArguments(QVariantList{AddonConfigUri} + arguments);
+        message.setArguments(QVariantList{uri} + arguments);
         return bus_.asyncCall(message);
     }
 
@@ -1359,6 +1362,82 @@ private:
         return labels.value(value, fallback);
     }
 
+    void addClassicThemes(QVBoxLayout *stack) {
+        auto *body = addCard(stack, tr("候选配色 · Fcitx5 经典界面"));
+        auto *help = new QLabel(tr("配色对使用经典界面的所有输入法生效。桌面或应用自行绘制的候选窗可能不跟随。"));
+        help->setWordWrap(true);
+        body->addWidget(help);
+        auto *themes = new SettingCombo;
+        for (const auto *name : {"morandi", "mist", "wisteria", "apricot", "rose", "pine"}) {
+            const auto id = QStringLiteral("wanxiang-") + QString::fromLatin1(name);
+            const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                QStringLiteral("fcitx5/themes/") + id + QStringLiteral("/theme.conf"));
+            if (path.isEmpty()) continue;
+            QSettings file(path, QSettings::IniFormat);
+            themes->addItem(file.value("Metadata/Name", id).toString(), id);
+            themes->setItemData(themes->count() - 1, path, Qt::UserRole + 1);
+        }
+        body->addWidget(themes);
+        if (themes->count() == 0) {
+            help->setText(tr("未找到万象经典界面主题，请检查安装包。"));
+            themes->hide();
+            return;
+        }
+        auto *sample = new QLabel;
+        sample->setTextFormat(Qt::RichText);
+        sample->setAlignment(Qt::AlignCenter);
+        sample->setMinimumHeight(76);
+        body->addWidget(sample);
+        const auto preview = [themes, sample] {
+            QSettings file(themes->currentData(Qt::UserRole + 1).toString(), QSettings::IniFormat);
+            auto color = [&](const QString &key) {
+                return QColor(file.value("InputPanel/" + key).toString()).name();
+            };
+            sample->setStyleSheet(QStringLiteral("background:%1;color:%2;border-radius:9px;")
+                .arg(color("Background/Color"), color("NormalColor")));
+            sample->setText(QStringLiteral("<span style='color:%1'>ub　›　设备　上班　✋</span>"
+                "<br><span style='background-color:%2;color:%3'>&nbsp;1 手&nbsp;</span>"
+                "　2 收　3 首　4 受　5 守").arg(color("CandidateLabelColor"),
+                    color("HighlightBackgroundColor"), color("HighlightCandidateColor")));
+        };
+        connect(themes, &QComboBox::currentIndexChanged, sample, preview);
+        preview();
+        auto *actions = new QHBoxLayout;
+        body->addLayout(actions);
+        for (bool dark : {false, true}) {
+            auto *button = new QPushButton(dark ? tr("设为深色并启用自动切换") : tr("设为常规配色"));
+            actions->addWidget(button);
+            connect(button, &QPushButton::clicked, this, [this, themes, dark] {
+                const auto uri = QStringLiteral("fcitx://config/addon/classicui");
+                const auto key = dark ? QStringLiteral("DarkTheme") : QStringLiteral("Theme");
+                const auto id = themes->currentData().toString();
+                QVariantMap patch{{key, id}};
+                if (dark) patch.insert("UseDarkTheme", QStringLiteral("True"));
+                setBusy(true);
+                receive(addonConfigCall("SetConfig", {QVariant::fromValue(QDBusVariant(patch))}, uri),
+                        [this, uri, key, id](const QDBusPendingCall &result) {
+                    if (result.isError()) {
+                        setBusy(false);
+                        notice(tr("无法应用，请确认已启用 Fcitx5 经典界面。"), result.error().message());
+                        return;
+                    }
+                    receive(addonConfigCall("GetConfig", {}, uri), [this, key, id](const QDBusPendingCall &read) {
+                        setBusy(false);
+                        QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
+                        if (reply.isError()) {
+                            notice(tr("无法确认经典界面配色。"), reply.error().message());
+                            return;
+                        }
+                        const auto values = qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
+                        const bool applied = values.value(key).toString() == id &&
+                            (key != "DarkTheme" || values.value("UseDarkTheme").toBool());
+                        notice(applied ? tr("经典界面配色已应用") : tr("当前经典界面未采用此配色。"));
+                    });
+                });
+            });
+        }
+    }
+
     void showGeneralSettings(const QList<FcitxConfigSection> &sections, const QVariantMap &values) {
         QMap<QString, const FcitxConfigOption *> options;
         for (const auto &section : sections) {
@@ -1436,6 +1515,7 @@ private:
             {QStringLiteral("PreeditMode"), tr("输入框内的预编辑")},
             {QStringLiteral("PreeditCursorPositionAtBeginning"), tr("预编辑光标固定在开头")},
         });
+        addClassicThemes(stack);
         addSettings(tr("输入状态"), {
             {QStringLiteral("InputState"), tr("共享中英文状态")},
             {QStringLiteral("SwitchInputMethodBehavior"), tr("切换输入法时")},

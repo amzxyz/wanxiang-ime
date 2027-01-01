@@ -11,6 +11,8 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared/tools"))
 from desktop_scheme import desktop_english
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared/desktop"))
+from capsule_themes import squirrel
 
 
 def stage(project, sdk, scheme, app, version):
@@ -63,7 +65,8 @@ def stage(project, sdk, scheme, app, version):
     manifest["files"] = len(packaged)
     manifest["source_zip_sha256"] = manifest.pop("sha256")
     (resources / "wanxiang-scheme-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    shutil.copy2(project / "data/squirrel.yaml", shared)
+    source = (project / "data/squirrel.yaml").read_text(encoding="utf-8")
+    (shared / "squirrel.yaml").write_text(squirrel(source), encoding="utf-8")
 
 
 if __name__ == "__main__":
