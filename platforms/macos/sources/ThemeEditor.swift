@@ -105,15 +105,16 @@ struct CandidateThemeDraft: Identifiable {
 
 struct CandidatePreview: View {
   let theme: SquirrelTheme
+  var compact = false
 
   var body: some View {
     CandidateSample(theme: theme)
       .frame(maxWidth: .infinity)
-      .frame(height: theme.vertical ? 175 : theme.linear ? 94 : 140)
+      .frame(height: compact ? 94 : theme.vertical ? 195 : theme.linear ? 108 : 230)
       .clipped()
       .allowsHitTesting(false)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("候选预览，万象拼音，Hello world，万象")
+      .accessibilityLabel("ub，辅助候选设备、上班、手掌，主候选手、收、首、受、守")
   }
 }
 
@@ -129,6 +130,9 @@ private struct CandidateSample: NSViewRepresentable {
 private final class SampleCanvas: NSView {
   private let content = NSView()
   private let sample = SquirrelView(frame: .zero)
+  private let header = PanelAccessory(frame: .zero)
+  private let controls = PanelAccessory(frame: .zero)
+  private let marked = NSTextField(labelWithString: "")
   private let backdrop = NSVisualEffectView()
   private var lastSize = NSSize.zero
 
@@ -142,6 +146,9 @@ private final class SampleCanvas: NSView {
     content.addSubview(backdrop)
     content.addSubview(sample)
     content.addSubview(sample.textView)
+    content.addSubview(header)
+    content.addSubview(controls)
+    content.addSubview(marked)
   }
 
   required init?(coder: NSCoder) { return nil }
@@ -162,15 +169,40 @@ private final class SampleCanvas: NSView {
     lastSize = bounds.size
     let theme = sample.currentTheme
     sample.textView.textContainerInset = theme.edgeInset
-    let width = max(190, theme.vertical ? bounds.height : bounds.width - 2 * theme.edgeInset.width - theme.pagingOffset)
-    sample.render(preedit: "wan xiang", selection: NSRange(location: 4, length: 5),
-                  candidates: ["万象拼音", "Hello world 🙂", "万象"], comments: ["wàn xiàng", "", "wàn xiàng"],
-                  labels: ["1", "2", "3"], highlighted: 0, reversed: theme.vertical && !theme.linear && theme.verticalLeftToRight, page: 0, lastPage: false,
-                  size: NSSize(width: width, height: .greatestFiniteMagnitude))
+    let words = ["手", "收", "首", "受", "守"]
+    let comments = ["shǒu", "shōu", "shǒu", "shòu", "shǒu"]
+    func items(_ strings: [String]) -> [DesktopPanel.Item] {
+      strings.enumerated().map { i, word in
+        DesktopPanel.Item(index: i, text: word, label: String(i + 1), comment: "")
+      }
+    }
+    let panel = DesktopPanel(revision: 0, items: items(words), auxiliary: items(["设备", "上班", "✋"]),
+                             tips: [], focused: false, expanded: false, emoji: false, canExpand: true,
+                             hasNext: true, columns: 5, first: 0, highlighted: 0, emojiGroups: [], emojiGroup: 0)
+    sample.render(preedit: "", selection: .empty, candidates: words, comments: comments,
+                  labels: panel.items.map(\.label), highlighted: 0,
+                  reversed: theme.vertical && !theme.linear && theme.verticalLeftToRight, page: 0, lastPage: true,
+                  size: NSSize(width: 1200, height: .greatestFiniteMagnitude))
     let rect = sample.contentRect
-    let w = max(1, ceil(rect.width + theme.edgeInset.width * 2 + theme.pagingOffset))
-    let h = max(1, ceil(rect.height + theme.edgeInset.height * 2))
-    let size = theme.vertical ? NSSize(width: h, height: w) : NSSize(width: w, height: h)
+    let inline = theme.inlinePreedit && !theme.vertical
+    let code = inline ? "" : "ub"
+    let info = ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4
+    let edit = ceil(theme.headerFont.ascender - theme.headerFont.descender)
+    let top: CGFloat = inline ? max(26, info) : max(34, max(info, edit) + 10)
+    let gap: CGFloat = inline ? 4 : 0
+    let h = max(36, ceil(rect.height + theme.edgeInset.height * 2))
+    let stacked = !theme.linear && !theme.vertical && h >= 104
+    let tools: CGFloat = stacked ? 26 : 104
+    let accessory = PanelAccessory.measuredWidth(panel, theme: theme, text: code)
+    marked.attributedStringValue = NSAttributedString(string: "ub", attributes: [
+      .font: theme.headerFont, .foregroundColor: NSColor.labelColor,
+      .underlineStyle: NSUnderlineStyle.single.rawValue])
+    marked.sizeToFit()
+    let indent = inline ? marked.frame.width + 8 : 0
+    let w = max(theme.minimumListWidth, ceil(rect.width + theme.edgeInset.width * 2 + theme.pagingOffset),
+                accessory + indent - tools)
+    let body = NSSize(width: w + tools, height: h + top + gap)
+    let size = theme.vertical ? NSSize(width: body.height, height: body.width) : body
     let scale = min(1, min(bounds.width / size.width, bounds.height / size.height))
     content.boundsRotation = 0
     content.frame = NSRect(x: (bounds.width - size.width * scale) / 2, y: (bounds.height - size.height * scale) / 2,
@@ -180,9 +212,17 @@ private final class SampleCanvas: NSView {
       content.boundsRotation = -90
       content.setBoundsOrigin(NSPoint(x: 0, y: size.width))
     }
-    sample.frame = content.bounds
-    backdrop.frame = content.bounds
-    var frame = content.bounds
+    marked.isHidden = !inline
+    marked.setFrameOrigin(NSPoint(x: 0, y: h + gap + (top - marked.frame.height) / 2))
+    let start = inline && theme.auxiliaryAlignment == "end" ? body.width - accessory : indent
+    header.frame = NSRect(x: start, y: h + gap, width: inline ? accessory : body.width, height: top)
+    header.header(panel, theme: theme, text: code, selection: .empty, caret: code.utf16.count,
+                  attached: inline, controller: nil)
+    controls.frame = NSRect(x: w, y: 0, width: tools, height: h)
+    controls.controls(panel, theme: theme, stacked: stacked, controller: nil)
+    sample.frame = NSRect(x: 0, y: 0, width: w, height: h)
+    backdrop.frame = sample.frame
+    var frame = sample.frame
     frame.origin.x += theme.pagingOffset
     frame.size.width = max(1, frame.width - theme.pagingOffset)
     sample.textView.frame = frame

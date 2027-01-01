@@ -42,6 +42,8 @@ struct PreferencesView: View {
   @State private var themeExpanded = true
   @State private var dictionariesExpanded = true
   @State private var dark = false
+  @State private var previewLinear = true
+  @State private var previewInline: Bool?
   @State private var themeEditor: CandidateThemeDraft?
   @State private var pendingRemoval: Scheme?
   @State private var chosenApp = ""
@@ -272,6 +274,12 @@ struct PreferencesView: View {
     return choice.isEmpty ? model.frontend[text: "style/color_scheme"] : choice
   }
 
+  private var chosenPreview: SquirrelTheme {
+    let sample = model.preview(scheme: chosenTheme, dark: dark)
+    sample.setPreviewLayout(linear: previewLinear, inline: previewInline ?? sample.inlinePreedit)
+    return sample
+  }
+
   private var colorsPage: some View {
     Group {
       card {
@@ -292,7 +300,20 @@ struct PreferencesView: View {
             set: { model.frontend[text: themeKey] = $0 ? "" : model.frontend[text: "style/color_scheme"] }
           )).toggleStyle(.checkbox)
         }
-        CandidatePreview(theme: model.preview(scheme: chosenTheme, dark: dark))
+        HStack {
+          Picker("排列", selection: $previewLinear) {
+            Text("横排").tag(true)
+            Text("竖排").tag(false)
+          }
+          Picker("编码位置", selection: Binding<Bool>(
+            get: { previewInline ?? model.frontend[flag: "style/inline_preedit"] },
+            set: { previewInline = $0 })) {
+            Text("嵌入").tag(true)
+            Text("非嵌入").tag(false)
+          }
+          Spacer()
+        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+        CandidatePreview(theme: chosenPreview)
       }
       themeGroup("内置主题", models: model.themes.filter { !$0.id.hasPrefix(CandidateThemeDraft.prefix) })
       themeGroup("个人主题", models: model.themes.filter { $0.id.hasPrefix(CandidateThemeDraft.prefix) })
@@ -309,6 +330,9 @@ struct PreferencesView: View {
           ForEach(models) { theme in
             let current = chosenTheme == theme.id
             card {
+              CandidatePreview(theme: model.preview(scheme: theme.id, dark: dark), compact: true)
+                .contentShape(Rectangle())
+                .onTapGesture { model.frontend[text: themeKey] = theme.id }
               HStack {
                 Button {
                   model.frontend[text: themeKey] = theme.id

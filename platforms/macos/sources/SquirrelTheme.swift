@@ -268,6 +268,14 @@ final class SquirrelTheme {
     }
   }
 
+  // Only called on a fresh settings preview, before lazy text attributes resolve.
+  func setPreviewLayout(linear: Bool, inline: Bool) {
+    self.linear = linear
+    vertical = false
+    inlinePreedit = inline
+    showPaging = false
+  }
+
   @MainActor func load(config: SquirrelConfig, dark: Bool) {
     isDark = dark
     let lightScheme = config.getString("style/color_scheme")
