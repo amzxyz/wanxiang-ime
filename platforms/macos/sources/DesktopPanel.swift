@@ -80,10 +80,63 @@ struct DesktopPanel {
   }
 }
 
+// Keep the candidate list, header and controls inside a single outer outline.
+final class PanelSurface: NSView {
+  func apply(_ theme: SquirrelTheme, joined: Bool) {
+    wantsLayer = true
+    layer?.cornerRadius = joined ? max(0, theme.cornerRadius) : 0
+    layer?.masksToBounds = joined
+    layer?.backgroundColor = joined && theme.backgroundColor.alphaComponent == 1 ? theme.backgroundColor.cgColor : nil
+    layer?.borderColor = theme.borderColor?.cgColor
+    layer?.borderWidth = joined && theme.borderColor != nil ? 1 / max(1, window?.backingScaleFactor ?? 1) : 0
+  }
+}
+
 // The accessory and the editor are deliberately separate AppKit views.
 // Buttons own their hit regions, accessibility names and captured revision.
 final class PanelAccessory: NSView {
   private final class ActionButton: NSButton {
+    var glyph: DesktopPanel.Action?
+    var ink = NSColor.labelColor
+    var selectedFill: NSColor?
+
+    // Same geometry as Windows PanelControlGlyph. Only the icon is scaled.
+    override func draw(_ dirtyRect: NSRect) {
+      guard let glyph else { super.draw(dirtyRect); return }
+      let side = min(bounds.width, bounds.height)
+      let unit = min(side / 24, 1.2) * 0.9
+      func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+        NSPoint(x: bounds.midX + x * unit, y: bounds.midY + (isFlipped ? y : -y) * unit)
+      }
+      func circle(_ center: NSPoint, _ radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+                                   width: radius * 2, height: radius * 2))
+      }
+      if let fill = selectedFill {
+        fill.setFill()
+        circle(point(0, 0), side * 0.49).fill()
+      }
+      ink.withAlphaComponent(isEnabled ? (cell?.isHighlighted == true ? 0.65 : 1) : 0.39).set()
+      let path = NSBezierPath()
+      path.lineWidth = 1.65 * unit
+      if glyph == .emoji {
+        path.append(circle(point(0, 0), 8 * unit))
+        circle(point(-2.7, -2), unit).fill()
+        circle(point(2.7, -2), unit).fill()
+        path.move(to: point(-3.5, 1.5))
+        path.line(to: point(-2, 3))
+        path.line(to: point(0, 3.6))
+        path.line(to: point(2, 3))
+        path.line(to: point(3.5, 1.5))
+      } else {
+        let vertical = glyph == .expand || glyph == .collapse
+        let tip: CGFloat = glyph == .previous || glyph == .collapse ? -2.5 : 2.5
+        path.move(to: vertical ? point(-5, -tip) : point(-tip, -5))
+        path.line(to: vertical ? point(0, tip) : point(tip, 0))
+        path.line(to: vertical ? point(5, -tip) : point(-tip, 5))
+      }
+      path.stroke()
+    }
     var run: (() -> Void)?
     @objc func invoke() { run?() }
   }
@@ -136,7 +189,7 @@ final class PanelAccessory: NSView {
   }
 
   private func button(_ name: String, frame: NSRect, enabled: Bool = true,
-                      action: @escaping () -> Void) -> NSButton {
+                      action: @escaping () -> Void) -> ActionButton {
     let b = ActionButton(frame: frame)
     b.title = ""
     b.target = b
@@ -156,11 +209,11 @@ final class PanelAccessory: NSView {
     toolbarStacked = stacked
     separatorInk = (theme.attrs[.foregroundColor] as? NSColor ?? .labelColor).withAlphaComponent(0.13)
     base = theme.backgroundColor.withAlphaComponent(1)
-    let specs: [(String, String, DesktopPanel.Action, Bool)] = [
-      ("上一页", "chevron.left", .previous, panel.first > 0 || panel.emojiGroup > 0),
-      ("下一页", "chevron.right", .next, panel.hasNext),
-      ("表情库", "face.smiling", .emoji, true),
-      (panel.expanded ? "收起" : "展开", panel.expanded ? "chevron.up" : "chevron.down",
+    let specs: [(String, DesktopPanel.Action, Bool)] = [
+      ("上一页", .previous, panel.first > 0 || panel.emojiGroup > 0),
+      ("下一页", .next, panel.hasNext),
+      ("表情库", .emoji, true),
+      (panel.expanded ? "收起" : "展开",
        panel.expanded ? .collapse : .expand, panel.canExpand || panel.expanded)
     ]
     for (i, spec) in specs.enumerated() {
@@ -170,18 +223,15 @@ final class PanelAccessory: NSView {
         ? NSRect(x: 4, y: (bounds.height - 4 * pitch) / 2 + offset, width: bounds.width - 4, height: pitch)
         : NSRect(x: offset, y: panel.expanded ? 0 : max(0, (bounds.height - 36) / 2),
                  width: pitch, height: min(bounds.height, 36))
-      let b = button(spec.0, frame: frame, enabled: spec.3) { [weak controller] in
-        controller?.performPanel(panel, spec.2)
+      let b = button(spec.0, frame: frame, enabled: spec.2) { [weak controller] in
+        controller?.performPanel(panel, spec.1)
       }
-      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
-      b.imagePosition = .imageOnly
-      let selected = spec.2 == .emoji && panel.emoji
-      b.contentTintColor = (selected ? theme.highlightedAttrs : theme.attrs)[.foregroundColor] as? NSColor
-      if selected {
-        b.wantsLayer = true
-        b.layer?.cornerRadius = 7
-        b.layer?.backgroundColor = (theme.highlightedBackColor ?? .selectedTextBackgroundColor).cgColor
+      b.glyph = spec.1
+      if spec.1 == .emoji && panel.emoji, let fill = theme.highlightedBackColor, fill.alphaComponent > 0 {
+        b.selectedFill = fill
       }
+      let attrs = b.selectedFill == nil ? theme.attrs : theme.highlightedAttrs
+      b.ink = attrs[.foregroundColor] as? NSColor ?? .labelColor
     }
   }
 

@@ -169,6 +169,7 @@ private struct CandidateSample: NSViewRepresentable {
 // or bind its click handlers to a live typing session.
 private final class SampleCanvas: NSView {
   private let content = NSView()
+  private let surface = PanelSurface(frame: .zero)
   private let sample = SquirrelView(frame: .zero)
   private let header = PanelAccessory(frame: .zero)
   private let controls = PanelAccessory(frame: .zero)
@@ -183,11 +184,12 @@ private final class SampleCanvas: NSView {
     backdrop.material = .hudWindow
     backdrop.wantsLayer = true
     backdrop.layer?.mask = sample.shape
-    content.addSubview(backdrop)
-    content.addSubview(sample)
-    content.addSubview(sample.textView)
+    content.addSubview(surface)
+    surface.addSubview(backdrop)
+    surface.addSubview(sample)
+    surface.addSubview(sample.textView)
+    surface.addSubview(controls)
     content.addSubview(header)
-    content.addSubview(controls)
     content.addSubview(marked)
   }
 
@@ -223,6 +225,7 @@ private final class SampleCanvas: NSView {
                   labels: panel.items.map(\.label), highlighted: 0,
                   reversed: theme.vertical && !theme.linear && theme.verticalLeftToRight, page: 0, lastPage: true,
                   size: NSSize(width: 1200, height: CGFloat.greatestFiniteMagnitude))
+    sample.panelHighlight = true
     let rect = sample.contentRect
     let inline = theme.inlinePreedit && !theme.vertical
     let code = inline ? "" : "ub"
@@ -252,6 +255,10 @@ private final class SampleCanvas: NSView {
       content.boundsRotation = -90
       content.setBoundsOrigin(NSPoint(x: 0, y: size.width))
     }
+    surface.frame = NSRect(x: 0, y: 0, width: body.width, height: inline ? h : body.height)
+    surface.apply(theme, joined: true)
+    let host = inline ? content : surface
+    if header.superview !== host { host.addSubview(header) }
     marked.isHidden = !inline
     marked.setFrameOrigin(NSPoint(x: 0, y: h + gap + (top - marked.frame.height) / 2))
     let start = inline && theme.auxiliaryAlignment == "end" ? body.width - accessory : indent

@@ -145,6 +145,11 @@ enum InstallationCheck {
                 grid.cells[0].width == grid.cells[2].width && grid.cells[1].minX == grid.cells[3].minX &&
                 grid.cells[2].minY - grid.cells[0].minY == grid.cells[4].minY - grid.cells[2].minY &&
                 !grid.cells[0].intersects(grid.cells[1]), "expanded column widths, pitch and hit regions")
+    let tools = PanelAccessory(frame: NSRect(x: 0, y: 0, width: PanelAccessory.railWidth, height: 164))
+    tools.controls(secondRow, theme: SquirrelTheme(), stacked: true, controller: nil)
+    try require(tools.subviews.count == 4 && tools.subviews.allSatisfy { tools.bounds.contains($0.frame) } &&
+                tools.subviews[0].frame.height == 36 && tools.subviews[3].frame.maxY == 154,
+                "centered tools share the full hit area")
     let wanted = secondRow.items[secondRow.columns + 1].text
     var commit = RimeCommit.rimeStructInit()
     try require(rime.process_key(session, XK_2, 0) && rime.get_commit(session, &commit),

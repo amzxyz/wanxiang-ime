@@ -77,7 +77,7 @@ final class SquirrelPanel: NSPanel {
     self.backgroundColor = .clear
     back.wantsLayer = true
     back.layer?.mask = view.shape
-    let contentView = NSView()
+    let contentView = PanelSurface()
     contentView.addSubview(back)
     contentView.addSubview(view)
     contentView.addSubview(view.textView)
@@ -552,6 +552,7 @@ private extension SquirrelPanel {
       attachedStart = 0
     }
     if stripRect == nil { hideStrip() }
+    (contentView as? PanelSurface)?.apply(theme, joined: frameData != nil && !candidates.isEmpty)
     self.setFrame(panelRect, display: true)
 
     // Keep the window frame at the scaled physical size while drawing in natural coordinates through bounds.
