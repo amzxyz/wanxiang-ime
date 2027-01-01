@@ -135,6 +135,13 @@ internal object BuiltinLayoutCatalog {
             ),
     )
 
+    private val oldTwentySixSymbolRows = setOf(
+        "c200e3293d4958773ee3bfa8a9bd9c9626d4e032974d1c4c637aacbf88f2b7bd",
+    )
+    private val oldTwentySixEditRows = setOf(
+        "177cc5e8c30e72aaf9b149e9c96ee16cd11e117d6cba25383b298a821ec7181b",
+    )
+
     private val oldEighteenKeyEditRows = setOf(
         "1316e78192380587cb14ce7afcbf0fa1da99c35e1d5e7211364d76e91c1ea4d8",
         "54c5dae01a964822f32aaf0b365dad182be0452afdb71924bef0b6b285bf9971",
@@ -302,6 +309,10 @@ internal object BuiltinLayoutCatalog {
             }
         }
         refreshRow(offsetFromEnd = 0, previousBottom)
+        if (saved.id == CHINESE_ID || saved.id == ENGLISH_ID) {
+            refreshRow(offsetFromEnd = 2, oldTwentySixSymbolRows)
+            refreshRow(offsetFromEnd = 1, oldTwentySixEditRows)
+        }
         if (saved.id == "builtin-zh-18") refreshRow(offsetFromEnd = 1, oldEighteenKeyEditRows)
         if (saved.id == "builtin-zh-17" && presetRows.size == savedRows.size + 1 &&
             fingerprint(JsonArray(savedRows.dropLast(1))) == oldSeventeenKeyUpperRows

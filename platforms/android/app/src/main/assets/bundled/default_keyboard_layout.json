@@ -77,13 +77,13 @@
         {
           "type": "AlphabetKey",
           "main": "s",
-          "alt": "/",
+          "alt": "#",
           "weight": 0.1
         },
         {
           "type": "AlphabetKey",
           "main": "d",
-          "alt": "`",
+          "alt": "*",
           "weight": 0.1
         },
         {
@@ -95,8 +95,33 @@
         {
           "type": "AlphabetKey",
           "main": "g",
-          "alt": "=",
-          "weight": 0.1
+          "weight": 0.1,
+          "swipeUpLabel": "+",
+          "swipeUp": {
+            "macro": [
+              {
+                "type": "tap",
+                "keys": [
+                  {
+                    "fcitx": "plus"
+                  }
+                ]
+              }
+            ]
+          },
+          "swipeDownLabel": "=",
+          "swipeDown": {
+            "macro": [
+              {
+                "type": "tap",
+                "keys": [
+                  {
+                    "fcitx": "equal"
+                  }
+                ]
+              }
+            ]
+          }
         },
         {
           "type": "AlphabetKey",
@@ -113,14 +138,39 @@
         {
           "type": "AlphabetKey",
           "main": "k",
-          "alt": "?",
+          "alt": "!",
           "weight": 0.1
         },
         {
           "type": "AlphabetKey",
           "main": "l",
-          "alt": "\\",
-          "weight": 0.1
+          "weight": 0.1,
+          "swipeUpLabel": "^",
+          "swipeUp": {
+            "macro": [
+              {
+                "type": "tap",
+                "keys": [
+                  {
+                    "fcitx": "asciicircum"
+                  }
+                ]
+              }
+            ]
+          },
+          "swipeDownLabel": "\\",
+          "swipeDown": {
+            "macro": [
+              {
+                "type": "tap",
+                "keys": [
+                  {
+                    "fcitx": "backslash"
+                  }
+                ]
+              }
+            ]
+          }
         },
         {
           "type": "PlaceholderKey",
@@ -194,34 +244,6 @@
         {
           "type": "AlphabetKey",
           "main": "b",
-          "alt": "撤",
-          "weight": 0.1,
-          "swipe": {
-            "macro": [
-              {
-                "type": "edit",
-                "action": "undo"
-              }
-            ]
-          }
-        },
-        {
-          "type": "AlphabetKey",
-          "main": "n",
-          "alt": "重",
-          "weight": 0.1,
-          "swipe": {
-            "macro": [
-              {
-                "type": "edit",
-                "action": "redo"
-              }
-            ]
-          }
-        },
-        {
-          "type": "AlphabetKey",
-          "main": "m",
           "alt": "首",
           "weight": 0.1,
           "swipe": {
@@ -236,6 +258,18 @@
               }
             ]
           }
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "n",
+          "alt": "(",
+          "weight": 0.1
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "m",
+          "alt": ")",
+          "weight": 0.1
         },
         {
           "type": "BackspaceKey",
