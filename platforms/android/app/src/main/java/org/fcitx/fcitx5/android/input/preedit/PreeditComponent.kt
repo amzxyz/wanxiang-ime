@@ -9,7 +9,6 @@ import org.fcitx.fcitx5.android.core.AuxiliaryTarget
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
-import org.fcitx.fcitx5.android.input.bar.PreeditShapeDrawable
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.theme
@@ -27,7 +26,6 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
     private val theme by manager.theme()
 
     private var panel = FcitxEvent.InputPanelEvent.Data()
-    private var dateAction: ((String) -> Unit)? = null
     private var virtualKeyboardEnabled = true
 
     /**
@@ -44,11 +42,6 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
     fun setVirtualKeyboard(enabled: Boolean) {
         if (virtualKeyboardEnabled == enabled) return
         virtualKeyboardEnabled = enabled
-        render()
-    }
-
-    fun setIdleDate(action: ((String) -> Unit)?) {
-        dateAction = action
         render()
     }
 
@@ -82,7 +75,8 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
             configureDecoration(bkgColor)
-            root.visibility = View.INVISIBLE
+            // Reserve the row before the first engine snapshot, including after a theme change.
+            if (virtualKeyboardEnabled && shouldDisplay) update(panel) else root.visibility = View.INVISIBLE
         }
     }
 
@@ -93,7 +87,7 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
 
     private fun render() {
         val wasVisible = ui.root.visibility == View.VISIBLE && ui.hasCompositionRow
-        ui.update(panel, if (virtualKeyboardEnabled && shouldDisplay) dateAction else null)
+        ui.update(panel, reserveEmptyRow = virtualKeyboardEnabled && shouldDisplay)
         // Only show if shouldDisplay is true
         ui.root.visibility = if (shouldDisplay && ui.visible) View.VISIBLE else View.INVISIBLE
         if (wasVisible != (ui.root.visibility == View.VISIBLE && ui.hasCompositionRow)) {
