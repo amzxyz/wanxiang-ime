@@ -286,7 +286,7 @@ final class SquirrelView: NSView {
           let mark = CALayer()
           mark.frame = CGRect(x: r.minX + 2, y: r.midY - height / 2, width: 2.5, height: height)
           mark.cornerRadius = 1.25
-          mark.backgroundColor = (theme.accentCommentTextColor ?? .controlAccentColor).cgColor
+          mark.backgroundColor = theme.selectionMark.cgColor
           panelLayer.addSublayer(mark)
         }
       }

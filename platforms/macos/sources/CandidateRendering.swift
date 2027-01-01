@@ -9,10 +9,11 @@ extension SquirrelView {
   }
 
   func render(preedit: String, selection selRange: NSRange, candidates: [String], comments: [String], labels: [String],
-              highlighted index: Int, reversed: Bool, page: Int, lastPage: Bool, size: NSSize,
+              highlighted requestedIndex: Int, reversed: Bool, page: Int, lastPage: Bool, size: NSSize,
               inputController: SquirrelInputController? = nil) {
     let theme = currentTheme
     let panel = inputController?.desktopPanel
+    let index = panel?.focused == true ? -1 : requestedIndex
     panelHighlight = panel != nil
     let linear = theme.linear || panel?.expanded == true
     let vertical = theme.vertical && panel?.expanded != true
@@ -216,7 +217,7 @@ final class ExpandedCandidates: NSView {
         NSBezierPath(roundedRect: cell, xRadius: radius, yRadius: radius).fill()
       }
       if i == selected {
-        (palette.accentCommentTextColor ?? .controlAccentColor).setFill()
+        palette.selectionMark.setFill()
         NSBezierPath(roundedRect: NSRect(x: cell.minX + 3, y: cell.midY - 9, width: 3, height: 18),
                      xRadius: 1.5, yRadius: 1.5).fill()
       }

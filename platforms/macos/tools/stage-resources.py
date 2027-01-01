@@ -22,8 +22,7 @@ def squirrel(source, weasel):
     presets, after = rest.split("\napp_options:")
     blocks = re.split(r"(?m)(?=^  [\w-]+:\s*$)", presets)
     extra = [block for block in blocks if block.partition(":")[0].strip() not in windows]
-    aliases = {"hilited_label_color": "hilited_candidate_label_color",
-               "hilited_mark_color": "auxiliary_mark_color"}
+    aliases = {"hilited_label_color": "hilited_candidate_label_color"}
     lines = ["wanxiang_theme_order: " + json.dumps(" ".join(windows)), "preset_color_schemes:"]
     for key, scheme in windows.items():
         if not re.fullmatch(r"[\w-]+", key) or scheme["color_format"] != "abgr":

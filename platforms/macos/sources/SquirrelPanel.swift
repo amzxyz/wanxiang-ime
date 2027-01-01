@@ -385,8 +385,8 @@ private extension SquirrelPanel {
     let gridOpen = frameData?.expanded == true && !libraryOpen && !candidates.isEmpty
     if gridOpen, let data = frameData, let text = view.textContentStorage.attributedString {
       let lines = view.candidateRanges.map { text.attributedSubstring(from: $0) }
-      naturalPanelSize = grid.prepare(lines, columns: data.columns, highlighted: cursorIndex,
-                                      theme: theme, limit: maxAllowedWidth - 104)
+      naturalPanelSize = grid.prepare(lines, columns: data.columns, highlighted: data.focused ? -1 : cursorIndex,
+                                      theme: theme, limit: maxAllowedWidth - PanelAccessory.toolsWidth)
     }
 
     let requiresFullScreen = (candidatesVisible && theme.fullscreen && naturalPanelSize.width > 0 && naturalPanelSize.height > 0)
@@ -424,7 +424,7 @@ private extension SquirrelPanel {
     }
 
     let stackControls = libraryOpen || (!linear && !vertical && frameData?.expanded != true && naturalPanelSize.height >= 104)
-    let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? 26 : 104) : 0
+    let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? PanelAccessory.railWidth : PanelAccessory.toolsWidth) : 0
     let infoHeight = hasAccessory ? ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4 : 0
     let editHeight = preedit.isEmpty ? 0 : ceil(theme.headerFont.ascender - theme.headerFont.descender)
     let headerHeight: CGFloat = frameData != nil && (!preedit.isEmpty || hasAccessory)
@@ -578,16 +578,20 @@ private extension SquirrelPanel {
     view.isHidden = libraryOpen || gridOpen
     view.textView.isHidden = view.isHidden
     if let data = frameData {
-      if stripRect == nil { subviewFrame.size.height -= headerHeight }
+      let headerBelow = reversed && !vertical && stripRect == nil
+      if stripRect == nil {
+        subviewFrame.size.height -= headerHeight
+        if headerBelow { subviewFrame.origin.y += headerHeight }
+      }
       subviewFrame.size.width -= toolbarWidth
       if headerHeight > 0 && stripRect == nil {
         let start = attachedStart ?? 0
-        top.frame = NSRect(x: start, y: subviewFrame.height, width: contentView!.bounds.width - start, height: headerHeight)
+        top.frame = NSRect(x: start, y: headerBelow ? 0 : subviewFrame.height, width: contentView!.bounds.width - start, height: headerHeight)
         top.header(data, theme: theme, text: preedit, selection: selRange, caret: caretPos,
-                   attached: attachedStart != nil, controller: inputController)
+                   attached: attachedStart != nil, below: headerBelow, controller: inputController)
       }
       if toolbarWidth > 0 {
-        commands.frame = NSRect(x: subviewFrame.width, y: groupHeight, width: toolbarWidth,
+        commands.frame = NSRect(x: subviewFrame.width, y: subviewFrame.minY + groupHeight, width: toolbarWidth,
                                 height: subviewFrame.height - groupHeight)
         commands.controls(data, theme: theme, stacked: stackControls, controller: inputController)
       }

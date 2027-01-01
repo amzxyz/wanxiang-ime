@@ -110,6 +110,13 @@ final class PanelAccessory: NSView {
   private var hasList = false
   private var capsuleEnd: CGFloat = 0
   private var toolbarStacked = false
+  private var focusPill: NSRect?
+  private var focusFill = NSColor.selectedTextBackgroundColor
+  private var focusMark = NSColor.controlAccentColor
+  private var headerBelow = false
+  private var separatorInk = NSColor.separatorColor
+  static let railWidth: CGFloat = 40
+  static let toolsWidth: CGFloat = 104
   private var callbacks: [() -> Void] = []
   private var overflow = NSMenu()
 
@@ -119,6 +126,7 @@ final class PanelAccessory: NSView {
     subviews.forEach { $0.removeFromSuperview() }
     callbacks.removeAll()
     overflow = NSMenu()
+    focusPill = nil
     divider = nil
     attached = false
     hasList = false
@@ -146,6 +154,7 @@ final class PanelAccessory: NSView {
     clear()
     drawsHeader = false
     toolbarStacked = stacked
+    separatorInk = (theme.attrs[.foregroundColor] as? NSColor ?? .labelColor).withAlphaComponent(0.13)
     base = theme.backgroundColor.withAlphaComponent(1)
     let specs: [(String, String, DesktopPanel.Action, Bool)] = [
       ("上一页", "chevron.left", .previous, panel.first > 0 || panel.emojiGroup > 0),
@@ -155,14 +164,16 @@ final class PanelAccessory: NSView {
        panel.expanded ? .collapse : .expand, panel.canExpand || panel.expanded)
     ]
     for (i, spec) in specs.enumerated() {
-      let offset = CGFloat(i) * 26
+      let pitch = stacked ? min(36, floor(bounds.height / 4)) : bounds.width / 4
+      let offset = CGFloat(i) * pitch
       let frame = stacked
-        ? NSRect(x: 0, y: (bounds.height - 104) / 2 + offset, width: 26, height: 26)
-        : NSRect(x: offset, y: 0, width: 26, height: bounds.height)
+        ? NSRect(x: 4, y: (bounds.height - 4 * pitch) / 2 + offset, width: bounds.width - 4, height: pitch)
+        : NSRect(x: offset, y: panel.expanded ? 0 : max(0, (bounds.height - 36) / 2),
+                 width: pitch, height: min(bounds.height, 36))
       let b = button(spec.0, frame: frame, enabled: spec.3) { [weak controller] in
         controller?.performPanel(panel, spec.2)
       }
-      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
       b.imagePosition = .imageOnly
       let selected = spec.2 == .emoji && panel.emoji
       b.contentTintColor = (selected ? theme.highlightedAttrs : theme.attrs)[.foregroundColor] as? NSColor
@@ -255,9 +266,11 @@ final class PanelAccessory: NSView {
   }
 
   func header(_ panel: DesktopPanel, theme: SquirrelTheme, text: String, selection: NSRange,
-              caret: Int, attached: Bool, controller: SquirrelInputController?) {
+              caret: Int, attached: Bool, below: Bool = false, controller: SquirrelInputController?) {
     clear()
     self.attached = attached
+    headerBelow = below
+    separatorInk = (theme.attrs[.foregroundColor] as? NSColor ?? .labelColor).withAlphaComponent(0.13)
     hasList = !panel.items.isEmpty
     drawsHeader = true
     base = theme.backgroundColor.withAlphaComponent(1)
@@ -324,7 +337,18 @@ final class PanelAccessory: NSView {
         continue
       }
       let b = button(item.text, frame: NSRect(x: x, y: 0, width: width, height: h), action: action)
-      b.attributedTitle = Self.title(item, theme, focused: panel.focused)
+      let title = Self.title(item, theme, focused: panel.focused)
+      if panel.focused && i == 0 {
+        let selected = NSMutableAttributedString(attributedString: title)
+        selected.addAttribute(.foregroundColor, value: theme.highlightedAttrs[.foregroundColor] ?? NSColor.labelColor,
+                              range: NSRange(location: 0, length: selected.length))
+        b.attributedTitle = selected
+        focusPill = b.frame.insetBy(dx: 1, dy: attached ? 2 : 6)
+        focusFill = theme.highlightedBackColor ?? .selectedTextBackgroundColor
+        focusMark = theme.selectionMark
+      } else {
+        b.attributedTitle = title
+      }
       x += width
     }
     if !callbacks.isEmpty {
@@ -340,13 +364,13 @@ final class PanelAccessory: NSView {
     base.setFill()
     if !attached { bounds.fill() }
     let pixel = 1 / max(1, window?.backingScaleFactor ?? 1)
-    NSColor.separatorColor.setFill()
+    separatorInk.setFill()
     if !drawsHeader {
       if toolbarStacked { NSRect(x: 0, y: 9, width: pixel, height: max(0, bounds.height - 18)).fill() }
       return
     }
     if !attached && hasList {
-      NSRect(x: 10, y: bounds.height - pixel, width: max(0, bounds.width - 20), height: pixel).fill()
+      NSRect(x: 10, y: headerBelow ? 0 : bounds.height - pixel, width: max(0, bounds.width - 20), height: pixel).fill()
     }
     guard hasInfo, start < capsuleEnd else { return }
     let inset: CGFloat = attached ? 0 : 5
@@ -357,6 +381,13 @@ final class PanelAccessory: NSView {
     base.setFill()
     bounds.fill()
     gradient?.draw(from: NSPoint(x: start, y: 0), to: NSPoint(x: region.maxX, y: 0), options: .drawsAfterEndingLocation)
+    if let pill = focusPill {
+      focusFill.setFill()
+      NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
+      focusMark.setFill()
+      NSBezierPath(roundedRect: NSRect(x: pill.minX + 2, y: pill.minY + 4, width: 2,
+                                      height: max(0, pill.height - 8)), xRadius: 1, yRadius: 1).fill()
+    }
     accent.setStroke()
     let arrow = NSBezierPath()
     arrow.move(to: NSPoint(x: start + 9, y: bounds.midY - 4.5))

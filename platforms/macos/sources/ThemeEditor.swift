@@ -17,6 +17,7 @@ enum ThemeColor: String, CaseIterable, Identifiable {
   case selectedPreeditBackground = "hilited_back_color"
   case candidateBackground = "candidate_back_color"
   case border = "border_color"
+  case mark = "hilited_mark_color"
   case accent = "accent_text_color"
   case warning = "warning_text_color"
   case capsuleBack = "auxiliary_back_color"
@@ -42,6 +43,7 @@ enum ThemeColor: String, CaseIterable, Identifiable {
     case .selectedPreeditBackground: return theme.highlightedPreeditColor ?? .clear
     case .candidateBackground: return theme.candidateBackColor ?? .clear
     case .border: return theme.borderColor ?? .clear
+    case .mark: return theme.selectionMark
     case .accent: return theme.accentCommentTextColor ?? .controlAccentColor
     case .warning: return theme.warningCommentTextColor ?? .systemOrange
     }
@@ -74,6 +76,7 @@ enum ThemeColor: String, CaseIterable, Identifiable {
     case .selectedPreeditBackground: return "选中预编辑背景"
     case .candidateBackground: return "候选背景"
     case .border: return "边框"
+    case .mark: return "高亮标记"
     case .accent: return "强调注释"
     case .warning: return "警示注释"
     }
@@ -192,7 +195,7 @@ private final class SampleCanvas: NSView {
     let gap: CGFloat = inline ? 4 : 0
     let h = max(36, ceil(rect.height + theme.edgeInset.height * 2))
     let stacked = !theme.linear && !theme.vertical && h >= 104
-    let tools: CGFloat = stacked ? 26 : 104
+    let tools = stacked ? PanelAccessory.railWidth : PanelAccessory.toolsWidth
     let accessory = PanelAccessory.measuredWidth(panel, theme: theme, text: code)
     marked.attributedStringValue = NSAttributedString(string: "ub", attributes: [
       .font: theme.headerFont, .foregroundColor: NSColor.labelColor,
