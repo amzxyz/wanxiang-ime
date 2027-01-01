@@ -972,7 +972,8 @@ private struct WebDavEditor: View {
           Text("https").tag("https")
           Text("http").tag("http")
         }.fixedSize()
-        TextField("example.com", text: $model.remote.host)
+        TextField("服务器或完整 WebDAV 地址", text: $model.remote.host)
+          .onSubmit { model.splitRemoteAddress() }
       }
       LabeledContent("端口") {
         TextField(model.remote.scheme == "http" ? "80" : "443", text: $model.remotePort).frame(width: 96)
@@ -986,7 +987,7 @@ private struct WebDavEditor: View {
       HStack {
         Button("测试连接") { model.saveRemote(test: true) }
         Button("保存") { model.saveRemote() }
-        Button("立即同步") { model.saveRemote(now: true) }.disabled(!model.remote.enabled)
+        Button("保存并同步") { model.saveRemote(now: true) }.disabled(!model.remote.enabled)
       }
       HStack {
         Picker("定时同步", selection: Binding(get: { model.remote.mode }, set: {
@@ -1011,6 +1012,11 @@ private struct WebDavEditor: View {
           }), displayedComponents: .hourAndMinute).labelsHidden()
         }
       }.disabled(!model.remote.enabled)
+      TimelineView(.periodic(from: .now, by: 30)) { context in
+        if let summary = model.scheduleSummary(at: context.date) {
+          Text(summary).font(.callout).foregroundStyle(.secondary)
+        }
+      }
     }
   }
 }

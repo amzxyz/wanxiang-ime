@@ -3,6 +3,9 @@
 
 #include "desktop.h"
 #include <QCheckBox>
+#include <QDateTime>
+#include <QTimer>
+#include <QUrl>
 #include <QComboBox>
 #include <QDBusConnection>
 #include <QDBusReply>
@@ -282,7 +285,39 @@ class WebDavForm final : public QWidget {
     QLabel *status = new QLabel;
     QByteArray root;
     std::function<void()> changed, run;
+    QLabel *history = new QLabel;
+    void refreshSchedule() {
+        if (root.isEmpty()) return;
+        const auto now = QDateTime::currentSecsSinceEpoch();
+        const auto due = WXSyncDeadline(root.constData(), now);
+        history->setVisible(due > 0);
+        if (!due) return;
+        const auto last = WXLastScheduledSync(root.constData());
+        const auto date = [](qint64 value) {
+            return QDateTime::fromSecsSinceEpoch(value).toString("yyyy-MM-dd HH:mm");
+        };
+        const auto result = last == 0 ? tr("尚未执行") :
+            date(last < 0 ? -last : last) + (last < 0 ? tr("  失败") : tr("  成功"));
+        history->setText(tr("上次定时同步  %1\n下次执行  %2").arg(result,
+            due <= now ? tr("已到期，等待空闲或任务完成") : date(due)));
+    }
+    void splitServer() {
+        const auto input = host->text().trimmed();
+        if (!input.contains("://")) return;
+        const QUrl url(input, QUrl::StrictMode);
+        if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https") ||
+            url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() ||
+            url.path(QUrl::FullyEncoded).contains("%2F", Qt::CaseInsensitive)) return;
+        protocol->setCurrentText(url.scheme());
+        const auto name = url.host();
+        host->setText(name.contains(':') ? "[" + name + "]" : name);
+        port->setText(url.port() < 0 ? QString() : QString::number(url.port()));
+        auto path = url.path().mid(1);
+        if (path.endsWith('/')) path.chop(1);
+        if (!path.isEmpty()) folder->setText(path);
+    }
     void send(bool test, bool now = false) {
+        splitServer();
         auto op = test ? "test" : (!enabled->isChecked() ? "disable" : "save");
         const auto portText = port->text().trimmed();
         bool portValid = false;
@@ -320,6 +355,7 @@ class WebDavForm final : public QWidget {
             if (!test) {
                 password->clear();
                 changed();
+                refreshSchedule();
                 if (now)
                     run();
             }
@@ -336,7 +372,8 @@ class WebDavForm final : public QWidget {
         box->addWidget(enabled);
         auto form = new QFormLayout;
         protocol->addItems({"https", "http"});
-        host->setPlaceholderText("example.com");
+        host->setPlaceholderText(tr("服务器或完整 WebDAV 地址"));
+        connect(host, &QLineEdit::editingFinished, this, [this] { splitServer(); });
         port->setValidator(new QIntValidator(1, 65535, port));
         port->setPlaceholderText("443");
         connect(protocol, &QComboBox::currentTextChanged, this, [this](const QString &scheme) {
@@ -358,7 +395,7 @@ class WebDavForm final : public QWidget {
         box->addLayout(form);
         auto row = new QHBoxLayout;
         auto test = new QPushButton(tr("测试连接")), save = new QPushButton(tr("保存")),
-             syncNow = new QPushButton(tr("立即同步"));
+             syncNow = new QPushButton(tr("保存并同步"));
         row->addStretch();
         row->addWidget(test);
         row->addWidget(save);
@@ -380,6 +417,12 @@ class WebDavForm final : public QWidget {
         schedule->addWidget(interval);
         schedule->addWidget(time);
         box->addLayout(schedule);
+        history->setWordWrap(true);
+        history->hide();
+        box->addWidget(history);
+        auto timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, [this] { if (isVisible()) refreshSchedule(); });
+        timer->start(30000);
         auto update = [this, syncNow] {
             mode->setEnabled(enabled->isChecked());
             syncNow->setEnabled(enabled->isChecked());
@@ -395,9 +438,13 @@ class WebDavForm final : public QWidget {
     }
     void report(const QString &value) { status->setText(value); }
     void load(const QString &directory) {
-        if (root == directory.toUtf8())
+        if (root == directory.toUtf8()) {
+            refreshSchedule();
             return;
+        }
         root = directory.toUtf8();
+        password->clear();
+        refreshSchedule();
         auto value = davCall(root, "load");
         if (value.contains("error")) {
             report(value["error"].toString());

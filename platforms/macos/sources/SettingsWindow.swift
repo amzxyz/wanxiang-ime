@@ -456,8 +456,39 @@ final class SettingsWindow: ObservableObject {
     } catch { message = error.localizedDescription }
   }
 
+  func splitRemoteAddress() {
+    let raw = remote.host.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard raw.contains("://"), let url = URLComponents(string: raw),
+          let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+          let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+          url.query == nil, url.fragment == nil,
+          !url.percentEncodedPath.lowercased().contains("%2f") else { return }
+    remote.scheme = scheme
+    remote.host = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+    remotePort = url.port.map { String($0) } ?? ""
+    var path = url.path
+    if path.hasPrefix("/") { path.removeFirst() }
+    if path.hasSuffix("/") { path.removeLast() }
+    if !path.isEmpty { remote.folder = path }
+  }
+
+  func scheduleSummary(at time: Date) -> String? {
+    guard let path = RimePreferences.userDirectory?.path else { return nil }
+    let now = Int64(time.timeIntervalSince1970)
+    let due = WXSyncDeadline(path, now)
+    guard due > 0 else { return nil }
+    func date(_ value: Int64) -> String {
+      Date(timeIntervalSince1970: TimeInterval(value)).formatted(date: .abbreviated, time: .shortened)
+    }
+    let last = WXLastScheduledSync(path)
+    let result = last == 0 ? "尚未执行" : date(abs(last)) + (last < 0 ? "  失败" : "  成功")
+    let next = due <= now ? "已到期，等待空闲或任务完成" : date(due)
+    return "上次定时同步  \(result)\n下次执行  \(next)"
+  }
+
   func saveRemote(test: Bool = false, now: Bool = false) {
     guard !busy, let user = RimePreferences.userDirectory?.path else { return }
+    splitRemoteAddress()
     var draft = remote
     if test || draft.enabled {
       let input = remotePort.trimmingCharacters(in: .whitespacesAndNewlines)
