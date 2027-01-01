@@ -32,6 +32,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   private let dictionaryJobs = DispatchGroup()
   private(set) var managingDictionary = false
   private var syncTimer: Timer?
+  private var scheduledRun: (path: String, due: Int64)?
   private enum SyncPhase { case idle, exporting, transferring, merging }
   private var syncPhase: SyncPhase = .idle
   private var syncMessage = ""
@@ -116,13 +117,13 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
             if counts.1 > 0 {
               self.syncPhase = .merging
               self.mergeWhenIdle()
-            } else { self.finishSync(self.syncMessage) }
+            } else { self.finishSync(self.syncMessage, success: true) }
           case .failure(let error): self.finishSync(error.localizedDescription)
           }
         }
       }
     } else if synchronizing {
-      finishSync(success ? syncMessage : "同步失败，请检查输入法日志。")
+      finishSync(success ? syncMessage : "同步失败，请检查输入法日志。", success: success)
     } else {
       settingsWindow?.maintenanceFinished(success: success)
     }
@@ -217,16 +218,23 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     syncTimer = nil
     guard initialized, let user = RimePreferences.userDirectory?.path else { return }
     let now = Int64(Date().timeIntervalSince1970)
-    let next = WXNextSync(user, now)
-    guard next > now else { return }
-    syncTimer = Timer.scheduledTimer(withTimeInterval: retry ? 60 : TimeInterval(next - now),
+    let next = WXSyncDeadline(user, now)
+    guard next > 0 else { return }
+    let delay = retry && next <= now ? 60 : max(1, next - now)
+    syncTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(delay),
                                     repeats: false) { [weak self] _ in
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.initialized else { return }
-        let deferSync = self.managingDictionary || self.synchronizing ||
-          self.rimeAPI.is_maintenance_mode() || self.composing
-        if !deferSync { _ = self.syncUserData() }
-        self.reloadSchedule(retry: deferSync)
+        guard let self, self.initialized, RimePreferences.userDirectory?.path == user else { return }
+        let current = Int64(Date().timeIntervalSince1970)
+        guard next <= current, WXSyncDeadline(user, current) == next else {
+          self.reloadSchedule()
+          return
+        }
+        if self.canDeployModel && self.syncUserData() && self.synchronizing {
+          self.scheduledRun = (user, next)
+        } else {
+          self.reloadSchedule(retry: true)
+        }
       }
     }
   }
@@ -256,7 +264,12 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     if !rimeAPI.sync_user_data() { finishSync("已下载快照，请稍后重新同步以合并。") }
   }
 
-  @MainActor private func finishSync(_ text: String) {
+  @MainActor private func finishSync(_ text: String, success: Bool = false) {
+    if let run = scheduledRun {
+      scheduledRun = nil
+      let saved = WXFinishScheduledSync(run.path, run.due, Int64(Date().timeIntervalSince1970), success)
+      reloadSchedule(retry: !saved)
+    }
     syncPhase = .idle
     settingsWindow?.message = text
     settingsWindow?.reload()
@@ -327,6 +340,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     initialized = false
     syncTimer?.invalidate()
     syncTimer = nil
+    scheduledRun = nil
     syncPhase = .idle
     dictionaryJobs.wait()
     config?.close()

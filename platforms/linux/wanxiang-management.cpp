@@ -313,13 +313,14 @@ void RimeService::applyResource(const std::string &request) {
 void RimeService::reloadSchedule() {
     syncTimer_.reset();
     const auto user = ::rime::Service::instance().deployer().user_data_dir.string();
-    const auto due = WXNextSync(user.c_str(), std::time(nullptr));
+    const auto now = std::time(nullptr);
+    const auto due = WXSyncDeadline(user.c_str(), now);
     if (!due || !engine_->dbus()) return;
     syncTimer_ = engine_->instance()->eventLoop().addTimeEvent(
-        CLOCK_REALTIME, due * 1000000ULL, 1000000,
+        CLOCK_REALTIME, (due <= now ? now + 1 : due) * 1000000ULL, 1000000,
         [this, user](EventSourceTime *timer, uint64_t) {
             const auto current = std::time(nullptr);
-            auto next = WXNextSync(user.c_str(), current);
+            auto next = WXSyncDeadline(user.c_str(), current);
             if (!next) return false;
             bool idle = !engine_->api()->is_maintenance_mode();
             if (idle) {
@@ -330,8 +331,11 @@ void RimeService::reloadSchedule() {
                     }
                 }
             }
-            if (idle) startProcess({"wanxiang-settings", "--scheduled-sync"});
-            else next = current + 60;
+            if (next <= current) {
+                if (idle) startProcess({"wanxiang-settings", "--scheduled-sync"});
+                // A busy or unavailable worker must not consume the deadline.
+                next = current + 60;
+            }
             timer->setTime(next * 1000000ULL);
             timer->setOneShot();
             return true;

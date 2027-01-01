@@ -3,6 +3,8 @@
 import ctypes as c
 import hashlib
 import json
+import os
+import time
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import sys
@@ -20,6 +22,11 @@ lib.WXWebDAV.argtypes = [c.c_char_p] * 3
 lib.WXResources.restype = lib.WXChangeLocation.restype = lib.WXWebDAV.restype = c.c_void_p
 lib.WXNextSync.argtypes = [c.c_char_p, c.c_int64]
 lib.WXNextSync.restype = c.c_int64
+lib.WXSyncDeadline.argtypes = lib.WXNextSync.argtypes
+lib.WXSyncDeadline.restype = lib.WXLastScheduledSync.restype = c.c_int64
+lib.WXLastScheduledSync.argtypes = [c.c_char_p]
+lib.WXFinishScheduledSync.argtypes = [c.c_char_p, c.c_int64, c.c_int64, c.c_bool]
+lib.WXFinishScheduledSync.restype = c.c_bool
 
 
 def parse(ptr, fail=False):
@@ -218,6 +225,26 @@ def sync(root):
         assert "password" not in run("load")
         assert "local-fixture" not in (root / ".webdav/settings.json").read_text()
         assert lib.WXNextSync(profile, 100) == 1000
+        settings = root / ".webdav/settings.json"
+        saved = int(settings.stat().st_mtime)
+        due = saved + 900
+        restart = saved + 86400 * 4
+        assert lib.WXSyncDeadline(profile, restart) == due
+        assert lib.WXSyncDeadline(profile, restart + 60) == due  # busy
+        assert lib.WXFinishScheduledSync(profile, due, restart, True)
+        assert not lib.WXFinishScheduledSync(profile, due, restart, True)
+        assert lib.WXLastScheduledSync(profile) == restart
+        assert lib.WXSyncDeadline(profile, restart) == restart + 900
+        run("save", dict(config, mode=2, minutes=480))
+        evening = int(time.mktime((2026, 1, 10, 17, 0, 0, 0, 0, -1)))
+        os.utime(settings, (evening, evening))
+        morning = int(time.mktime((2026, 1, 11, 8, 0, 0, 0, 0, -1)))
+        assert lib.WXSyncDeadline(profile, morning + 3600) == morning
+        assert lib.WXFinishScheduledSync(profile, morning, morning + 3600, False)
+        assert lib.WXLastScheduledSync(profile) == -(morning + 3600)
+        assert lib.WXSyncDeadline(profile, morning + 3600) > morning + 3600
+        run("save", config)
+        assert not lib.WXLastScheduledSync(profile)
         assert run("sync") == {"downloaded": 1, "uploaded": 1}
         assert (local / "phone/zc.userdb.tsv").read_bytes() == Dav.files[peer]
         assert not (local / "phone/private.txt").exists()
@@ -229,6 +256,7 @@ def sync(root):
         run("sync", fail=True)
         run("disable")
         assert not lib.WXNextSync(profile, 100)
+        assert not lib.WXSyncDeadline(profile, restart)
         server.shutdown()
     reload = callback(lambda *_: True)
     parse(lib.WXChangeLocation(profile, bytes(local), b"bad/name", reload, None), True)

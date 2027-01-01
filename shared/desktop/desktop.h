@@ -18,6 +18,10 @@ typedef void (*WXDownloadProgress)(int percent, void *context);
 char *WXDownloadModel(const char *user, WXDownloadProgress report, void *context);
 // Zero means no timer. Times are seconds since the Unix epoch.
 int64_t WXNextSync(const char *user, int64_t after);
+// An overdue deadline stays due until a scheduled worker actually finishes.
+int64_t WXSyncDeadline(const char *user, int64_t now);
+bool WXFinishScheduledSync(const char *user, int64_t due, int64_t finished, bool success);
+int64_t WXLastScheduledSync(const char *user); // negative on failure
 #ifdef __cplusplus
 }
 #endif

@@ -1,6 +1,7 @@
 #include "wanxiang-scheme-import.h"
 #include "wanxiang-data-pages.h"
 #include <QTextStream>
+#include <QDateTime>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -248,6 +249,7 @@ class SyncWorker final : public QObject {
     Q_OBJECT
     QDBusConnection bus = QDBusConnection::sessionBus();
     QByteArray user;
+    qint64 scheduledDue = 0;
     bool automatic, remote = false, merging = false;
     QString message;
     QDBusMessage call(const QString &method, const QVariantList &args = {}) {
@@ -256,14 +258,23 @@ class SyncWorker final : public QObject {
         return bus.call(m);
     }
     void finish(const QString &text, bool ok = false) {
+        if (scheduledDue) {
+            if (!WXFinishScheduledSync(user.constData(), scheduledDue,
+                                       QDateTime::currentSecsSinceEpoch(), ok))
+                qWarning("Could not save scheduled WebDAV completion");
+            scheduledDue = 0;
+            call("ReloadSchedule");
+        }
         QTextStream(stdout) << text << Qt::endl;
         QCoreApplication::exit(ok ? 0 : 1);
     }
     void merge() {
         auto reply =
             call("ManageUserDictionary", {automatic ? "scheduled-sync" : "sync", QString(), QString()});
-        if (reply.type() == QDBusMessage::ErrorMessage)
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            if (!merging) scheduledDue = 0; // export was never accepted
             finish(reply.errorMessage());
+        }
     }
 
   public:
@@ -284,6 +295,14 @@ class SyncWorker final : public QObject {
         remote = value["enabled"].toBool();
         if (automatic && (!remote || !value["mode"].toInt()))
             return finish({}, true);
+        if (automatic) {
+            const auto now = QDateTime::currentSecsSinceEpoch();
+            scheduledDue = WXSyncDeadline(user.constData(), now);
+            if (!scheduledDue || scheduledDue > now) {
+                scheduledDue = 0;
+                return finish({}, true);
+            }
+        }
         QTimer::singleShot(600000, this, [this] { finish(tr("等待同步完成超时")); });
         merge();
     }
