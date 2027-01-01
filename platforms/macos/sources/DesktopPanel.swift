@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
+import CoreText
 
 // Own Swift values only. The C snapshot never escapes a single update.
 struct DesktopPanel {
@@ -89,6 +90,63 @@ final class PanelSurface: NSView {
     layer?.backgroundColor = joined && theme.backgroundColor.alphaComponent == 1 ? theme.backgroundColor.cgColor : nil
     layer?.borderColor = theme.borderColor?.cgColor
     layer?.borderWidth = joined && theme.borderColor != nil ? 1 / max(1, window?.backingScaleFactor ?? 1) : 0
+  }
+}
+
+// The panel measures, draws and positions the caret from one unwrapped line.
+// An NSTextField cell can wrap the last syllable even at the string's measured width.
+final class PanelEncoding: NSView {
+  private let line: CTLine
+  private let leftInset: CGFloat
+  private let insertion: CGFloat
+  private let caretColor: NSColor
+  private let ascent: CGFloat, descent: CGFloat
+  let naturalWidth: CGFloat
+
+  init?(text: String, theme: SquirrelTheme, selection: NSRange, caret: Int) {
+    guard !text.isEmpty else { return nil }
+    let encoding = NSMutableAttributedString(string: text, attributes: theme.headerAttrs)
+    if selection.location != NSNotFound, selection.length > 0, selection.length < encoding.length,
+       NSMaxRange(selection) <= encoding.length {
+      encoding.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: selection)
+    }
+    let run = CTLineCreateWithAttributedString(encoding as CFAttributedString)
+    var above: CGFloat = 0, below: CGFloat = 0
+    let advance = CGFloat(CTLineGetTypographicBounds(run, &above, &below, nil))
+    let ink = CTLineGetBoundsWithOptions(run, .useGlyphPathBounds)
+    let inset = ink.isNull ? 0 : max(0, -ink.minX)
+    line = run
+    leftInset = inset
+    insertion = inset + CTLineGetOffsetForStringIndex(run, min(max(caret, 0), encoding.length), nil)
+    naturalWidth = ceil(inset + (ink.isNull ? advance : max(advance, ink.maxX))) + 1  // End caret.
+    ascent = above
+    descent = below
+    caretColor = theme.capsule.arrow
+    super.init(frame: .zero)
+    toolTip = text
+    setAccessibilityElement(true)
+    setAccessibilityRole(.staticText)
+    setAccessibilityLabel("编辑文本")
+    setAccessibilityValue(text)
+  }
+
+  required init?(coder: NSCoder) { return nil }
+
+  private var scrollX: CGFloat {
+    min(max(0, naturalWidth - bounds.width), max(0, insertion - bounds.midX))
+  }
+  var caretX: CGFloat { insertion - scrollX }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let context = NSGraphicsContext.current?.cgContext else { return }
+    context.saveGState()
+    defer { context.restoreGState() }
+    context.clip(to: bounds)
+    context.textMatrix = .identity
+    context.textPosition = CGPoint(x: leftInset - scrollX, y: bounds.midY + (descent - ascent) / 2)
+    CTLineDraw(line, context)
+    context.setFillColor(caretColor.cgColor)
+    context.fill(CGRect(x: caretX, y: 0, width: 1, height: bounds.height))
   }
 }
 
@@ -287,13 +345,12 @@ final class PanelAccessory: NSView {
     }
   }
 
-  static func measuredWidth(_ panel: DesktopPanel, theme: SquirrelTheme, text: String) -> CGFloat {
-    let encoding = (text as NSString).size(withAttributes: theme.headerAttrs).width
+  static func measuredWidth(_ panel: DesktopPanel, theme: SquirrelTheme, encoding: PanelEncoding? = nil) -> CGFloat {
     let tips = (panel.tips.joined(separator: "  ") as NSString).size(withAttributes: theme.auxiliaryAttrs).width
     let words = panel.auxiliary.reduce(CGFloat(0)) { $0 + width($1, theme) }
-    let editor = text.isEmpty ? 0 : encoding + 16
-    if words == 0 && tips == 0 { return ceil(editor) }
-    return ceil(editor + tips + words + 34 + (words > 0 && tips > 0 ? 16 : 0) + (text.isEmpty ? 0 : 5))
+    let editor = encoding.map { $0.naturalWidth + 16 } ?? 0
+    if words == 0 && tips == 0 { return editor }
+    return ceil(editor + tips + words + 34 + (words > 0 && tips > 0 ? 16 : 0) + (encoding == nil ? 0 : 5))
   }
 
   private static func title(_ item: DesktopPanel.Item, _ theme: SquirrelTheme, focused: Bool) -> NSAttributedString {
@@ -315,8 +372,8 @@ final class PanelAccessory: NSView {
     if callbacks.indices.contains(sender.tag) { callbacks[sender.tag]() }
   }
 
-  func header(_ panel: DesktopPanel, theme: SquirrelTheme, text: String, selection: NSRange,
-              caret: Int, attached: Bool, below: Bool = false, controller: SquirrelInputController?) {
+  func header(_ panel: DesktopPanel, theme: SquirrelTheme, encoding: PanelEncoding? = nil,
+              attached: Bool, below: Bool = false, controller: SquirrelInputController?) {
     clear()
     self.attached = attached
     headerBelow = below
@@ -328,42 +385,22 @@ final class PanelAccessory: NSView {
     accent = theme.capsule.arrow
     hasInfo = !panel.tips.isEmpty || !panel.auxiliary.isEmpty
     let h = bounds.height
-    let fontHeight = ceil(theme.headerFont.ascender - theme.headerFont.descender) + 2
-    let y = max(0, (h - fontHeight) / 2)
-    func field(_ string: NSAttributedString, _ x: CGFloat, _ width: CGFloat) -> NSTextField {
-      let label = NSTextField(labelWithAttributedString: string)
-      let lineHeight = min(h, ceil(string.size().height) + 2)
-      label.frame = NSRect(x: x, y: (h - lineHeight) / 2, width: max(0, width), height: lineHeight)
-      label.lineBreakMode = .byTruncatingTail
-      label.toolTip = string.string
-      addSubview(label)
-      return label
-    }
-    let encoding = NSMutableAttributedString(string: text, attributes: theme.headerAttrs)
-    if selection.location != NSNotFound, selection.length > 0, selection.length < encoding.length,
-       NSMaxRange(selection) <= encoding.length {
-      encoding.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: selection)
-    }
-    let editWidth = min(ceil(encoding.size().width), max(0, bounds.width - (hasInfo ? 76 : 16)))
-    if !text.isEmpty {
-      let label = field(encoding, 8, editWidth)
+    let natural = hasInfo ? Self.measuredWidth(panel, theme: theme) : 0
+    var afterEdit: CGFloat = 0
+    if let encoding {
+      let reserve = hasInfo ? min(60, natural + 5) : 0
+      let editWidth = min(encoding.naturalWidth, max(0, bounds.width - 16 - reserve))
+      let fontHeight = min(h, ceil(theme.headerFont.ascender - theme.headerFont.descender) + 2)
+      encoding.frame = NSRect(x: 8, y: (h - fontHeight) / 2, width: editWidth, height: fontHeight)
+      addSubview(encoding)
+      afterEdit = encoding.frame.maxX + 8
       if controller != nil && NSApp.squirrelAppDelegate.panel?.preeditType == "composition" {
-        editorRect = label.frame
+        editorRect = encoding.frame
         editorController = controller
+        caretOffset = editorRect.minX + encoding.caretX
       }
-      let caretX = encoding.attributedSubstring(from: NSRange(location: 0, length: min(max(caret, 0), encoding.length))).size().width
-      caretOffset = 8 + caretX
-      if caretX <= editWidth {
-        let cursor = NSView(frame: NSRect(x: 8 + caretX, y: y, width: 1, height: fontHeight))
-        cursor.wantsLayer = true
-        cursor.layer?.backgroundColor = accent.cgColor
-        addSubview(cursor)
-      }
-      label.setAccessibilityLabel("编辑文本")
     }
     guard hasInfo else { return }
-    let natural = Self.measuredWidth(panel, theme: theme, text: "")
-    let afterEdit = text.isEmpty ? 0 : editWidth + 16
     let edge = bounds.width - (attached ? 0 : 5)
     start = !attached && hasList && theme.auxiliaryAlignment == "end" ? max(afterEdit, edge - natural) : afterEdit
     capsuleEnd = min(edge, start + natural)
@@ -371,7 +408,12 @@ final class PanelAccessory: NSView {
     if !panel.tips.isEmpty {
       let tips = NSAttributedString(string: panel.tips.joined(separator: "  "), attributes: theme.auxiliaryAttrs)
       let width = min(ceil(tips.size().width), max(0, capsuleEnd - x - (panel.auxiliary.isEmpty ? 8 : 50)))
-      _ = field(tips, x, width)
+      let label = NSTextField(labelWithAttributedString: tips)
+      let lineHeight = min(h, ceil(tips.size().height) + 2)
+      label.frame = NSRect(x: x, y: (h - lineHeight) / 2, width: width, height: lineHeight)
+      label.lineBreakMode = .byTruncatingTail
+      label.toolTip = tips.string
+      addSubview(label)
       x += width
       if !panel.auxiliary.isEmpty { divider = x + 8; x += 16 }
     }

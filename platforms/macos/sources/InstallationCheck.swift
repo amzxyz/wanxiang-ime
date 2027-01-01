@@ -60,7 +60,7 @@ enum InstallationCheck {
       try expect("你好", for: "nihao", in: id, using: rime)
     }
 
-    try checkEmojiPanel(session, using: rime)
+    try checkDesktopPanel(session, using: rime)
     try checkBackspace(session, using: rime)
 
     let groups = RimePreferences.settings(schema: "wanxiang", session: session) ?? []
@@ -110,11 +110,53 @@ enum InstallationCheck {
     print("PASS: full pinyin, Natural Code, two live sessions, persisted single/multiple/boolean settings and separate English schema")
   }
 
-  private static func checkEmojiPanel(_ session: RimeSessionId, using rime: RimeApi_stdbool) throws {
+  private static func checkEncoding(_ panel: DesktopPanel) throws {
+    let code = "uu ru kd zv hb uu ru de ld ge zi mu zl hb xr kd ui kj bu dk de"
+    let theme = SquirrelTheme()
+    let end = code.utf16.count
+    for (caret, narrow) in [(end, false), (end, true), (0, true), (end / 2, true)] {
+      guard let line = PanelEncoding(text: code, theme: theme, selection: NSRange(location: 0, length: end),
+                                     caret: caret) else { throw Failure(message: "create preedit line") }
+      let width = narrow ? 160 : PanelAccessory.measuredWidth(panel, theme: theme, encoding: line)
+      let bar = PanelAccessory(frame: NSRect(x: 0, y: 0, width: width, height: 34))
+      bar.header(panel, theme: theme, encoding: line, attached: false, below: narrow, controller: nil)
+      try require(line.superview === bar && line.caretX >= 0 && line.caretX + 1 <= line.bounds.width &&
+                  (narrow ? line.bounds.width < line.naturalWidth : line.bounds.width == line.naturalWidth),
+                  "keep the preedit caret visible at the start, middle and end")
+      guard caret == end else { continue }
+
+      // The caret used to be visible even when the last syllable was not drawn.
+      let w = Int(line.bounds.width), h = Int(line.bounds.height)
+      guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            let graphics = NSGraphicsContext(bitmapImageRep: bitmap) else {
+        throw Failure(message: "create preedit rendering surface")
+      }
+      let previous = NSGraphicsContext.current
+      defer { NSGraphicsContext.current = previous }
+      NSGraphicsContext.current = graphics
+      graphics.cgContext.clear(line.bounds)
+      line.draw(line.bounds)
+      var right = line.caretX
+      for letter in ["e", "d"] {
+        let left = right - (letter as NSString).size(withAttributes: theme.headerAttrs).width
+        let ink = (max(0, Int(ceil(left)))..<Int(floor(right))).contains { x in
+          (0..<h).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+        }
+        try require(ink, "render the final preedit letter \(letter) before the caret")
+        right = left
+      }
+    }
+  }
+
+  private static func checkDesktopPanel(_ session: RimeSessionId, using rime: RimeApi_stdbool) throws {
     DesktopPanel.configure(session, shortcuts: true)
     defer { rime.clear_composition(session) }
     try expect("你好", for: "nihao", in: session, using: rime)
-    guard let normal = DesktopPanel.read(session), normal.send(session, .emoji),
+    guard let normal = DesktopPanel.read(session) else { throw Failure(message: "read the candidate panel") }
+    try checkEncoding(normal)
+    guard normal.send(session, .emoji),
           let palette = DesktopPanel.read(session), palette.showsLibrary,
           let hands = palette.emojiGroups.firstIndex(of: "手势"), hands > 0 else {
       throw Failure(message: "open the scheme emoji groups in the expanded panel")

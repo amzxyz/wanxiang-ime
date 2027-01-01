@@ -247,7 +247,8 @@ private final class SampleCanvas: NSView {
     let h = max(36, ceil(rect.height + theme.edgeInset.height * 2))
     let stacked = !theme.linear && !theme.vertical && h >= 104
     let tools = stacked ? PanelAccessory.railWidth : PanelAccessory.toolsWidth
-    let accessory = PanelAccessory.measuredWidth(panel, theme: theme, text: code)
+    let encoding = PanelEncoding(text: code, theme: theme, selection: .empty, caret: code.utf16.count)
+    let accessory = PanelAccessory.measuredWidth(panel, theme: theme, encoding: encoding)
     marked.attributedStringValue = NSAttributedString(string: "ub", attributes: [
       .font: theme.headerFont, .foregroundColor: NSColor.labelColor,
       .underlineStyle: NSUnderlineStyle.single.rawValue])
@@ -274,8 +275,7 @@ private final class SampleCanvas: NSView {
     marked.setFrameOrigin(NSPoint(x: 0, y: h + gap + (top - marked.frame.height) / 2))
     let start = inline && theme.auxiliaryAlignment == "end" ? body.width - accessory : indent
     header.frame = NSRect(x: start, y: h + gap, width: inline ? accessory : body.width, height: top)
-    header.header(panel, theme: theme, text: code, selection: .empty, caret: code.utf16.count,
-                  attached: inline, controller: nil)
+    header.header(panel, theme: theme, encoding: encoding, attached: inline, controller: nil)
     controls.frame = NSRect(x: w, y: 0, width: tools, height: h)
     controls.controls(panel, theme: theme, stacked: stacked, controller: nil)
     sample.frame = NSRect(x: 0, y: 0, width: w, height: h)

@@ -437,12 +437,13 @@ private extension SquirrelPanel {
                     auxiliaryOffset > 0 && !vertical && !requiresFullScreen
     var naturalHeader: CGFloat = 0
     var attachedStart: CGFloat?
+    let encoding = frameData == nil ? nil : PanelEncoding(text: preedit, theme: theme, selection: selRange, caret: caretPos)
     if let data = frameData {
       var mainWidth = vertical ? naturalPanelSize.height : naturalPanelSize.width
       var mainHeight = vertical ? naturalPanelSize.width : naturalPanelSize.height
       if candidates.isEmpty { mainWidth = 0; mainHeight = 0 }
       let maxWidth = vertical ? maxAllowedHeight : maxAllowedWidth
-      naturalHeader = PanelAccessory.measuredWidth(data, theme: theme, text: preedit)
+      naturalHeader = PanelAccessory.measuredWidth(data, theme: theme, encoding: encoding)
       if !candidates.isEmpty && !data.expanded && !libraryOpen {
         mainWidth = max(mainWidth, min(theme.minimumListWidth, maxWidth - toolbarWidth))
       }
@@ -588,7 +589,7 @@ private extension SquirrelPanel {
       if headerHeight > 0 && stripRect == nil {
         let start = attachedStart ?? 0
         top.frame = NSRect(x: start, y: headerBelow ? 0 : subviewFrame.height, width: contentView!.bounds.width - start, height: headerHeight)
-        top.header(data, theme: theme, text: preedit, selection: selRange, caret: caretPos,
+        top.header(data, theme: theme, encoding: encoding,
                    attached: attachedStart != nil, below: headerBelow, controller: inputController)
       }
       if toolbarWidth > 0 {
@@ -627,8 +628,7 @@ private extension SquirrelPanel {
       strip.appearance = appearance
       strip.alphaValue = alphaValue
       strip.setFrame(rect, display: true)
-      stripContent.header(data, theme: theme, text: "", selection: .empty, caret: 0,
-                          attached: true, controller: inputController)
+      stripContent.header(data, theme: theme, attached: true, controller: inputController)
       if strip.parent !== self { addChildWindow(strip, ordered: .above) }
       strip.orderFront(nil)
     }
