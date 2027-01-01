@@ -18,6 +18,7 @@
 #include <vector>
 #include <regex>
 #include <rime_api.h>
+#include "../../../shared/desktop/ime_config.h"
 
 #define TRANSPARENT_COLOR 0x00000000
 
@@ -187,7 +188,7 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
                    new_partial->ContainsInitial(initial);
       }
       if (deployed)
-        deployed = rime_api->deploy_config_file("weasel.yaml", "config_version") &&
+        deployed = rime_api->deploy_config_file("wanxiang_ime.yaml", "config_version") &&
                    WritePartialDeployment(build, new_partial) &&
                    WriteDeploymentStamp(build, WEASEL_PRODUCT_VERSION);
       if (!deployed) {
@@ -223,7 +224,7 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
   m_behavior_overrides.clear();
   m_show_notifications_base = {{"always", true}};
   m_show_notifications = m_show_notifications_base;
-  if (rime_api->config_open("weasel", &config)) {
+  if (wanxiang::ime::openView(rime_api, &config, "windows")) {
     m_behavior_overrides = ReadBehaviorOverrides(&config);
     Bool force = False;
     if (rime_api->config_get_bool(&config, "wanxiang_notifications_global", &force))
@@ -396,7 +397,7 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
   if (!m_initialized || m_disabled)
     return;
   RimeConfig config = {NULL};
-  if (rime_api->config_open("weasel", &config)) {
+  if (wanxiang::ime::openView(rime_api, &config, "windows")) {
     if (m_ui) {
       m_current_dark_mode = darkMode;
       char theme[256] = {};
@@ -991,7 +992,7 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
         &preset, &config, ("preset_color_schemes/" + color_name).c_str());
     if (schema_owns_theme) rime_api->config_end(&preset);
     RimeConfig weaselconfig = {};
-    if (rime_api->config_open("weasel", &weaselconfig)) {
+    if (wanxiang::ime::openView(rime_api, &weaselconfig, "windows")) {
       style = UIStyle();
       if (schema_owns_theme) {
         // Start from the global style, not the previously selected global theme.
@@ -1696,6 +1697,12 @@ void LoadWeaselUIStyle(RimeConfig* config,
        {"vertical+fullscreen", UIStyle::LAYOUT_VERTICAL_FULLSCREEN},
        {"horizontal+fullscreen", UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN},
        {"vertical_text+fullscreen", UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN}}};
+  _RimeGetBool(config, "style/panel_shortcuts", false, style.panel_shortcuts);
+  if (const auto* alignment = rime_api->config_get_cstring(config, "style/auxiliary_alignment"))
+    style.auxiliary_end = std::string(alignment) == "end";
+  if (!rime_api->config_get_cstring(config, "style/horizontal"))
+    _RimeParseStringOptWithFallback(config, "style/layout_type",
+                                    style.layout_type, _layoutArr, style.layout_type);
   _RimeParseStringOptWithFallback(config, "style/layout/type",
                                   style.layout_type, _layoutArr,
                                   style.layout_type);

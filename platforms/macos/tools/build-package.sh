@@ -49,7 +49,7 @@ for arch in arm64 x86_64; do
     [[ "$source" != *.mm ]] || flags+=(-fobjc-arc)
     xcrun --sdk macosx clang++ -std=c++17 -O2 -isysroot "$macos_sdk" -target "$arch-apple-macos$minimum" \
       -I"$project/../../shared/desktop" -I"$project/../windows/include" -I"$macos_sdk/usr/include/libxml2" \
-      -I"$sdk/include" "${flags[@]}" -c "$source" -o "$object"
+      -I"$sdk/include" -I"$sdk/dist/include" "${flags[@]}" -c "$source" -o "$object"
     native+=("$object")
   done
   xcrun --sdk macosx swiftc "${swift_flags[@]}" \

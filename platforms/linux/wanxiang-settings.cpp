@@ -1373,12 +1373,7 @@ private:
             {QStringLiteral("wanxiang"), tr("万象候选窗")},
             {QStringLiteral("compact"), tr("精简模式")},
             {QStringLiteral("system"), tr("系统候选窗")},
-            {QStringLiteral("morandi"), tr("莫兰迪绿")},
-            {QStringLiteral("mist"), tr("雾霭蓝")},
-            {QStringLiteral("wisteria"), tr("藤萝紫")},
-            {QStringLiteral("apricot"), tr("杏仁茶")},
-            {QStringLiteral("rose"), tr("蔷薇粉")},
-            {QStringLiteral("pine"), tr("松林夜")},
+#include "wanxiang-theme-labels.inc"
             {QStringLiteral("follow"), tr("跟随编码")},
             {QStringLiteral("end"), tr("尾部紧凑")},
             {QStringLiteral("Do not show"), tr("关闭")},

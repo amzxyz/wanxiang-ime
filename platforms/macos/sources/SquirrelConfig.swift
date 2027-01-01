@@ -23,7 +23,7 @@ final class SquirrelConfig {
 
   func openBaseConfig() -> Bool {
     close()
-    isOpen = rimeAPI.config_open("squirrel", &config)
+    isOpen = WXOpenDesktopConfig(&config)
     return isOpen
   }
 
@@ -61,11 +61,27 @@ final class SquirrelConfig {
   }
 
   var hoverType: String {
-    getString("style/hover_type") ?? (getBool("style/hover_highlight") == false ? "none" : "semi_hilite")
+    getString("platform/macos/style/hover_type") ??
+      (getBool("platform/macos/style/hover_highlight") == false ? "none" : nil) ??
+      getString("style/hover_type") ?? (getBool("style/hover_highlight") == false ? "none" : "semi_hilite")
   }
 
   var scrollBehavior: String {
     getString("style/scroll_behavior") ?? (getBool("style/paging_on_scroll") == false ? "none" : "page")
+  }
+
+  // Keep the AppKit bindings and preview keys in one place.
+  func stylePath(_ path: String, scheme: String? = nil) -> String {
+    let key = String(path.dropFirst("style/".count))
+    let aliases = ["corner_radius": "layout/corner_radius", "hilited_corner_radius": "layout/round_corner",
+                   "border_width": "layout/margin_x", "border_height": "layout/margin_y",
+                   "align_type": "layout/align_type", "candidate_list_layout": "layout_type"]
+    let prefix = scheme.map { "preset_color_schemes/\($0)/" } ?? ""
+    let common = prefix + "style/" + (aliases[key] ?? key)
+    let original = scheme == nil ? path : prefix + key
+    if getString("platform/macos/" + path) != nil { return "platform/macos/" + path }
+    if getString(common) != nil { return common }
+    return original
   }
 
   func getBool(_ option: String) -> Bool? {
@@ -106,8 +122,10 @@ final class SquirrelConfig {
       return cachedValue
     }
     if isOpen, let value = rimeAPI.config_get_cstring(&config, option) {
-      cache[option] = String(cString: value)
-      return String(cString: value)
+      var text = String(cString: value)
+      if option.hasSuffix("/layout_type") { text = text == "horizontal" ? "linear" : "stacked" }
+      cache[option] = text
+      return text
     }
     return baseConfig?.getString(option)
   }
@@ -134,7 +152,16 @@ final class SquirrelConfig {
       guard has(section: "preset_color_schemes/\(id)") else { continue }
       result.append(Scheme(id: id, name: getString("preset_color_schemes/\(id)/name") ?? id))
     }
-    let recommended = (getString("wanxiang_theme_order") ?? "").split(separator: " ").map(String.init)
+    var recommended: [String] = []
+    var order = RimeConfigIterator()
+    if rimeAPI.config_begin_list(&order, &config, "wanxiang_preset_order") {
+      defer { rimeAPI.config_end(&order) }
+      while rimeAPI.config_next(&order) {
+        if let path = order.path, let id = getString(String(cString: path)), !recommended.contains(id) {
+          recommended.append(id)
+        }
+      }
+    }
     return recommended.compactMap { id in result.first { $0.id == id } }
       + result.filter { !recommended.contains($0.id) }
   }

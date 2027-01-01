@@ -7,7 +7,7 @@ on:
     paths:
       - 'platforms/windows/**'
       - 'shared/common/**'
-      - 'shared/desktop/backspace.h'
+      - 'shared/desktop/**'
       - 'shared/brand/**'
       - 'shared/tools/test_brand_assets.py'
       - 'shared/windows/**'
@@ -127,7 +127,7 @@ jobs:
           Expand-Archive -LiteralPath ../../.ci/windows-scheme-bundle/wanxiang.zip -DestinationPath output/data -Force
           Copy-Item ../../.ci/windows-scheme-bundle/manifest.json output/wanxiang-scheme-manifest.json
           Copy-Item README.md output/README.txt
-          if (-not (Test-Path output/data/weasel.yaml)) { throw 'Missing frontend configuration' }
+          if (-not (Test-Path output/data/wanxiang_ime.yaml)) { throw 'Missing frontend configuration' }
           if (-not (Test-Path output/data/wanxiang.schema.yaml) -or -not (Test-Path output/data/dicts/jichu.dict.yaml)) { throw 'Missing Wanxiang scheme files' }
           python -c "import hashlib,json,pathlib; m=json.load(open('../../.ci/windows-scheme-bundle/manifest.json',encoding='utf-8')); p=pathlib.Path('output/data'); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==v['sha256'] for n,v in m['file_hashes'].items()), 'Scheme file checksum mismatch'"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

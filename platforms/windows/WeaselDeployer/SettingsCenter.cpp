@@ -16,6 +16,7 @@
 #include <WanxiangAppearance.h>
 #include <WanxiangAppDiscovery.h>
 #include <WanxiangAppOptions.h>
+#include "../../../shared/desktop/ime_config.h"
 #include <WanxiangGeneralSettings.h>
 #include <WanxiangGeneralRegistry.h>
 #include <WanxiangThemePersistence.h>
@@ -195,7 +196,7 @@ bool WorkspaceReady() {
   std::error_code ec;
   const auto build = WeaselUserDataPath() / L"build";
   if (!fs::is_regular_file(build / L"default.yaml", ec) ||
-      !fs::is_regular_file(build / L"weasel.yaml", ec))
+      !fs::is_regular_file(build / L"wanxiang_ime.yaml", ec))
     return false;
   const auto schemas = CompiledSchemas();
   if (schemas.empty())
@@ -2413,7 +2414,7 @@ class SettingsCenter {
     app_original_.clear();
     app_draft_.clear();
     try {
-      const auto compiled = WeaselUserDataPath() / L"build" / L"weasel.yaml";
+      const auto compiled = WeaselUserDataPath() / L"build" / L"wanxiang_ime.yaml";
       if (!fs::is_regular_file(compiled)) return;
       const auto document = weasel::theme::Parse(weasel::theme::ReadThemeFile(compiled));
       app_original_ = weasel::app_options::ReadRules(document);
@@ -2714,8 +2715,8 @@ class SettingsCenter {
     RunJob(L"正在应用程序专属设置…", [this, changes] {
       return configurator_.WithMaintenance([&] {
         const auto user = WeaselUserDataPath();
-        const auto custom = user / L"weasel.custom.yaml";
-        const auto compiled = user / L"build" / L"weasel.yaml";
+        const auto custom = user / L"wanxiang_ime.custom.yaml";
+        const auto compiled = user / L"build" / L"wanxiang_ime.yaml";
         return weasel::theme::WithCustomizationRollback(Rime(), custom, compiled, [&] {
           auto root = weasel::theme::Parse(weasel::theme::ReadThemeFile(custom));
           const auto effective = weasel::theme::Parse(weasel::theme::ReadThemeFile(compiled));
@@ -2741,7 +2742,7 @@ class SettingsCenter {
     auto* api = Levers();
     if (!api) return;
     UIStyleSettings settings;
-    if (!LoadOptionalCustomization(api, settings.settings(), L"weasel.custom.yaml")) return;
+    if (!LoadOptionalCustomization(api, settings.settings(), L"wanxiang_ime.custom.yaml")) return;
     settings.InitFontSettings();
     themes_selected_[0] = settings.GetActiveColorScheme();
     themes_selected_[1] = settings.GetDarkColorScheme();
@@ -2756,7 +2757,7 @@ class SettingsCenter {
     weasel::font_settings::Values fonts;
     try {
       const auto bytes = weasel::theme::ReadThemeFile(
-          WeaselUserDataPath() / L"build" / L"weasel.yaml");
+          WeaselUserDataPath() / L"build" / L"wanxiang_ime.yaml");
       if (!bytes.empty()) {
         const auto compiled = weasel::theme::Parse(bytes);
         behavior = weasel::general::Read(compiled).overrides;
@@ -3162,7 +3163,7 @@ class SettingsCenter {
   void RequestPersonalOverrideCleanup() {
     try {
       auto root = weasel::theme::Parse(weasel::theme::ReadThemeFile(
-          WeaselUserDataPath() / L"weasel.custom.yaml"));
+          WeaselUserDataPath() / L"wanxiang_ime.custom.yaml"));
       cleanup_personal_overrides_ |= weasel::theme::PruneEmptyPersonalOverrides(root);
     } catch (...) {
       // The normal save path reports unreadable/invalid customization files.
@@ -3239,14 +3240,14 @@ class SettingsCenter {
   void LoadGeneralSettings() {
     general_loaded_ = false;
     try {
-      const auto built = WeaselUserDataPath() / L"build" / L"weasel.yaml";
+      const auto built = WeaselUserDataPath() / L"build" / L"wanxiang_ime.yaml";
       const auto bytes = weasel::theme::ReadThemeFile(built);
       if (bytes.empty()) return;
       const auto compiled = weasel::theme::Parse(bytes);
       general_original_ = weasel::general::Read(compiled);
       font_original_ = weasel::theme::ReadFontOverrides(compiled);
       RimeConfig config{};
-      if (!Rime()->config_open("weasel", &config)) return;
+      if (!wanxiang::ime::openView(Rime(), &config, "windows")) return;
       char theme[256]{};
       if (IsUserDarkMode()) Rime()->config_get_string(&config, "style/color_scheme_dark", theme, sizeof(theme));
       general_base_style_ = weasel::UIStyle();
@@ -3593,8 +3594,8 @@ class SettingsCenter {
          fonts_before, fonts, font_changed, yaml_changed] {
       return configurator_.WithMaintenance([&] {
         const auto user = WeaselUserDataPath();
-        const auto custom = user / L"weasel.custom.yaml";
-        const auto compiled = user / L"build" / L"weasel.yaml";
+        const auto custom = user / L"wanxiang_ime.custom.yaml";
+        const auto compiled = user / L"build" / L"wanxiang_ime.yaml";
         if (!yaml_changed)
           return weasel::general::WriteRegistry(registry_before, registry_after) ? 0 : 1;
         return weasel::theme::WithCustomizationRollback(Rime(), custom, compiled, [&] {
@@ -3743,12 +3744,12 @@ class SettingsCenter {
     RunJob(L"正在应用主题…", [this, selected, original] {
       return configurator_.WithMaintenance([&] {
         const auto user = WeaselUserDataPath();
-        return weasel::theme::WithCustomizationRollback(Rime(), user / L"weasel.custom.yaml",
-            user / L"build" / L"weasel.yaml", [&] {
+        return weasel::theme::WithCustomizationRollback(Rime(), user / L"wanxiang_ime.custom.yaml",
+            user / L"build" / L"wanxiang_ime.yaml", [&] {
           auto* api = Levers();
           if (!api) return false;
           UIStyleSettings settings;
-          if (!LoadOptionalCustomization(api, settings.settings(), L"weasel.custom.yaml")) return false;
+          if (!LoadOptionalCustomization(api, settings.settings(), L"wanxiang_ime.custom.yaml")) return false;
           for (size_t i = 0; i < 2; ++i) {
             if (selected[i] == original[i]) continue;
             if (!api->customize_string(settings.settings(),
@@ -3786,7 +3787,7 @@ class SettingsCenter {
     auto* api = Levers();
     if (!api) return;
     UIStyleSettings settings;
-    if (!LoadOptionalCustomization(api, settings.settings(), L"weasel.custom.yaml")) {
+    if (!LoadOptionalCustomization(api, settings.settings(), L"wanxiang_ime.custom.yaml")) {
       SetStatus(L"读取主题配置失败", StatusKind::Error);
       UpdateChrome();
       return;
@@ -3798,7 +3799,7 @@ class SettingsCenter {
                               create = editor.created] {
       return configurator_.WithMaintenance([&] {
         const auto user = WeaselUserDataPath();
-        const auto custom = user / L"weasel.custom.yaml", compiled = user / L"build" / L"weasel.yaml";
+        const auto custom = user / L"wanxiang_ime.custom.yaml", compiled = user / L"build" / L"wanxiang_ime.yaml";
         const auto expected = weasel::theme::Import(code).theme;
         return weasel::theme::WithCustomizationRollback(Rime(), custom, compiled, [&] {
           return UIStyleSettings::WriteTheme(id, code, create) &&
@@ -3837,7 +3838,7 @@ class SettingsCenter {
     RunJob(L"正在删除主题…", [this, id, replacement] {
       return configurator_.WithMaintenance([&] {
         const auto user = WeaselUserDataPath();
-        const auto custom = user / L"weasel.custom.yaml", compiled = user / L"build" / L"weasel.yaml";
+        const auto custom = user / L"wanxiang_ime.custom.yaml", compiled = user / L"build" / L"wanxiang_ime.yaml";
         const auto original = weasel::theme::Parse(weasel::theme::ReadThemeFile(compiled));
         const auto old_style = weasel::theme::Member(original, "style");
         return weasel::theme::WithCustomizationRollback(Rime(), custom, compiled, [&] {

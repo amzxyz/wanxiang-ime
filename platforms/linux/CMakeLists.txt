@@ -96,7 +96,7 @@ if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL "5.1.22")
     target_compile_definitions(wanxiang-ime PRIVATE WANXIANG_HAVE_FCITX_XKB_STATE_MASK)
 endif()
 target_link_libraries(wanxiang-ime PRIVATE Fcitx5::Core Fcitx5::Config
-    Fcitx5::Module::DBus Fcitx5::Module::Notifications Threads::Threads rime-static
+    Fcitx5::Module::DBus Fcitx5::Module::Notifications Threads::Threads rime-static yaml-cpp
     Fcitx5::Module::XCB Fcitx5::Module::Wayland PkgConfig::WX_X11 PkgConfig::WX_WAYLAND
     wanxiang-panel-layout)
 # Keep the embedded Rime API and engine globals local to this addon.
@@ -106,7 +106,7 @@ target_link_options(wanxiang-ime PRIVATE "LINKER:--exclude-libs,ALL")
 
 add_executable(wanxiang-settings wanxiang-settings.cpp wanxiang-secrets.cpp
     "${desktop}/webdav.cpp" "${desktop}/schedule.cpp" "${desktop}/model_download.cpp")
-target_include_directories(wanxiang-settings PRIVATE "${desktop}" "${common_headers}")
+target_include_directories(wanxiang-settings PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${desktop}" "${common_headers}")
 target_link_libraries(wanxiang-settings PRIVATE wanxiang-panel-layout PkgConfig::WX_CURL PkgConfig::WX_SECRET
     LibXml2::LibXml2 yaml-cpp)
 target_compile_features(wanxiang-settings PRIVATE cxx_std_20)
@@ -140,7 +140,7 @@ endforeach()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # Install selectable themes without changing the user's global Classic UI.
 set(capsule_generator "${desktop}/capsule_themes.py")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${capsule_generator}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${capsule_generator}" "${desktop}/wanxiang_ime.yaml")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${capsule_generator}"
     "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes"
     "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-palettes.inc" COMMAND_ERROR_IS_FATAL ANY)
@@ -155,7 +155,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${WANXIANG_DESKTOP_TOOL}"
     "${english_source}" "${english_desktop}" COMMAND_ERROR_IS_FATAL ANY)
 list(REMOVE_ITEM scheme_configs "${english_source}")
-install(FILES "${english_desktop}" ${scheme_configs} "${WANXIANG_FCITX_RIME_SOURCE}/data/fcitx5.yaml"
+list(FILTER scheme_configs EXCLUDE REGEX "/wanxiang_ime[.]yaml$")
+install(FILES "${desktop}/wanxiang_ime.yaml" "${english_desktop}" ${scheme_configs} "${WANXIANG_FCITX_RIME_SOURCE}/data/fcitx5.yaml"
     DESTINATION "${shared_data}")
 install(DIRECTORY
     "${WANXIANG_SCHEME_SOURCE}/data" "${WANXIANG_SCHEME_SOURCE}/dicts"

@@ -2,6 +2,17 @@
 #include <WanxiangColorValue.h>
 #include <WanxiangThemeDocument.h>
 #include "files.h"
+#include <rime_api_stdbool.h>
+#include <rime_api.h>
+#include "ime_config.h"
+#include "ime_migration.h"
+
+extern "C" bool WXOpenDesktopConfig(RimeConfig *config) {
+    return wanxiang::ime::openView(rime_get_api_stdbool(), config, "macos");
+}
+extern "C" bool WXMigrateDesktopConfig(const char *path) {
+    return path && wanxiang::ime::migrate(path, "macos");
+}
 
 extern "C" char *WXThemeColors(const char *yaml) {
     using namespace wanxiang;
@@ -22,7 +33,7 @@ extern "C" char *WXThemeColors(const char *yaml) {
             unsigned value = 0;
             check(field.second.IsScalar() && ParseColorValue(field.second.Scalar(), order, &value),
                   "无效的颜色值 " + key);
-            if (key == "hilited_label_color") key = "hilited_candidate_label_color";
+            if (key == "hilited_candidate_label_color") key = "hilited_label_color";
             if (!first) json += ",";
             json += quote(key) + ":" + quote(theme::ColorHex(value));
             first = false;

@@ -69,7 +69,7 @@ static YAML::Node Fonts(int point) {
 
 static void VerifyNative(RimeApi* api, int point) {
   RimeConfig config = {};
-  assert(api->config_open("weasel", &config));
+  assert(api->config_open("wanxiang_ime", &config));
   int actual = -1;
   assert(api->config_get_int(&config, "style/font_point", &actual) && actual == 16);
   assert(api->config_get_int(&config, "preset_color_schemes/custom/style/font_point", &actual) &&
@@ -100,9 +100,9 @@ int wmain(int argc, wchar_t** argv) {
   const auto user = root / "user";
   fs::create_directories(shared);
   fs::create_directories(user);
-  const auto custom = user / "weasel.custom.yaml";
-  const auto compiled = user / "build" / "weasel.yaml";
-  assert(theme::SaveThemeFile(shared / "weasel.yaml", theme::Parse(R"(
+  const auto custom = user / "wanxiang_ime.custom.yaml";
+  const auto compiled = user / "build" / "wanxiang_ime.yaml";
+  assert(theme::SaveThemeFile(shared / "wanxiang_ime.yaml", theme::Parse(R"(
 config_version: '1'
 style:
   font_face: Microsoft YaHei
@@ -148,7 +148,7 @@ patch:
   // clean-install rollback test cannot accidentally compare against a
   // stale personalized build after multiple saves in the same second.
   assert(!fs::exists(custom));
-  assert(api->deploy_config_file("weasel.yaml", "config_version"));
+  assert(api->deploy_config_file("wanxiang_ime.yaml", "config_version"));
   const auto clean_compiled = theme::Parse(theme::ReadThemeFile(compiled));
   assert(theme::SaveThemeFile(custom, initial_custom));
 
@@ -174,12 +174,12 @@ patch:
   VerifyNative(api, 30);
 
   // Real levers API: the native theme selector must preserve our map and
-  // unrelated user patches when it loads and rewrites weasel.custom.yaml.
+  // unrelated user patches when it loads and rewrites wanxiang_ime.custom.yaml.
   auto* module = api->find_module("levers");
   assert(module);
   auto* levers = reinterpret_cast<RimeLeversApi*>(module->get_api());
   assert(levers);
-  auto* settings = levers->custom_settings_init("weasel", "WanxiangFontPersistenceTest");
+  auto* settings = levers->custom_settings_init("wanxiang_ime", "WanxiangFontPersistenceTest");
   assert(settings && levers->load_settings(settings));
   assert(levers->customize_string(settings, "style/color_scheme", "custom"));
   assert(levers->save_settings(settings));
@@ -232,7 +232,7 @@ patch:
   }));
   const auto verify_apps = [&] {
     RimeConfig config = {};
-    assert(api->config_open("weasel", &config));
+    assert(api->config_open("wanxiang_ime", &config));
     Bool value = False;
     assert(!api->config_get_bool(&config, "app_options/Code.exe/full_shape", &value));
     assert(!api->config_get_bool(&config, "app_options/code.exe/full_shape", &value));
@@ -245,7 +245,7 @@ patch:
     api->config_close(&config);
   };
   verify_apps();
-  settings = levers->custom_settings_init("weasel", "WanxiangAppPersistenceTest");
+  settings = levers->custom_settings_init("wanxiang_ime", "WanxiangAppPersistenceTest");
   assert(settings && levers->load_settings(settings));
   assert(levers->customize_string(settings, "style/color_scheme_dark", "light"));
   assert(levers->save_settings(settings));
@@ -281,7 +281,7 @@ patch:
   assert(theme::DeployVerified(api, custom, compiled, common_matches));
   const auto verify_general = [&] {
     RimeConfig config = {};
-    assert(api->config_open("weasel", &config));
+    assert(api->config_open("wanxiang_ime", &config));
     Bool value = False;
     int duration = -1;
     assert(api->config_get_bool(&config, "global_ascii", &value) && value);
@@ -305,7 +305,7 @@ patch:
   };
   verify_general();
   VerifyNative(api, 22);
-  settings = levers->custom_settings_init("weasel", "WanxiangGeneralPersistenceTest");
+  settings = levers->custom_settings_init("wanxiang_ime", "WanxiangGeneralPersistenceTest");
   assert(settings && levers->load_settings(settings));
   assert(levers->customize_string(settings, "style/color_scheme", "dark"));
   assert(levers->save_settings(settings));
@@ -358,14 +358,14 @@ patch:
            app::Matches(out, app_changes);
   };
   assert(theme::DeployVerified(api, custom, compiled, appearance_matches));
-  settings = levers->custom_settings_init("weasel", "WanxiangAppearancePersistenceTest");
+  settings = levers->custom_settings_init("wanxiang_ime", "WanxiangAppearancePersistenceTest");
   assert(settings && levers->load_settings(settings));
   assert(levers->customize_string(settings, "style/color_scheme", "custom"));
   assert(levers->save_settings(settings));
   levers->custom_settings_destroy(settings);
   assert(theme::DeployVerified(api, custom, compiled, appearance_matches));
   RimeConfig appearance_config{};
-  assert(api->config_open("weasel", &appearance_config));
+  assert(api->config_open("wanxiang_ime", &appearance_config));
   int point = -1;
   assert(api->config_get_int(&appearance_config, "wanxiang_font_override/font_point", &point) && point == 19);
   assert(api->config_get_int(&appearance_config, "wanxiang_font_override/label_font_point", &point) && point == 0);

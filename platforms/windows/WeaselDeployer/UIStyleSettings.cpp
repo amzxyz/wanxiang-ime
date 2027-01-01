@@ -8,10 +8,11 @@
 #include <fstream>
 #include <filesystem>
 #include <WanxiangThemePersistence.h>
+#include "../../../shared/desktop/ime_config.h"
 
 UIStyleSettings::UIStyleSettings() {
   api_ = (RimeLeversApi*)rime_get_api()->find_module("levers")->get_api();
-  settings_ = api_->custom_settings_init("weasel", "Weasel::UIStyleSettings");
+  settings_ = api_->custom_settings_init("wanxiang_ime", "Weasel::UIStyleSettings");
   InitFontSettings();
 }
 
@@ -34,7 +35,7 @@ void UIStyleSettings::InitFontSettings() {
   if (font_face.empty()) {
     RimeConfig config = {0};
     RimeApi* rime = rime_get_api();
-    if (rime && rime->config_open("weasel", &config)) {
+    if (rime && wanxiang::ime::openView(rime, &config, "windows")) {
       const auto read_font = [&](const char* key, std::wstring* value) {
         char buffer[4096] = {0};
         if (rime->config_get_string(&config, key, buffer, _countof(buffer)))
@@ -88,8 +89,8 @@ bool UIStyleSettings::GetPresetColorSchemes(
     return false;
   YAML::Node custom, bundled;
   try {
-    custom = weasel::theme::Parse(ReadThemeFile(WeaselUserDataPath() / L"weasel.custom.yaml"));
-    bundled = weasel::theme::Parse(ReadThemeFile(WeaselSharedDataPath() / L"weasel.yaml"));
+    custom = weasel::theme::Parse(ReadThemeFile(WeaselUserDataPath() / L"wanxiang_ime.custom.yaml"));
+    bundled = weasel::theme::Parse(ReadThemeFile(WeaselSharedDataPath() / L"wanxiang_ime.yaml"));
   } catch (...) {}
   while (rime->config_next(&preset)) {
     std::string name_key(preset.path);
@@ -98,7 +99,7 @@ bool UIStyleSettings::GetPresetColorSchemes(
     std::string author_key(preset.path);
     author_key += "/author";
     const char* author = rime->config_get_cstring(&config, author_key.c_str());
-    if (!name)
+    if (!name || std::string(preset.key) == "native")
       continue;
     ColorSchemeInfo info;
     info.color_scheme_id = preset.key;
@@ -166,16 +167,16 @@ bool UIStyleSettings::SetColorSetting(const std::string& color_scheme_id,
 std::string UIStyleSettings::GetActiveColorScheme() {
   RimeConfig config = {0};
   api_->settings_get_config(settings_, &config);
-  const char* value =
-      rime_get_api()->config_get_cstring(&config, "style/color_scheme");
+  const char* value = rime_get_api()->config_get_cstring(&config, "platform/windows/style/color_scheme");
+  if (!value) value = rime_get_api()->config_get_cstring(&config, "style/color_scheme");
   return value ? std::string(value) : std::string();
 }
 
 std::string UIStyleSettings::GetDarkColorScheme() {
   RimeConfig config = {0};
   api_->settings_get_config(settings_, &config);
-  const char* value =
-      rime_get_api()->config_get_cstring(&config, "style/color_scheme_dark");
+  const char* value = rime_get_api()->config_get_cstring(&config, "platform/windows/style/color_scheme_dark");
+  if (!value) value = rime_get_api()->config_get_cstring(&config, "style/color_scheme_dark");
   return value ? std::string(value) : std::string();
 }
 
@@ -249,8 +250,9 @@ bool UIStyleSettings::LoadPreviewStyle(weasel::UIStyle* style) const {
     *style = *imported_style_;
   } else {
     RimeConfig config = {0};
-    if (!api_->settings_get_config(settings_, &config)) return false;
+    if (!wanxiang::ime::openView(rime_get_api(), &config, "windows")) return false;
     LoadWeaselUIStyle(&config, *style, true, preview_color_scheme_);
+    rime_get_api()->config_close(&config);
   }
   const auto apply_font_override = [&](const char* key, std::wstring* face,
                                        int* point) {
@@ -888,7 +890,7 @@ std::string UIStyleSettings::ThemeCode(const std::string& id,
 bool UIStyleSettings::WriteTheme(const std::string& id, const std::string& code,
                                   bool create) {
   try {
-    const auto path = WeaselUserDataPath() / L"weasel.custom.yaml";
+    const auto path = WeaselUserDataPath() / L"wanxiang_ime.custom.yaml";
     const auto root = Parse(ReadThemeFile(path));
     const auto generated = Parse(code);
     const auto value = generated["patch"][weasel::theme::Path(id)];
@@ -896,7 +898,7 @@ bool UIStyleSettings::WriteTheme(const std::string& id, const std::string& code,
     if (create) {
       auto* rime = rime_get_api();
       RimeConfig config = {};
-      if (!rime->config_open("weasel", &config)) return false;
+      if (!rime->config_open("wanxiang_ime", &config)) return false;
       RimeConfigIterator map = {};
       const bool exists = rime->config_begin_map(&map, &config, weasel::theme::Path(id).c_str());
       if (exists) rime->config_end(&map);
@@ -910,7 +912,7 @@ bool UIStyleSettings::WriteTheme(const std::string& id, const std::string& code,
 
 bool UIStyleSettings::WriteFontOverride(const weasel::UIStyle* fonts) {
   try {
-    const auto path = WeaselUserDataPath() / L"weasel.custom.yaml";
+    const auto path = WeaselUserDataPath() / L"wanxiang_ime.custom.yaml";
     auto root = Parse(ReadThemeFile(path));
     YAML::Node values;
     if (fonts) {
@@ -930,7 +932,7 @@ bool UIStyleSettings::WriteFontOverride(const weasel::UIStyle* fonts) {
       values["comment_font_point"] = fonts->comment_font_point;
     }
     return weasel::theme::SaveAndDeployFontOverride(
-        rime_get_api(), path, WeaselUserDataPath() / L"build" / L"weasel.yaml",
+        rime_get_api(), path, WeaselUserDataPath() / L"build" / L"wanxiang_ime.yaml",
         root, values);
   } catch (...) { return false; }
 }
@@ -938,8 +940,8 @@ bool UIStyleSettings::WriteFontOverride(const weasel::UIStyle* fonts) {
 bool UIStyleSettings::DeploySelectedThemes(const std::string& light,
                                            const std::string& dark) {
   const auto user = WeaselUserDataPath();
-  return DeployVerified(rime_get_api(), user / L"weasel.custom.yaml",
-                        user / L"build" / L"weasel.yaml",
+  return DeployVerified(rime_get_api(), user / L"wanxiang_ime.custom.yaml",
+                        user / L"build" / L"wanxiang_ime.yaml",
                         [&](const YAML::Node& compiled) {
     const auto style = weasel::theme::Member(compiled, "style");
     const auto matches = [&](const char* key, const std::string& value) {
@@ -955,13 +957,13 @@ bool UIStyleSettings::DeleteTheme(const std::string& id,
   if (!weasel::theme::ValidId(id) || !weasel::theme::ValidId(fallback) || id == fallback)
     return false;
   try {
-    const auto path = WeaselUserDataPath() / L"weasel.custom.yaml";
+    const auto path = WeaselUserDataPath() / L"wanxiang_ime.custom.yaml";
     auto root = Parse(ReadThemeFile(path));
-    const auto bundled = Parse(ReadThemeFile(WeaselSharedDataPath() / L"weasel.yaml"));
+    const auto bundled = Parse(ReadThemeFile(WeaselSharedDataPath() / L"wanxiang_ime.yaml"));
     // If this item was active, replace both light/dark references independently.
     auto* rime = rime_get_api();
     RimeConfig config = {};
-    if (!rime->config_open("weasel", &config)) return false;
+    if (!rime->config_open("wanxiang_ime", &config)) return false;
     Bool marked = False;
     rime->config_get_bool(&config, (weasel::theme::Path(id) + "/wanxiang_custom").c_str(), &marked);
     RimeConfigIterator iterator = {};

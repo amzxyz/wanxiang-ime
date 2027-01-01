@@ -17,6 +17,7 @@
 #include <rime_levers_api.h>
 #pragma warning(default : 4005)
 #include <WanxiangDeployment.h>
+#include "../../../shared/desktop/ime_migration.h"
 #include <WanxiangWebDavBackground.h>
 #include <algorithm>
 #include <atomic>
@@ -393,7 +394,8 @@ int Configurator::DeployWorkspaceInMaintenance(const DeploymentProgress& progres
     if (deployed) {
       if (progress)
         progress(DeploymentStage::Frontend);
-      deployed = rime->deploy_config_file("weasel.yaml", "config_version");
+      deployed = wanxiang::ime::migrate(WeaselUserDataPath(), "windows") &&
+                 rime->deploy_config_file("wanxiang_ime.yaml", "config_version");
       if (deployed && !partial)
         resource_imports::PrepareInactiveDeclarations(compiled);
       if (deployed)

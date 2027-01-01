@@ -61,7 +61,9 @@ inline void Set(Rules& rules, const std::string& app, const std::string& option,
 // The compiled Rime map is ordered by exact key, so mirror that ordering.
 inline Rules ReadRules(const YAML::Node& compiled) {
   Rules result;
-  const auto apps = theme::Member(compiled, "app_options");
+  const auto all = theme::Member(compiled, "app_options");
+  const auto windows = theme::Member(all, "windows");
+  const auto apps = windows.IsMap() ? windows : all;
   if (!apps.IsMap()) return result;
   std::map<std::string, YAML::Node> ordered;
   for (const auto& app : apps)
@@ -105,8 +107,11 @@ inline void StoreChanges(YAML::Node root, const YAML::Node& compiled,
   if (changes.empty()) return;
   if (!root["patch"].IsMap()) root["patch"] = YAML::Node(YAML::NodeType::Map);
   auto patch = root["patch"];
-  const auto apps = theme::Member(compiled, "app_options");
-  const std::string prefix = "app_options/";
+  const auto all = theme::Member(compiled, "app_options");
+  const auto windows = theme::Member(all, "windows");
+  const auto apps = windows.IsMap() ? windows : all;
+  const std::string base = windows.IsMap() ? "app_options/windows" : "app_options";
+  const std::string prefix = base + "/";
   for (const auto& edit : changes) {
     if (!ValidApp(edit.first)) throw std::runtime_error("Invalid application key");
     std::map<std::string, YAML::Node> aliases;
@@ -125,7 +130,7 @@ inline void StoreChanges(YAML::Node root, const YAML::Node& compiled,
           MergeMap(target(item.first.Scalar()), item.second);
     // Preserve values even if the user edited the source custom file before
     // deploying. Other application's maps and unrelated patch keys stay put.
-    for (const char* group : {"app_options", "app_options/+"}) {
+    for (const auto& group : {base, base + "/+"}) {
       const auto source = theme::Member(patch, group);
       if (!source.IsMap()) continue;
       std::vector<std::string> remove;

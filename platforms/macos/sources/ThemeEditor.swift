@@ -8,7 +8,7 @@ enum ThemeColor: String, CaseIterable, Identifiable {
   case selectedBackground = "hilited_candidate_back_color"
   case selectedCandidate = "hilited_candidate_text_color"
   case label = "label_color"
-  case selectedLabel = "hilited_candidate_label_color"
+  case selectedLabel = "hilited_label_color"
   case comment = "comment_text_color"
   case selectedComment = "hilited_comment_text_color"
   case preedit = "text_color"

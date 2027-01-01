@@ -105,7 +105,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     guard initialized, !managingDictionary, syncPhase != .transferring,
           syncPhase != .waitingToMerge else { return }
     rimeAPI.join_maintenance_thread()
-    _ = rimeAPI.deploy_config_file("squirrel.yaml", "config_version")
+    RimePreferences.deployDesktopConfig(rimeAPI)
     loadSettings()
     if syncPhase == .exporting && success, let user = RimePreferences.userDirectory?.path {
       syncPhase = .transferring
@@ -348,7 +348,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     initialized = true
     reloadSchedule()
     if !rimeAPI.start_maintenance(fullCheck) {
-      _ = rimeAPI.deploy_config_file("squirrel.yaml", "config_version")
+      RimePreferences.deployDesktopConfig(rimeAPI)
     }
   }
 

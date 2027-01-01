@@ -105,7 +105,7 @@ Kind ParseKind(const std::string& value) {
 std::string AuxPath(const std::string& symbol) {
   Require(ValidSymbol(symbol), "Invalid auxiliary resource name");
   auto name = symbol.substr(1);
-  for (const char* reserved : {"default", "user", "installation", "weasel", "sync"})
+  for (const char* reserved : {"default", "user", "installation", "weasel", "wanxiang_ime", "sync"})
     Require(!CaseEqual(name, reserved), "System configuration cannot be replaced");
   Require(SafeName(name + ".yaml"), "Invalid auxiliary filename");
   return name + ".yaml";

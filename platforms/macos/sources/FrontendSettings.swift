@@ -138,7 +138,8 @@ struct FrontendSettings: Equatable {
     values["style/hover_type"] = .text(config.hoverType)
     values["style/scroll_behavior"] = .text(config.scrollBehavior)
     for (path, fallback) in Self.defaults {
-      if let value = read(path, as: fallback) { values[path] = value }
+      let source = Self.personalKeys.contains(path) ? config.stylePath(path) : path
+      if let value = read(source, as: fallback) { values[path] = value }
       if Self.personalKeys.contains(path) {
         let key = Self.personalKey(path)
         values[key] = read(key, as: fallback)
@@ -146,7 +147,7 @@ struct FrontendSettings: Equatable {
     }
     for scheme in config.colorSchemes() where scheme.id != "native" {
       for path in Self.personalKeys {
-        let key = "preset_color_schemes/\(scheme.id)/" + String(path.dropFirst("style/".count))
+        let key = config.stylePath(path, scheme: scheme.id)
         if let value = read(key, as: Self.defaults[path]!) {
           presets[scheme.id, default: [:]][path] = value
         }

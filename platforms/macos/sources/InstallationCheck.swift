@@ -22,7 +22,7 @@ enum InstallationCheck {
       try require(rime.find_module(plugin) != nil, "bundled \(plugin) module")
     }
     try require(rime.deploy(), "bundled scheme deployment")
-    try require(rime.deploy_config_file("squirrel.yaml", "config_version"), "candidate style deployment")
+    try require(rime.deploy_config_file("wanxiang_ime.yaml", "config_version"), "candidate style deployment")
 
     let manager = RimePreferences.schemas()
     try require(manager?.enabled.first == "wanxiang", "Wanxiang as the default scheme")
@@ -453,7 +453,7 @@ enum InstallationCheck {
     var draft = CandidateThemeDraft(theme: Scheme(id: "aqua", name: "Aqua"), dark: true, copy: true)
     var imported = draft
     try require(imported.pasteColors("demo: {name: 测试, color_format: rgb, hilited_label_color: 0x123456}", space: .sRGB) &&
-                imported.colors["hilited_candidate_label_color"] == .text("0xff563412"),
+                imported.colors["hilited_label_color"] == .text("0xff563412"),
                 "read Windows theme label and RGB ordering")
     let before = imported.colors
     try require(!imported.pasteColors("demo: {back_color: invalid}", space: .sRGB) && imported.colors == before,

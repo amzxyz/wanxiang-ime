@@ -287,8 +287,8 @@ final class SquirrelTheme {
       guard personal != path else { return get(path) }
       if let value = get(personal) { return value }
       if let scheme, scheme != "native",
-         let value = get("preset_color_schemes/\(scheme)/" + String(path.dropFirst("style/".count))) { return value }
-      return get(path)
+         let value = get(config.stylePath(path, scheme: scheme)) { return value }
+      return get(config.stylePath(path))
     }
     linear ?= read("style/candidate_list_layout", config.getString).map { $0 == "linear" }
     vertical ?= read("style/text_orientation", config.getString).map { $0 == "vertical" }
@@ -366,7 +366,8 @@ final class SquirrelTheme {
         candidateTextColor = config.getColor("\(prefix)/candidate_text_color", inSpace: colorSpace) ?? textColor
         highlightedCandidateTextColor = config.getColor("\(prefix)/hilited_candidate_text_color", inSpace: colorSpace) ?? highlightedTextColor
         candidateLabelColor = config.getColor("\(prefix)/label_color", inSpace: colorSpace)
-        highlightedCandidateLabelColor = config.getColor("\(prefix)/hilited_candidate_label_color", inSpace: colorSpace)
+        highlightedCandidateLabelColor = config.getColor("\(prefix)/hilited_label_color", inSpace: colorSpace)
+          ?? config.getColor("\(prefix)/hilited_candidate_label_color", inSpace: colorSpace)
         commentTextColor = config.getColor("\(prefix)/comment_text_color", inSpace: colorSpace)
         highlightedCommentTextColor = config.getColor("\(prefix)/hilited_comment_text_color", inSpace: colorSpace)
         accentCommentTextColor = config.getColor("\(prefix)/accent_text_color", inSpace: colorSpace)

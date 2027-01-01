@@ -9,7 +9,8 @@ import tempfile
 import zipfile
 
 EXCLUDED = {f"wanxiang_{keys}key.schema.yaml" for keys in (9, 14, 17, 18)}
-REQUIRED = {"wanxiang.schema.yaml", "wanxiang_english.schema.yaml", "default.yaml", "weasel.yaml"}
+REQUIRED = {"wanxiang.schema.yaml", "wanxiang_english.schema.yaml", "default.yaml"}
+EXCLUDED.update({"weasel.yaml", "squirrel.yaml", "wanxiang_ime.yaml"})
 
 
 def sha(path):
@@ -54,6 +55,9 @@ def filter_bundle(bundle):
                     entry.external_attr = 0o100644 << 16
                     with source.open(name) as incoming, dest.open(entry, "w") as outgoing:
                         shutil.copyfileobj(incoming, outgoing)
+                config = Path(__file__).resolve().parents[3] / "shared/desktop/wanxiang_ime.yaml"
+                dest.writestr(zipfile.ZipInfo(config.name), config.read_bytes(), zipfile.ZIP_DEFLATED)
+                retained[config.name] = {"size": config.stat().st_size, "sha256": sha(config)}
         with zipfile.ZipFile(candidate) as result:
             if file_digests(result) != retained:
                 raise ValueError("Desktop scheme resource bytes changed")

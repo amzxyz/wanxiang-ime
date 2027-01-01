@@ -74,7 +74,7 @@ inline YAML::Node Parse(const std::string& bytes) {
 }
 
 // Clipboard formats: RimeSeeMe's id: {...}, a bare color map, standard
-// preset_color_schemes, or a single theme in weasel.custom.yaml's patch.
+// preset_color_schemes, or a single theme in wanxiang_ime.custom.yaml's patch.
 struct ImportedTheme {
   std::string id;
   YAML::Node theme{YAML::NodeType::Map};

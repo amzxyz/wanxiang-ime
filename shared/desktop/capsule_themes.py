@@ -1,21 +1,62 @@
-"""Generate desktop theme resources from the same sRGB palette as Weasel."""
+"""Build Fcitx choices and fallback palettes from shared desktop presets."""
+import json
 from pathlib import Path
+import re
 import sys
 
-# id, name, surface, ink, secondary, selection, selected ink, selected secondary, accent
-PRESETS = [
-    ("morandi", "莫兰迪绿", "fdfefd", "1e352f", "526c63", "dceee8", "1e352f", "385e52", "197562"),
-    ("mist", "雾霭蓝", "fcfdff", "233649", "536b82", "dfebf6", "233649", "395a77", "386a97"),
-    ("wisteria", "藤萝紫", "fefdff", "352c43", "736585", "ece6f6", "352c43", "5c4971", "755692"),
-    ("apricot", "杏仁茶", "fffefa", "423428", "79644e", "f7ead7", "423428", "735131", "99602e"),
-    ("rose", "蔷薇粉", "fffdfd", "452f39", "815e6a", "f6e4e7", "452f39", "724253", "a24e68"),
-    ("pine", "松林夜", "202c2a", "edf6f1", "acc2ba", "2e4842", "edf6f1", "c0dcd2", "88cdb6"),
-]
+import yaml
+
+
+def presets():
+    config = yaml.load(Path(__file__).with_name("wanxiang_ime.yaml").read_text(encoding="utf-8"),
+                       Loader=yaml.BaseLoader)
+    themes = config["preset_color_schemes"]
+    ids = list(dict.fromkeys(config["wanxiang_preset_order"] + list(themes)))
+    for key in ids:
+        if key == "native":
+            continue
+        theme = themes[key]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", key) or theme.get("color_format", "abgr") != "abgr":
+            raise ValueError(key)
+
+        def rgb(field, fallback):
+            value = theme.get(field)
+            if not value:
+                return fallback
+            if not re.fullmatch("0x[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", value):
+                raise ValueError((key, field, value))
+            return (value[-2:] + value[-4:-2] + value[-6:-4]).lower()
+
+        bg = rgb("back_color", "ffffff")
+        fg = rgb("candidate_text_color", rgb("text_color", "000000"))
+        ink = rgb("hilited_candidate_text_color", rgb("hilited_text_color", fg))
+        yield (key, theme.get("name", key), bg, fg, rgb("comment_text_color", fg),
+               rgb("hilited_candidate_back_color", rgb("hilited_back_color", bg)), ink,
+               rgb("hilited_comment_text_color", ink), rgb("hilited_mark_color", ink))
+
+
+PRESETS = list(presets())
+
+
+def choices(folder):
+    ids = [row[0] for row in PRESETS]
+    names = [key.removeprefix("capsule_") for key in ids]
+    if len(names) != len(set(names)):
+        raise ValueError("Duplicate Fcitx theme name")
+    enums = ", ".join("Theme" + str(i) for i in range(len(ids)))
+    options = ", ".join(f'N_("{name}")' for name in names)
+    (folder / "wanxiang-theme-enum.inc").write_text(
+        f"enum class PanelTheme {{ {enums} }};\n"
+        f"FCITX_CONFIG_ENUM_NAME_WITH_I18N(PanelTheme, {options})\n"
+        "inline constexpr const char *desktopThemeIds[] = {" + ", ".join(map(json.dumps, ids)) + "};\n")
+    (folder / "wanxiang-theme-labels.inc").write_text("".join(
+        '    {QStringLiteral("' + key + '"), QStringLiteral(' + json.dumps(row[1], ensure_ascii=False) + ')},\n'
+        for key, row in zip(names, PRESETS)), encoding="utf-8")
 
 
 def classic(root):
     for key, name, bg, fg, muted, active, ink, secondary, accent in PRESETS:
-        folder = root / ("wanxiang-" + key)
+        folder = root / ("wanxiang-" + key.removeprefix("capsule_"))
         folder.mkdir(parents=True, exist_ok=True)
         for stem, color, radius in [("panel", bg, 9), ("active", active, 5)]:
             mark = (f'<rect x="2" y="7" width="3" height="10" rx="1.5" fill="#{accent}"/>'
@@ -105,6 +146,7 @@ Bottom=6
 if __name__ == "__main__":
     classic(Path(sys.argv[1]))
     if len(sys.argv) == 3:
+        choices(Path(sys.argv[2]).parent)
         # Keep Linux's native renderer and the optional Classic UI themes in sync.
         Path(sys.argv[2]).write_text("".join(
             "    {" + ", ".join("0x" + color for color in row[2:]) + "},\n"

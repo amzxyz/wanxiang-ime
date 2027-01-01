@@ -1384,8 +1384,8 @@ function Check-LiveCandidatePageSize {
 
 # The full preview must pair each word with its own comment on every expanded row.
 function Check-ExpandedPreviewComments {
-    $custom = Join-Path (Split-Path $build -Parent) 'weasel.custom.yaml'
-    if (Test-Path -LiteralPath $custom) { throw 'Unexpected weasel.custom.yaml before the preview test' }
+    $custom = Join-Path (Split-Path $build -Parent) 'wanxiang_ime.custom.yaml'
+    if (Test-Path -LiteralPath $custom) { throw 'Unexpected wanxiang_ime.custom.yaml before the preview test' }
     $deployer = Join-Path $root 'WanxiangDeployer.exe'
     try {
         [IO.File]::WriteAllText($custom, "patch:`n  style/preedit_type: preview_all`n  style/inline_preedit: false`n")
@@ -1786,7 +1786,7 @@ try {
         if (-not $fontSettings.HasExited) { Stop-Process -Id $fontSettings.Id -Force -ErrorAction SilentlyContinue }
         $fontSettings.Dispose()
     }
-    foreach ($name in @('default.custom.yaml', 'weasel.custom.yaml', 'wanxiang.custom.yaml')) {
+    foreach ($name in @('default.custom.yaml', 'wanxiang_ime.custom.yaml', 'wanxiang.custom.yaml')) {
         if (Test-Path -LiteralPath (Join-Path (Split-Path $build -Parent) $name)) {
             throw "Unmodified installation unnecessarily created $name"
         }

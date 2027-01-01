@@ -58,12 +58,12 @@ inline bool SaveThemeFile(const fs::path& path, const YAML::Node& root) {
 }
 
 // The draft is only a description of the changed native patch entries.
-// Levers owns writing and signing weasel.custom.yaml. In particular, a null
+// Levers owns writing and signing wanxiang_ime.custom.yaml. In particular, a null
 // RimeConfig* deletes a literal patch key (including keys containing slashes).
 // Never fall back to writing the draft directly when the native API fails.
 inline bool SaveNativeCustomization(RimeApi* api, const fs::path& custom,
                                     const YAML::Node& root) {
-  if (!api || !api->find_module || custom.filename() != L"weasel.custom.yaml")
+  if (!api || !api->find_module || custom.filename() != L"wanxiang_ime.custom.yaml")
     return false;
   const auto old_root = Parse(ReadThemeFile(custom));
   const auto patch = Member(root, "patch");
@@ -89,7 +89,7 @@ inline bool SaveNativeCustomization(RimeApi* api, const fs::path& custom,
       !levers->custom_settings_init || !levers->custom_settings_destroy ||
       !levers->load_settings || !levers->save_settings) return false;
   std::unique_ptr<RimeCustomSettings, decltype(levers->custom_settings_destroy)>
-      settings(levers->custom_settings_init("weasel", "Wanxiang::Settings"),
+      settings(levers->custom_settings_init("wanxiang_ime", "Wanxiang::Settings"),
                levers->custom_settings_destroy);
   if (!settings) return false;
   if (!levers->load_settings(settings.get())) {
@@ -134,7 +134,7 @@ inline bool DeployVerified(RimeApi* api, const fs::path& custom,
       if (!fs::is_regular_file(compiled, ec) || ec) return false;
       return matches(Parse(ReadThemeFile(compiled)));
     };
-    if (!api->deploy_config_file("weasel.yaml", "config_version")) return false;
+    if (!api->deploy_config_file("wanxiang_ime.yaml", "config_version")) return false;
     if (verified()) return true;
     std::error_code ec;
     auto stamp = fs::last_write_time(custom, ec);
@@ -142,7 +142,7 @@ inline bool DeployVerified(RimeApi* api, const fs::path& custom,
     for (int attempt = 0; attempt < 3; ++attempt) {
       stamp += std::chrono::seconds(2);
       fs::last_write_time(custom, stamp, ec);
-      if (ec || !api->deploy_config_file("weasel.yaml", "config_version")) return false;
+      if (ec || !api->deploy_config_file("wanxiang_ime.yaml", "config_version")) return false;
       if (verified()) return true;
     }
     return false;

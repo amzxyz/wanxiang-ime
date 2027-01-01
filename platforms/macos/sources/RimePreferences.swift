@@ -256,19 +256,32 @@ enum RimePreferences {
     case remove(String)
   }
 
-  static func saveAppearance(_ changes: [(String, AppearanceValue)], theme: ThemeChange? = nil) -> Bool {
+  static func deployDesktopConfig(_ rime: RimeApi_stdbool) {
+    if let user = userDirectory, !WXMigrateDesktopConfig(user.path) {
+      NSLog("Unable to migrate the previous frontend customization")
+    }
+    _ = rime.deploy_config_file("wanxiang_ime.yaml", "config_version")
+  }
+
+  static func saveAppearance(_ edits: [(String, AppearanceValue)], theme: ThemeChange? = nil) -> Bool {
+    let changes = edits.map { key, value -> (String, AppearanceValue) in
+      if key.hasPrefix("app_options/") {
+        return ("app_options/macos/" + String(key.dropFirst("app_options/".count)), value)
+      }
+      return ("platform/macos/" + key, value)
+    }
     guard !changes.isEmpty || theme != nil else { return true }
     let rime = api!.pointee
     guard !rime.is_maintenance_mode(), let levers = WanxiangLevers(api)?.pointee,
-          let settings = levers.custom_settings_init("squirrel", WanxiangApp.id) else { return false }
+          let settings = levers.custom_settings_init("wanxiang_ime", WanxiangApp.id) else { return false }
     defer { levers.custom_settings_destroy(settings) }
     let capacity = 8192
     var path = [CChar](repeating: 0, count: capacity)
     rime.get_staging_dir_s(&path, capacity)
     let staged = String(cString: path)
-    guard let file = userDirectory?.appendingPathComponent("squirrel.custom.yaml"),
+    guard let file = userDirectory?.appendingPathComponent("wanxiang_ime.custom.yaml"),
           !staged.isEmpty else { return false }
-    let compiled = URL(fileURLWithPath: staged).appendingPathComponent("squirrel.yaml")
+    let compiled = URL(fileURLWithPath: staged).appendingPathComponent("wanxiang_ime.yaml")
     let manager = FileManager.default
     let exists = manager.fileExists(atPath: file.path)
     let compiledExists = manager.fileExists(atPath: compiled.path)
@@ -329,7 +342,7 @@ enum RimePreferences {
 
   private static func deployAppearance(_ rime: RimeApi_stdbool, file: URL, saved: Data, compiled: URL,
                                        previous: Data?, changes: [(String, AppearanceValue)], theme: ThemeChange?) throws -> Bool {
-    guard rime.deploy_config_file("squirrel.yaml", "config_version") else { return false }
+    guard rime.deploy_config_file("wanxiang_ime.yaml", "config_version") else { return false }
     var actual = try Data(contentsOf: compiled)
     if actual == previous {
       // Like the Windows settings writer, handle librime's one-second timestamp checks.
@@ -339,7 +352,7 @@ enum RimePreferences {
         return false
       }
       try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(1)], ofItemAtPath: file.path)
-      guard rime.deploy_config_file("squirrel.yaml", "config_version") else { return false }
+      guard rime.deploy_config_file("wanxiang_ime.yaml", "config_version") else { return false }
       actual = try Data(contentsOf: compiled)
     }
     guard actual != previous, let yaml = String(data: actual, encoding: .utf8) else { return false }
@@ -391,7 +404,7 @@ enum RimePreferences {
       if base.ptr != nil { _ = api.config_close(&base) }
       if theme.ptr != nil { _ = api.config_close(&theme) }
     }
-    guard api.config_open("squirrel", &base), api.config_init(&theme) else { return false }
+    guard api.config_open("wanxiang_ime", &base), api.config_init(&theme) else { return false }
 
     // Copy untouched preset fields, including fonts and options the color editor does not expose.
     var iterator = RimeConfigIterator()
