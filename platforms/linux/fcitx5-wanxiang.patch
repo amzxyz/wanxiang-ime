@@ -793,17 +793,19 @@ diff --git a/src/rimeservice.h b/src/rimeservice.h
 index a5e8920..5e9e196 100644
 --- a/src/rimeservice.h
 +++ b/src/rimeservice.h
-@@ -7,6 +7,9 @@
+@@ -7,6 +7,11 @@
  #ifndef _FCITX5_RIME_RIMESERVICE_H_
  #define _FCITX5_RIME_RIMESERVICE_H_
 
 +#include <cstdint>
 +#include <memory>
 +#include <fcitx-utils/event.h>
++#include <chrono>
++#include <fcitx/instance.h>
  #include <fcitx-utils/dbus/message.h>
  #include <fcitx-utils/dbus/objectvtable.h>
 
-@@ -25,13 +28,58 @@ public:
+@@ -25,13 +30,60 @@ public:
      std::string currentSchema();
      std::vector<std::string> listAllSchemas();
 
@@ -851,6 +853,8 @@ index a5e8920..5e9e196 100644
 +    FCITX_OBJECT_VTABLE_METHOD(lastResourceResult, "LastResourceResult", "", "s");
 +    FCITX_OBJECT_VTABLE_METHOD(applyResource, "ApplyResource", "s", "");
 +    std::unique_ptr<EventSourceTime> syncTimer_;
++    std::chrono::steady_clock::time_point lastInput_{};
++    std::unique_ptr<HandlerTableEntry<EventHandler>> syncActivity_;
 +    std::shared_ptr<std::string> resourceResult_;
 +    FCITX_OBJECT_VTABLE_METHOD(manageUserDictionary, "ManageUserDictionary", "sss", "");
 +    FCITX_OBJECT_VTABLE_METHOD(listSettingsSchemas, "ListSettingsSchemas", "",

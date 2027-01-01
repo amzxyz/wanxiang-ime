@@ -315,14 +315,24 @@ void RimeService::reloadSchedule() {
     const auto user = ::rime::Service::instance().deployer().user_data_dir.string();
     const auto now = std::time(nullptr);
     const auto due = WXSyncDeadline(user.c_str(), now);
-    if (!due || !engine_->dbus()) return;
+    if (!due || !engine_->dbus()) {
+        syncActivity_.reset();
+        return;
+    }
+    // Keep only a monotonic timestamp. Wayland has no portable global idle clock.
+    if (!syncActivity_) {
+        syncActivity_ = engine_->instance()->watchEvent(
+            EventType::InputContextKeyEvent, EventWatcherPhase::PreInputMethod,
+            [this](Event &) { lastInput_ = std::chrono::steady_clock::now(); });
+    }
     syncTimer_ = engine_->instance()->eventLoop().addTimeEvent(
         CLOCK_REALTIME, (due <= now ? now + 1 : due) * 1000000ULL, 1000000,
         [this, user](EventSourceTime *timer, uint64_t) {
             const auto current = std::time(nullptr);
             auto next = WXSyncDeadline(user.c_str(), current);
             if (!next) return false;
-            bool idle = !engine_->api()->is_maintenance_mode();
+            bool idle = !engine_->api()->is_maintenance_mode() &&
+                        std::chrono::steady_clock::now() - lastInput_ >= std::chrono::seconds(30);
             if (idle) {
                 if (auto *state = currentState()) {
                     if (auto session = state->session(false)) {
@@ -349,6 +359,8 @@ void RimeService::manageUserDictionary(const std::string &action, const std::str
     auto *api = engine_->api();
     if ((action == "sync" || action == "scheduled-sync") && name.empty() && file.empty()) {
         if (action == "scheduled-sync") {
+            if (std::chrono::steady_clock::now() - lastInput_ < std::chrono::seconds(30))
+                rejected("Input recently active");
             if (auto *state = currentState()) {
                 if (auto session = state->session(false)) {
                     if (const auto *text = api->get_input(session); text && *text)

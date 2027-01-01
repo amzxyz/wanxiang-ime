@@ -255,6 +255,7 @@ class SyncWorker final : public QObject {
     QByteArray user;
     qint64 scheduledDue = 0;
     bool automatic, remote = false, merging = false, complete = true;
+    bool awaitingMaintenance = false;
     QString message;
     QDBusMessage call(const QString &method, const QVariantList &args = {}) {
         auto m = QDBusMessage::createMethodCall(FcitxService, EnginePath, EngineInterface, method);
@@ -276,8 +277,15 @@ class SyncWorker final : public QObject {
         auto reply =
             call("ManageUserDictionary", {automatic ? "scheduled-sync" : "sync", QString(), QString()});
         if (reply.type() == QDBusMessage::ErrorMessage) {
+            if (automatic && merging && (reply.errorMessage() == "Input recently active" ||
+                                         reply.errorMessage() == "Composition in progress")) {
+                QTimer::singleShot(60000, this, &SyncWorker::merge);
+                return;
+            }
             if (!merging) scheduledDue = 0; // export was never accepted
             finish(reply.errorMessage());
+        } else {
+            awaitingMaintenance = true;
         }
     }
 
@@ -317,6 +325,7 @@ class SyncWorker final : public QObject {
     }
   private slots:
     void done(bool ok) {
+        if (!std::exchange(awaitingMaintenance, false)) return;
         if (!ok)
             return finish(tr("本地同步失败"));
         if (!remote || merging)
