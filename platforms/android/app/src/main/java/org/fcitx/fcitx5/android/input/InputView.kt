@@ -46,7 +46,9 @@ import androidx.annotation.RequiresApi
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.CapabilityFlag
 import org.fcitx.fcitx5.android.core.CapabilityFlags
+import org.fcitx.fcitx5.android.input.preedit.allowsIdleDate
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.core.InputMethodEntry
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
@@ -3732,12 +3734,30 @@ class InputView(
             exitAdjustingMode()
         }
         keyboardWindow.checkAndApplyFontRefresh()
+        configureIdleDate(capFlags)
         broadcaster.onStartInput(info, capFlags, restarting)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
         val keepingPicker = !TextKeyboard.isPasswordDefaultLayout() &&
             (windowManager.currentWindowOrNull() as? PickerWindow)?.isForCurrentEditor() == true
         if (!restarting || (focusChangeResetKeyboard && !keepingPicker)) {
             windowManager.attachWindow(KeyboardWindow)
+        }
+    }
+
+    internal fun configureIdleDate(capFlags: CapabilityFlags) {
+        val editor = service.editorSession.capture()
+        if (editor == null || capFlags.flags and CapabilityFlag.PasswordOrSensitive.flag != 0UL) {
+            preedit.setIdleDate(null)
+        } else {
+            preedit.setIdleDate { date ->
+                service.postFcitxJob("idle-date", Dispatchers.Main.immediate) {
+                    if (editor.isCurrent() && this@InputView.isShown && !isPhysicalCandidateBarMode &&
+                        clientPreeditCached.isEmpty() && inputPanelCached.allowsIdleDate()) {
+                        service.backspaceBoundaryGuard.onUserKeyAction()
+                        service.requestKeyboardTextCommit(date)
+                    }
+                }
+            }
         }
     }
 
@@ -3807,6 +3827,7 @@ class InputView(
             isFloating = false
         }
         isPhysicalCandidateBarMode = enabled
+        preedit.setVirtualKeyboard(!enabled)
         syncPhysicalCandidateBarLayout()
         kawaiiBar.updateCandidateBar()
     }

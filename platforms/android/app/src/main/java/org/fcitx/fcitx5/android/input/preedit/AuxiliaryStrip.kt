@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.core.AuxiliaryPanel
@@ -83,17 +84,34 @@ internal class AuxiliaryStrip(
         addView(scroller, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
-    fun bind(value: AuxiliaryPanel?) {
+    private var dateAction: ((String) -> Unit)? = null
+
+    fun bind(value: AuxiliaryPanel?, idleDate: ((String) -> Unit)? = null) {
         val generation = FontProviders.fontGeneration
         val size = candidateSizeSp?.invoke()
             ?: FontProviders.getFontSize("cand_font", FontProviders.DEFAULT_CANDIDATE_FONT_SIZE)
-        if (panel == value && fontGeneration == generation && mainSize == size) return
+        if (dateAction === idleDate && panel == value && fontGeneration == generation && mainSize == size) return
         mainSize = size
         val resetScroll = panel?.candidates?.map { it.text } != value?.candidates?.map { it.text }
+        dateAction = idleDate
         panel = value
         fontGeneration = generation
         // A new revision invalidates every old touch target, including a finger still down.
         row.removeAllViews()
+        if (idleDate != null) {
+            // TextClock follows date and time-zone changes while the keyboard stays open.
+            row.addView(TextClock(context).apply {
+                format12Hour = "yyyy年M月d日"
+                format24Hour = format12Hour
+                styleLabel()
+                setOnClickListener {
+                    if (parent === row && dateAction === idleDate && isShown) idleDate(text.toString())
+                }
+            })
+            scroller.scrollTo(0, 0)
+            visibility = VISIBLE
+            return
+        }
         if (value == null || (value.tips.isEmpty() && value.candidates.isEmpty())) {
             visibility = GONE
             return
@@ -115,6 +133,10 @@ internal class AuxiliaryStrip(
 
     private fun label(value: String) = TextView(context).apply {
         text = value
+        styleLabel()
+    }
+
+    private fun TextView.styleLabel() {
         setTextColor(colors.ink)
         textSize = (mainSize * 2f / 3f).coerceAtLeast(minOf(mainSize, 11f))
         typeface = FontProviders.resolveTypeface("cand_font", typeface)

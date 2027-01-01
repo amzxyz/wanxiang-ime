@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.TextClock
+import org.fcitx.fcitx5.android.core.PanelTip
 import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.core.AuxiliaryCandidate
@@ -105,6 +107,43 @@ class CapsuleTest {
         assertTrue(root.measuredHeight >= label.measuredHeight)
         ui.update(FcitxEvent.InputPanelEvent.Data())
         assertFalse(ui.hasCompositionRow)
+        assertFalse(ui.visible)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun unmatchedEmbeddedInputKeepsTheSameInsetAsDateAndTips() {
+        val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight, keyboardRow = true)
+        val root = ui.root as ViewGroup
+        val content = (root.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
+        val strip = content.getChildAt(1) as AuxiliaryStrip
+        val row = (strip.getChildAt(1) as HorizontalScrollView).getChildAt(0) as ViewGroup
+        val idle = FcitxEvent.InputPanelEvent.Data()
+        val typing = idle.copy(codeChoiceInputSession = 7L)
+        val tip = typing.copy(auxiliary = AuxiliaryPanel(listOf(PanelTip("info", "提示")), emptyList()))
+        val insert: (String) -> Unit = { fail("Layout changes must never commit text") }
+        fun height(panel: FcitxEvent.InputPanelEvent.Data): Int {
+            ui.update(panel, insert)
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, 360, root.measuredHeight)
+            assertTrue(ui.visible && ui.hasCompositionRow)
+            return root.height
+        }
+        val baseline = height(idle)
+        assertTrue(baseline >= root.dp(36))
+        val date = row.getChildAt(0) as TextClock
+        assertTrue(date.isClickable)
+        assertEquals(baseline, height(typing))
+        assertEquals(View.GONE, strip.visibility)
+        date.performClick()
+        assertEquals(baseline, height(tip))
+        assertEquals(View.VISIBLE, strip.visibility)
+        assertFalse(row.getChildAt(0) is TextClock)
+        assertEquals(baseline, height(typing))
+        assertEquals(baseline, height(typing.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))))
+        assertEquals(baseline, height(idle))
+        assertTrue(row.getChildAt(0) is TextClock)
+        ui.update(idle)
         assertFalse(ui.visible)
     }
 }

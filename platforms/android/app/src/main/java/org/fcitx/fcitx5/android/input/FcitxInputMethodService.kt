@@ -561,6 +561,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         setInputView(newInputView)
         inputDeviceManager.setInputView(newInputView)
         inputView = newInputView
+        if (editorSession.isActive) newInputView.configureIdleDate(capabilityFlags)
         Logx.i(LogTag.ColdStart, "replaceInputView duration=${SystemClock.elapsedRealtime() - startedAt}ms")
         return newInputView
     }

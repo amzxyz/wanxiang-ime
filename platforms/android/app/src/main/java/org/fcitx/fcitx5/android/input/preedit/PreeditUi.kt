@@ -360,7 +360,7 @@ open class PreeditUi(
         view.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    fun update(inputPanel: FcitxEvent.InputPanelEvent.Data) {
+    fun update(inputPanel: FcitxEvent.InputPanelEvent.Data, idleDate: ((String) -> Unit)? = null) {
         pendingHintId = inputPanel.statusHintId.takeIf { inputPanel.auxUp.isNotEmpty() } ?: 0
         refreshConfiguredFontIfNeeded()
         val activeBkg = theme.genericActiveBackgroundColor
@@ -378,10 +378,13 @@ open class PreeditUi(
         val upCursor = inputPanel.preedit.cursor
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
-        strip.bind(inputPanel.auxiliary)
+        // Keep the docked inset independent of whether this keystroke matched a tip.
+        val reserveRow = keyboardRow && idleDate != null
+        val showDate = reserveRow && inputPanel.allowsIdleDate()
+        strip.bind(inputPanel.auxiliary, if (showDate) idleDate else null)
         val compact = strip.visibility == View.VISIBLE &&
             (alignment == AuxiliaryAlignment.End || (keyboardRow && upString.isEmpty() && !hasStatus))
-        hasCompositionRow = upString.isNotEmpty() || strip.visibility == View.VISIBLE
+        hasCompositionRow = reserveRow || upString.isNotEmpty() || strip.visibility == View.VISIBLE
         val fullRow = keyboardRow && hasCompositionRow
         wrapper.setFullRow(fullRow, decorationColor, textColor)
         val desiredWidth = if (fullRow || compact) ViewGroup.LayoutParams.MATCH_PARENT
@@ -398,7 +401,7 @@ open class PreeditUi(
         val hasEditor = hasStatus || hasUp || hasDown
         codeViewport.visibility = if (hasUp) View.VISIBLE else View.GONE
         editor.visibility = if (hasEditor) View.VISIBLE else View.GONE
-        visible = hasEditor || strip.visibility == View.VISIBLE
+        visible = reserveRow || hasEditor || strip.visibility == View.VISIBLE
         if (!visible) {
             updateTextView(upView, "", false)
             updateTextView(downView, "", false)
@@ -419,3 +422,7 @@ open class PreeditUi(
         updateTextView(downView, downString, hasDown)
     }
 }
+
+internal fun FcitxEvent.InputPanelEvent.Data.allowsIdleDate(): Boolean =
+    codeChoiceInputSession == null && preedit.isEmpty() && auxUp.isEmpty() && auxDown.isEmpty() &&
+        tabs.isEmpty() && auxiliary == null

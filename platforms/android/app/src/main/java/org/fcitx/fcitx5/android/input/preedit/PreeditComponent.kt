@@ -26,11 +26,32 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
     private val context by manager.context()
     private val theme by manager.theme()
 
+    private var panel = FcitxEvent.InputPanelEvent.Data()
+    private var dateAction: ((String) -> Unit)? = null
+    private var virtualKeyboardEnabled = true
+
     /**
      * Control whether this PreeditComponent should display preedit text.
      * Set to false when preedit is displayed elsewhere (e.g., in floating CandidatesView).
      */
     var shouldDisplay = true
+        set(value) {
+            if (field == value) return
+            field = value
+            render()
+        }
+
+    fun setVirtualKeyboard(enabled: Boolean) {
+        if (virtualKeyboardEnabled == enabled) return
+        virtualKeyboardEnabled = enabled
+        render()
+    }
+
+    fun setIdleDate(action: ((String) -> Unit)?) {
+        dateAction = action
+        render()
+    }
+
     var onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {}
     var onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
 
@@ -60,15 +81,19 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             onAuxiliarySelected = { onAuxiliarySelected(it) },
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
-            // Status-only hints keep the compact decoration. Composition uses a full row.
             configureDecoration(bkgColor)
             root.visibility = View.INVISIBLE
         }
     }
 
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        panel = data
+        render()
+    }
+
+    private fun render() {
         val wasVisible = ui.root.visibility == View.VISIBLE && ui.hasCompositionRow
-        ui.update(data)
+        ui.update(panel, if (virtualKeyboardEnabled && shouldDisplay) dateAction else null)
         // Only show if shouldDisplay is true
         ui.root.visibility = if (shouldDisplay && ui.visible) View.VISIBLE else View.INVISIBLE
         if (wasVisible != (ui.root.visibility == View.VISIBLE && ui.hasCompositionRow)) {
