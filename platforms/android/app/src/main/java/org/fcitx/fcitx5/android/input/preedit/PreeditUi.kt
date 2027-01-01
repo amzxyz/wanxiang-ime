@@ -129,7 +129,7 @@ open class PreeditUi(
     private val codeViewport = object : HorizontalScrollView(ctx) {
         init {
             isHorizontalScrollBarEnabled = false
-            if (keyboardRow) addView(upView)
+            if (keyboardRow) addView(upView, LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
