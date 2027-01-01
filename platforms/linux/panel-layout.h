@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <cairo.h>
+#include <rime_api.h>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace wanxiang::panel {
+
+struct Style {
+    int theme = 0;
+    int font = 20;
+    bool vertical = false;
+    bool tail = false;
+};
+
+struct Word {
+    std::string text, label, comment;
+    size_t index = 0;
+    bool selectable = true;
+};
+
+// The engine owns its snapshot only until free_panel_snapshot(). Never keep
+// pointers into it while Fcitx batches updates or the compositor is drawing.
+struct Model {
+    Style style;
+    std::vector<Word> main, aux;
+    std::vector<std::string> groups;
+    std::string code, tips;
+    int caret = -1;
+    size_t columns = 1, highlight = 0, group = 0;
+    bool previous = false, next = false, expanded = false, expandable = false;
+    bool focused = false, emoji = false;
+    std::optional<size_t> forget;
+    static Model copy(const RimePanelSnapshot &, Style);
+};
+
+struct Rect {
+    int x, y, w, h;
+    bool contains(int px, int py) const {
+        return px >= x && py >= y && px < x + w && py < y + h;
+    }
+};
+
+struct Command {
+    RimePanelAction action;
+    size_t index = 0;
+    bool forget = false;
+    bool operator==(const Command &) const = default;
+};
+
+struct Target {
+    Rect rect;
+    Command command;
+};
+
+// Geometry and pointer positions are logical pixels. Only the backing image
+// uses device pixels. Empty margins between the two surfaces pass through.
+struct Frame {
+    std::shared_ptr<cairo_surface_t> image;
+    int width = 0, height = 0;
+    Rect strip{}, body{};
+    std::vector<Target> targets;
+    std::optional<Command> hit(int x, int y) const;
+};
+
+Frame render(const Model &, int maxWidth, double scale, int inlineAdvance = 0);
+Model preview(Style style);
+
+} // namespace wanxiang::panel

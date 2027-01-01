@@ -104,3 +104,8 @@ Bottom=6
 
 if __name__ == "__main__":
     classic(Path(sys.argv[1]))
+    if len(sys.argv) == 3:
+        # Keep Linux's native renderer and the optional Classic UI themes in sync.
+        Path(sys.argv[2]).write_text("".join(
+            "    {" + ", ".join("0x" + color for color in row[2:]) + "},\n"
+            for row in PRESETS), encoding="ascii")

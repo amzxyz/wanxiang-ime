@@ -17,3 +17,6 @@ Configurable=True
 [Addon/OptionalDependencies]
 0=notifications
 1=dbus
+2=xcb
+3=wayland
+4=waylandim

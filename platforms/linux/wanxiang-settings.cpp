@@ -1,7 +1,12 @@
 #include "wanxiang-scheme-import.h"
 #include "wanxiang-data-pages.h"
 #include <QPointer>
-#include <QAbstractItemModel>
+#include "panel-layout.h"
+// librime exports C boolean macros that collide with Qt meta-type names.
+#undef Bool
+#undef True
+#undef False
+#include <QImage>
 #include <QTextStream>
 #include <QDateTime>
 
@@ -25,8 +30,6 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QScrollBar>
-#include <QSettings>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QFontMetrics>
 #include <QFrame>
@@ -1338,7 +1341,8 @@ private:
                 [this, expected](const QDBusPendingCall &call) {
             const QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(call);
             if (reply.isError()) {
-                generalControls_.clear();
+                panelPreview_ = nullptr;
+        generalControls_.clear();
                 generalScroll_->setWidget(centeredMessage(
                     tr("无法读取万象通用设置。请确认 Fcitx5 已启动，再点击刷新。")));
                 generalScroll_->widget()->setToolTip(reply.error().message());
@@ -1365,8 +1369,17 @@ private:
 
     QString generalChoiceLabel(const QString &value, const QString &fallback) const {
         static const QMap<QString, QString> labels{
+            {QStringLiteral("wanxiang"), tr("万象候选窗")},
+            {QStringLiteral("compact"), tr("精简模式")},
+            {QStringLiteral("system"), tr("系统候选窗")},
+            {QStringLiteral("morandi"), tr("莫兰迪绿")},
+            {QStringLiteral("mist"), tr("雾霭蓝")},
+            {QStringLiteral("wisteria"), tr("藤萝紫")},
+            {QStringLiteral("apricot"), tr("杏仁茶")},
+            {QStringLiteral("rose"), tr("蔷薇粉")},
+            {QStringLiteral("pine"), tr("松林夜")},
             {QStringLiteral("follow"), tr("跟随编码")},
-            {QStringLiteral("end"), tr("尾部紧凑（候选下方）")},
+            {QStringLiteral("end"), tr("尾部紧凑")},
             {QStringLiteral("Do not show"), tr("关闭")},
             {QStringLiteral("Composing text"), tr("显示编辑文本")},
             {QStringLiteral("Commit preview"), tr("显示上屏预览")},
@@ -1382,162 +1395,46 @@ private:
         return labels.value(value, fallback);
     }
 
-    void addClassicThemes(QVBoxLayout *stack) {
-        auto *body = addCard(stack, tr("候选配色 · Fcitx5 经典界面"));
-        auto *help = new QLabel(tr("配色对使用经典界面的所有输入法生效。桌面或应用自行绘制的候选窗可能不跟随。"));
-        help->setWordWrap(true);
-        body->addWidget(help);
-        auto *themes = new SettingCombo;
-        for (const auto *name : {"morandi", "mist", "wisteria", "apricot", "rose", "pine"}) {
-            const auto id = QStringLiteral("wanxiang-") + QString::fromLatin1(name);
-            const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
-                QStringLiteral("fcitx5/themes/") + id + QStringLiteral("/theme.conf"));
-            if (path.isEmpty()) continue;
-            QSettings file(path, QSettings::IniFormat);
-            themes->addItem(file.value("Metadata/Name", id).toString(), id);
-            themes->setItemData(themes->count() - 1, path, Qt::UserRole + 1);
+    void refreshPanelPreview() {
+        if (!panelPreview_) return;
+        wanxiang::panel::Style style;
+        bool compact = false, system = false;
+        for (const auto &entry : generalControls_) {
+            auto &c = entry.control;
+            const auto &id = c.setting.id;
+            const auto value = generalDraft_.value(id, entry.saved).toString();
+            if (id == "panel_mode") {
+                compact = value == "compact";
+                system = value == "system";
+            } else if (id == "panel_vertical") {
+                style.vertical = value == "true";
+            } else if (id == "panel_theme" && c.select) {
+                style.theme = c.select->currentIndex();
+            } else if (id == "auxiliary_alignment") {
+                style.tail = value == "end";
+            }
         }
-        body->addWidget(themes);
-        // Classic UI controls the shared orientation independently of the palette.
-        if (themes->count() == 0) {
-            help->setText(tr("未找到万象经典界面主题，请检查安装包。"));
-            themes->hide();
+        for (const auto &entry : generalControls_) {
+            const auto &id = entry.control.setting.id;
+            if (id == "panel_theme" || id == "panel_vertical" || id == "auxiliary_alignment")
+                entry.control.field->setEnabled(!system);
+        }
+        if (system) {
+            panelPreview_->setText(tr("外观和排列由 Fcitx5 或当前应用控制。"));
             return;
         }
-        auto *layout = new SettingCombo;
-        layout->addItems({tr("跟随经典界面"), tr("横排"), tr("竖排")});
-        QComboBox *mode = nullptr, *alignment = nullptr;
-        for (const auto &entry : generalControls_) {
-            if (entry.control.setting.id == QStringLiteral("PreeditMode")) mode = entry.control.select;
-            if (entry.control.setting.id == QStringLiteral("auxiliary_alignment")) alignment = entry.control.select;
-        }
-        auto *encoding = new SettingCombo;
-        encoding->addItems({tr("跟随预编辑"), tr("嵌入"), tr("非嵌入")});
-        encoding->setAccessibleName(tr("预览编码位置"));
-        encoding->setToolTip(tr("仅用于预览。实际编码位置由预编辑设置和应用决定。"));
-        auto *applyLayout = new QPushButton(tr("应用排列到经典界面"));
-        applyLayout->setEnabled(false);
-        auto *row = new QHBoxLayout;
-        row->addWidget(layout, 1);
-        row->addWidget(encoding, 1);
-        row->addWidget(applyLayout);
-        body->addLayout(row);
-        const auto uri = QStringLiteral("fcitx://config/addon/classicui");
-        const auto orientation = QStringLiteral("Vertical Candidate List");
-        receive(addonConfigCall("GetConfig", {}, uri),
-                [combo = QPointer<QComboBox>(layout), orientation](const QDBusPendingCall &read) {
-            QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
-            if (!combo || reply.isError()) return;
-            const auto values = qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
-            if (!values.contains(orientation)) return;
-            const bool vertical = values.value(orientation).toBool();
-            combo->setItemText(0, vertical ? tr("跟随经典界面 · 竖排") : tr("跟随经典界面 · 横排"));
-            combo->setItemData(0, vertical);
-        });
-        connect(applyLayout, &QPushButton::clicked, this, [this, layout, uri, orientation] {
-            if (layout->currentIndex() == 0) return;
-            const bool vertical = layout->currentIndex() == 2;
-            QVariantMap patch{{orientation, vertical ? QStringLiteral("True") : QStringLiteral("False")}};
-            setBusy(true);
-            receive(addonConfigCall("SetConfig", {QVariant::fromValue(QDBusVariant(patch))}, uri),
-                    [this, uri, orientation, vertical, combo = QPointer<QComboBox>(layout)](const QDBusPendingCall &call) {
-                if (call.isError()) {
-                    setBusy(false);
-                    notice(tr("无法应用排列，请确认已启用经典界面。"), call.error().message());
-                    return;
-                }
-                receive(addonConfigCall("GetConfig", {}, uri), [this, combo, orientation, vertical](const QDBusPendingCall &read) {
-                    setBusy(false);
-                    QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
-                    const auto values = reply.isError() ? QVariantMap{} :
-                        qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
-                    if (!values.contains(orientation) || values.value(orientation).toBool() != vertical) {
-                        notice(tr("未能确认经典界面候选排列。"));
-                        return;
-                    }
-                    if (combo) {
-                        combo->setItemText(0, vertical ? tr("跟随经典界面 · 竖排") : tr("跟随经典界面 · 横排"));
-                        combo->setItemData(0, vertical);
-                        combo->setCurrentIndex(0);
-                    }
-                    notice(tr("经典界面候选排列已应用"));
-                });
-            });
-        });
-        auto *marked = new QLabel(QStringLiteral("<u>ub</u>"));
-        marked->setAlignment(Qt::AlignCenter);
-        body->addWidget(marked);
-        auto *sample = new QLabel;
-        sample->setTextFormat(Qt::RichText);
-        sample->setAlignment(Qt::AlignCenter);
-        sample->setMinimumHeight(76);
-        body->addWidget(sample);
-        const auto preview = [themes, sample, layout, applyLayout, mode, alignment, encoding, marked] {
-            applyLayout->setEnabled(layout->currentIndex() != 0);
-            const bool vertical = layout->currentIndex() == 2 ||
-                (layout->currentIndex() == 0 && layout->currentData().toBool());
-            QSettings file(themes->currentData(Qt::UserRole + 1).toString(), QSettings::IniFormat);
-            auto color = [&](const QString &key) {
-                return QColor(file.value("InputPanel/" + key).toString()).name();
-            };
-            sample->setStyleSheet(QStringLiteral("background:%1;color:%2;border-radius:9px;")
-                .arg(color("Background/Color"), color("NormalColor")));
-            const bool embedded = encoding->currentIndex() == 1 ||
-                (encoding->currentIndex() == 0 && (!mode || mode->currentData().toString() != QStringLiteral("Do not show")));
-            const bool below = !alignment || alignment->currentData().toString() == QStringLiteral("end");
-            const auto auxiliary = QStringLiteral("<span style='color:%1'>›　设备　上班　✋</span>")
-                .arg(color("CandidateLabelColor"));
-            const auto candidates = QStringLiteral("<span style='background-color:%1;color:%2'>&nbsp;1 手&nbsp;</span>"
-                "%3<span>2 收</span>%3<span>3 首</span>%3<span>4 受</span>%3<span>5 守</span>")
-                .arg(color("HighlightBackgroundColor"), color("HighlightCandidateColor"),
-                     vertical ? QStringLiteral("<br>") : QStringLiteral("　"));
-            marked->setVisible(embedded);
-            const auto code = embedded ? QString() : below ? QStringLiteral("ub<br>") : QStringLiteral("ub　");
-            sample->setText(code + (below ? candidates + QStringLiteral("<br>") + auxiliary
-                                         : auxiliary + QStringLiteral("<br>") + candidates));
-        };
-        connect(encoding, &QComboBox::currentIndexChanged, sample, preview);
-        if (mode) connect(mode, &QComboBox::currentIndexChanged, sample, preview);
-        if (alignment) connect(alignment, &QComboBox::currentIndexChanged, sample, preview);
-        connect(restoreGeneral_, &QPushButton::clicked, sample, preview);
-        connect(themes, &QComboBox::currentIndexChanged, sample, preview);
-        connect(layout, &QComboBox::currentIndexChanged, sample, preview);
-        connect(layout->model(), &QAbstractItemModel::dataChanged, sample, preview);
-        preview();
-        auto *actions = new QHBoxLayout;
-        body->addLayout(actions);
-        for (bool dark : {false, true}) {
-            auto *button = new QPushButton(dark ? tr("设为深色并启用自动切换") : tr("设为常规配色"));
-            actions->addWidget(button);
-            connect(button, &QPushButton::clicked, this, [this, themes, dark] {
-                const auto uri = QStringLiteral("fcitx://config/addon/classicui");
-                const auto key = dark ? QStringLiteral("DarkTheme") : QStringLiteral("Theme");
-                const auto id = themes->currentData().toString();
-                QVariantMap patch{{key, id}};
-                if (dark) patch.insert("UseDarkTheme", QStringLiteral("True"));
-                setBusy(true);
-                receive(addonConfigCall("SetConfig", {QVariant::fromValue(QDBusVariant(patch))}, uri),
-                        [this, uri, key, id](const QDBusPendingCall &result) {
-                    if (result.isError()) {
-                        setBusy(false);
-                        notice(tr("无法应用，请确认已启用 Fcitx5 经典界面。"), result.error().message());
-                        return;
-                    }
-                    receive(addonConfigCall("GetConfig", {}, uri), [this, key, id](const QDBusPendingCall &read) {
-                        setBusy(false);
-                        QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
-                        if (reply.isError()) {
-                            notice(tr("无法确认经典界面配色。"), reply.error().message());
-                            return;
-                        }
-                        const auto values = qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
-                        const bool applied = values.value(key).toString() == id &&
-                            (key != "DarkTheme" || values.value("UseDarkTheme").toBool());
-                        notice(applied ? tr("经典界面配色已应用") : tr("当前经典界面未采用此配色。"));
-                    });
-                });
-            });
-        }
+        auto sample = wanxiang::panel::preview(style);
+        if (compact) sample.aux.clear();
+        const double scale = panelPreview_->devicePixelRatioF();
+        auto frame = wanxiang::panel::render(sample, 510, scale);
+        if (!frame.image) { panelPreview_->clear(); return; }
+        auto *s = frame.image.get();
+        const QImage image(cairo_image_surface_get_data(s), cairo_image_surface_get_width(s),
+                           cairo_image_surface_get_height(s), cairo_image_surface_get_stride(s),
+                           QImage::Format_ARGB32_Premultiplied);
+        auto pixmap = QPixmap::fromImage(image.copy());
+        pixmap.setDevicePixelRatio(scale);
+        panelPreview_->setPixmap(pixmap);
     }
 
     void showGeneralSettings(const QList<FcitxConfigSection> &sections, const QVariantMap &values) {
@@ -1553,6 +1450,7 @@ private:
         auto *stack = new QVBoxLayout(pane);
         stack->setContentsMargins(0, 0, 2, 0);
         stack->setSpacing(14);
+        panelPreview_ = nullptr;
         generalControls_.clear();
         const auto staged = std::exchange(generalDraft_, {});
 
@@ -1592,10 +1490,6 @@ private:
                 if (setting.choices.isEmpty()) {
                     continue;
                 }
-                if (id == QStringLiteral("auxiliary_alignment") &&
-                    setting.choices.size() == 2 && setting.choices.last().value == QStringLiteral("end"))
-                    setting.choices.swapItemsAt(0, 1);
-
                 if (!body) {
                     body = addCard(stack, title);
                 }
@@ -1611,13 +1505,28 @@ private:
             }
         };
 
-        addSettings(tr("预编辑"), {
-            {QStringLiteral("auxiliary_alignment"), tr("辅助候选位置")},
+        addSettings(tr("候选窗"), {
+            {QStringLiteral("panel_mode"), tr("显示模式")},
+            {QStringLiteral("panel_theme"), tr("配色")},
+            {QStringLiteral("panel_vertical"), tr("竖排候选")},
+            {QStringLiteral("auxiliary_alignment"), tr("辅助候选栏")},
             {QStringLiteral("panel_shortcuts"), tr("左 Alt 选词、展开与方向键切换")},
+        });
+        if (options.contains("panel_mode")) {
+            auto *body = addCard(stack, tr("候选窗预览"));
+            panelPreview_ = new QLabel;
+            panelPreview_->setAlignment(Qt::AlignCenter);
+            body->addWidget(panelPreview_);
+            auto *note = new QLabel(tr("精简模式下，按右方向键或左 Alt 显示辅助候选。"
+                                      "当前应用不支持万象候选窗时，自动使用系统候选窗。"));
+            note->setWordWrap(true);
+            body->addWidget(note);
+        }
+        addSettings(tr("预编辑"), {
             {QStringLiteral("PreeditMode"), tr("输入框内的预编辑")},
             {QStringLiteral("PreeditCursorPositionAtBeginning"), tr("预编辑光标固定在开头")},
         });
-        addClassicThemes(stack);
+        refreshPanelPreview();
         addSettings(tr("输入状态"), {
             {QStringLiteral("InputState"), tr("共享中英文状态")},
             {QStringLiteral("SwitchInputMethodBehavior"), tr("切换输入法时")},
@@ -1649,6 +1558,7 @@ private:
     }
 
     void updateGeneralButtons() {
+        refreshPanelPreview();
         applyGeneral_->setEnabled(!busy_ && !generalControls_.isEmpty() && !generalDraft_.isEmpty());
         restoreGeneral_->setEnabled(!busy_ && std::any_of(
             generalControls_.begin(), generalControls_.end(), [this](const auto &entry) {
@@ -1996,6 +1906,7 @@ private:
     SwitchColors switchColors_;
     QList<Control> controls_;
     QList<GeneralControl> generalControls_;
+    QPointer<QLabel> panelPreview_;
     QVariantMap generalDraft_;
     QString shownSchema_;
     bool busy_ = false;

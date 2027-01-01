@@ -3,13 +3,17 @@ project(fcitx5-wanxiang LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 find_package(Fcitx5Core 5.1.12 CONFIG REQUIRED)
-find_package(Fcitx5Module REQUIRED COMPONENTS DBus Notifications)
+find_package(Fcitx5Module REQUIRED COMPONENTS DBus Notifications XCB Wayland)
 find_package(Gettext REQUIRED)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(LibXml2 REQUIRED)
 pkg_check_modules(WX_CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(WX_SECRET REQUIRED IMPORTED_TARGET libsecret-1)
+pkg_check_modules(WX_PANGO REQUIRED IMPORTED_TARGET pangocairo)
+pkg_check_modules(WX_X11 REQUIRED IMPORTED_TARGET cairo-xcb xcb xcb-shape xcb-randr)
+pkg_check_modules(WX_WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
 set(WANXIANG_REPOSITORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Wanxiang frontend sources")
 set(desktop "${WANXIANG_REPOSITORY}/shared/desktop")
@@ -44,7 +48,25 @@ set(ENV{RIME_PLUGINS} "lua octagram")
 add_subdirectory("${WANXIANG_EVO_SOURCE}" evo EXCLUDE_FROM_ALL)
 
 set(adapter "${WANXIANG_FCITX_RIME_SOURCE}/src")
+set(protocol "${CMAKE_CURRENT_SOURCE_DIR}/input-method-unstable-v2.xml")
+set(popup "${CMAKE_CURRENT_BINARY_DIR}/wayland-input-method-unstable-v2")
+add_custom_command(OUTPUT "${popup}-client-protocol.h" "${popup}.c"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${protocol}" "${popup}-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${protocol}" "${popup}.c"
+    DEPENDS "${protocol}" VERBATIM)
+add_library(wanxiang-panel-layout STATIC panel-layout.cpp)
+target_compile_features(wanxiang-panel-layout PUBLIC cxx_std_20)
+target_include_directories(wanxiang-panel-layout PUBLIC "${WANXIANG_EVO_SOURCE}/src"
+    "${CMAKE_CURRENT_BINARY_DIR}/evo/src" PRIVATE "${common_headers}" "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(wanxiang-panel-layout PUBLIC PkgConfig::WX_PANGO)
+enable_testing()
+add_executable(wanxiang-panel-test panel-layout-test.cpp)
+target_link_libraries(wanxiang-panel-test PRIVATE wanxiang-panel-layout)
+add_test(NAME wanxiang-panel-layout COMMAND wanxiang-panel-test)
+
 add_fcitx5_addon(wanxiang-ime
+    "${popup}-client-protocol.h" "${popup}.c"
+    wanxiang-panel.cpp panel-x11.cpp panel-wayland.cpp
     "${adapter}/rimeaction.cpp"
     "${adapter}/rimecandidate.cpp"
     "${adapter}/rimeengine.cpp"
@@ -57,7 +79,8 @@ add_fcitx5_addon(wanxiang-ime
     wanxiang-management.cpp
     wanxiang-runtime-settings.cpp)
 target_compile_features(wanxiang-ime PRIVATE cxx_std_20)
-target_include_directories(wanxiang-ime PRIVATE "${WANXIANG_EVO_SOURCE}/src"
+target_include_directories(wanxiang-ime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}"
+    "${WANXIANG_EVO_SOURCE}/src"
     "${CMAKE_CURRENT_BINARY_DIR}/evo/src" "${adapter}" "${desktop}" "${common_headers}")
 target_compile_definitions(wanxiang-ime PRIVATE
     FCITX_GETTEXT_DOMAIN="fcitx5-wanxiang"
@@ -65,12 +88,17 @@ target_compile_definitions(wanxiang-ime PRIVATE
     FCITX_RIME_VERSION="${WANXIANG_VERSION}")
 # The older packages use the Fcitx ABI provided by their distribution.
 set(WANXIANG_FCITX_RUNTIME_VERSION "${Fcitx5Core_VERSION}")
+if(Fcitx5Core_VERSION VERSION_LESS "5.1.13")
+    target_compile_definitions(wanxiang-ime PRIVATE WANXIANG_WL_SURFACE_V4)
+endif()
 if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL "5.1.22")
     set(WANXIANG_FCITX_RUNTIME_VERSION "5.1.22")
     target_compile_definitions(wanxiang-ime PRIVATE WANXIANG_HAVE_FCITX_XKB_STATE_MASK)
 endif()
 target_link_libraries(wanxiang-ime PRIVATE Fcitx5::Core Fcitx5::Config
-    Fcitx5::Module::DBus Fcitx5::Module::Notifications Threads::Threads rime-static)
+    Fcitx5::Module::DBus Fcitx5::Module::Notifications Threads::Threads rime-static
+    Fcitx5::Module::XCB Fcitx5::Module::Wayland PkgConfig::WX_X11 PkgConfig::WX_WAYLAND
+    wanxiang-panel-layout)
 # Keep the embedded Rime API and engine globals local to this addon.
 set_target_properties(wanxiang-ime PROPERTIES
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
@@ -79,7 +107,7 @@ target_link_options(wanxiang-ime PRIVATE "LINKER:--exclude-libs,ALL")
 add_executable(wanxiang-settings wanxiang-settings.cpp wanxiang-secrets.cpp
     "${desktop}/webdav.cpp" "${desktop}/schedule.cpp" "${desktop}/model_download.cpp")
 target_include_directories(wanxiang-settings PRIVATE "${desktop}" "${common_headers}")
-target_link_libraries(wanxiang-settings PRIVATE PkgConfig::WX_CURL PkgConfig::WX_SECRET
+target_link_libraries(wanxiang-settings PRIVATE wanxiang-panel-layout PkgConfig::WX_CURL PkgConfig::WX_SECRET
     LibXml2::LibXml2 yaml-cpp)
 target_compile_features(wanxiang-settings PRIVATE cxx_std_20)
 target_link_libraries(wanxiang-settings PRIVATE Qt6::Widgets Qt6::DBus Qt6::Svg Qt6::Concurrent)
@@ -114,7 +142,8 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(capsule_generator "${desktop}/capsule_themes.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${capsule_generator}")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${capsule_generator}"
-    "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes" COMMAND_ERROR_IS_FATAL ANY)
+    "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes"
+    "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-palettes.inc" COMMAND_ERROR_IS_FATAL ANY)
 install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wanxiang-themes/"
     DESTINATION "${FCITX_INSTALL_PKGDATADIR}/themes")
 set(WANXIANG_DESKTOP_TOOL "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/tools/desktop_scheme.py"
@@ -187,4 +216,7 @@ install(FILES "${WANXIANG_EVO_SOURCE}/plugins/lua/thirdparty/luajit/COPYRIGHT"
 install(FILES "${WANXIANG_SCHEME_SOURCE}/README.md"
     DESTINATION "${licenses}" RENAME wanxiang-scheme)
 
+install(FILES input-method-unstable-v2.xml DESTINATION "${licenses}")
+install(FILES "${WANXIANG_REPOSITORY}/platforms/windows/LICENSE.txt"
+    DESTINATION "${licenses}" RENAME panel-GPL-3.0.txt)
 include(packaging.cmake)
