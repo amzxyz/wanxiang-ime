@@ -388,7 +388,7 @@ struct PreferencesView: View {
   }
 
   private var verticalWidthControl: some View {
-    let key = "style/vertical_width_percent"
+    let key = FrontendSettings.verticalWidthKey
     let percent = Binding<Double>(
       get: { min(200, max(100, model.frontend[number: key])) },
       set: { model.frontend[number: key] = $0 })

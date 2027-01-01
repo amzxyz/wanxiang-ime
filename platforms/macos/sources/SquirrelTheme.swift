@@ -39,9 +39,9 @@ final class SquirrelTheme {
   var candidateBackColor: NSColor?
   var borderColor: NSColor?
   private(set) var selectionMark: NSColor = .controlAccentColor
-  private var capsuleBack: NSColor?
-  private var capsuleText: NSColor?
-  private var capsuleMark: NSColor?
+  private(set) var capsuleBack: NSColor?
+  private(set) var capsuleText: NSColor?
+  private(set) var capsuleMark: NSColor?
   private(set) lazy var capsule = CapsulePalette(
     background: backgroundColor, selection: highlightedBackColor ?? backgroundColor,
     text: textColor, candidate: candidateTextColor, accent: selectionMark,

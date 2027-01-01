@@ -48,7 +48,9 @@ struct FrontendSettings: Equatable {
   ]
 
   static let maxLength = Number("style/candidate_abbreviate_length", "长候选最多显示的字数（0 不限制）", 0, 0...100)
+  static let verticalWidthKey = "style/vertical_width_percent"
   static let layoutKeys = [
+    verticalWidthKey,
     "style/candidate_list_layout", "style/text_orientation", "style/show_paging", "style/memorize_size",
     "style/fullscreen", "style/vertical_text_left_to_right", "style/vertical_text_with_wrap",
     "style/preedit_type", "style/vertical_auto_reverse", "style/align_type", "style/candidate_format", maxLength.id,
@@ -56,6 +58,7 @@ struct FrontendSettings: Equatable {
   static let windowKeys = geometry.map(\.id) + ["style/translucency", "style/mutual_exclusive"]
   static let candidateKeys = layoutKeys + windowKeys + fonts.flatMap(\.keys)
   private static let personalKeys = Set(candidateKeys + ["style/inline_preedit", "style/inline_candidate"])
+    .subtracting([verticalWidthKey])
 
   // A theme may set a font or layout. Explicit edits must survive a theme switch.
   static func personalKey(_ path: String) -> String {
@@ -81,7 +84,7 @@ struct FrontendSettings: Equatable {
       "style/paging_on_scroll": .flag(true),
       "style/hover_type": .text("semi_hilite"),
       "style/scroll_behavior": .text("page"),
-      "style/vertical_width_percent": .number(100),
+      verticalWidthKey: .number(100),
       "style/auxiliary_alignment": .text("end"),
       "style/panel_shortcuts": .flag(true),
       "style/inline_candidate_anchor": .text("preedit_start"),
@@ -214,10 +217,15 @@ struct FrontendSettings: Equatable {
   }
 
   func hasOverride(_ keys: [String]) -> Bool {
-    keys.contains { Self.personalKeys.contains($0) && values[Self.personalKey($0)] != nil }
+    keys.contains { key in
+      if key == Self.verticalWidthKey { return values[key] != Self.defaults[key] }
+      return Self.personalKeys.contains(key) && values[Self.personalKey(key)] != nil
+    }
   }
 
   mutating func reset(_ keys: [String]) {
+    // Width is a global scale. Its automatic value is stored under style, never personal_style.
+    if keys.contains(Self.verticalWidthKey) { values[Self.verticalWidthKey] = Self.defaults[Self.verticalWidthKey] }
     for key in keys where Self.personalKeys.contains(key) { values.removeValue(forKey: Self.personalKey(key)) }
   }
 

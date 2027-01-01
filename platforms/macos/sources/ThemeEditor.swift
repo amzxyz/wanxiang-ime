@@ -49,6 +49,17 @@ enum ThemeColor: String, CaseIterable, Identifiable {
     }
   }
 
+  // The preview composites translucent colors and derives missing ones from the theme.
+  // Export the original overrides so the pasted palette can still adapt to a new background.
+  func exportedColor(in theme: SquirrelTheme) -> NSColor {
+    switch self {
+    case .capsuleBack: return theme.capsuleBack ?? .clear
+    case .capsuleText: return theme.capsuleText ?? .clear
+    case .capsuleMark: return theme.capsuleMark ?? .clear
+    default: return color(in: theme)
+    }
+  }
+
   static func encode(_ color: NSColor, in space: NSColorSpace) -> RimePreferences.AppearanceValue? {
     guard let color = color.usingColorSpace(space) else { return nil }
     let channels = [color.alphaComponent, color.blueComponent, color.greenComponent, color.redComponent]
@@ -123,7 +134,7 @@ struct CandidateThemeDraft: Identifiable {
     var lines = ["preset_color_schemes:", "  \(id):",
                  "    name: " + String(decoding: quoted, as: UTF8.self), "    color_format: abgr"]
     for field in ThemeColor.allCases {
-      guard case .text(let hex)? = ThemeColor.encode(field.color(in: theme), in: .sRGB) else { return nil }
+      guard case .text(let hex)? = ThemeColor.encode(field.exportedColor(in: theme), in: .sRGB) else { return nil }
       let key = field == .selectedLabel ? "hilited_label_color" : field.rawValue
       lines.append("    \(key): \(hex)")
     }

@@ -270,7 +270,7 @@ final class SettingsWindow: ObservableObject {
       let theme = preview(scheme: scheme.id, dark: dark)
       NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
         for field in ThemeColor.allCases {
-          draft.colors[field.rawValue] = ThemeColor.encode(field.color(in: theme), in: .sRGB)
+          draft.colors[field.rawValue] = ThemeColor.encode(field.exportedColor(in: theme), in: .sRGB)
         }
       }
     }

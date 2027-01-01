@@ -416,6 +416,8 @@ enum InstallationCheck {
     let before = imported.colors
     try require(!imported.pasteColors("demo: {back_color: invalid}", space: .sRGB) && imported.colors == before,
                 "invalid color code leaves the draft intact")
+    draft.colors[ThemeColor.capsuleBack.rawValue] = .text("0x80302010")
+    draft.colors[ThemeColor.capsuleMark.rawValue] = .text("0x00000000")
     draft.name = "CI 深色"
     draft.colors[ThemeColor.background.rawValue] = .text("0xff302010")
     let path = "preset_color_schemes/\(draft.id)"
@@ -431,6 +433,12 @@ enum InstallationCheck {
     dark.load(config: style, dark: true)
     try require(!dark.native && abs(dark.backgroundColor.redComponent - CGFloat(16.0 / 255)) < 0.001,
                 "candidate renderer consumes the new dark theme")
+    var roundTrip = draft
+    roundTrip.colors.removeAll()
+    try require(roundTrip.pasteColors(draft.colorCode(dark) ?? "", space: .sRGB) &&
+                roundTrip.colors[ThemeColor.capsuleBack.rawValue] == .text("0x80302010") &&
+                roundTrip.colors[ThemeColor.capsuleMark.rawValue] == .text("0x00000000"),
+                "theme code preserves translucent and automatic capsule colors")
     let light = SquirrelTheme()
     light.load(config: style, dark: false)
     try require(light.native, "dark theme edit leaves the light theme effective")
@@ -506,15 +514,19 @@ enum InstallationCheck {
                 "reversed preview maps the highlighted candidate and clicked rows to engine indices")
     let saved = FrontendSettings(style)
     try require(saved.statusOptions == ["schema", "ascii_mode"], "persist selected status options")
+    try require(saved.hasOverride([FrontendSettings.verticalWidthKey]), "detect custom vertical width")
     var restored = saved
     restored.reset(FrontendSettings.candidateKeys)
     let preview = restored.preview(over: style, from: saved, scheme: "clean_white", dark: false)
+    try require(!restored.hasOverride(FrontendSettings.candidateKeys) &&
+                restored[number: FrontendSettings.verticalWidthKey] == 100, "reset width to automatic")
     try require(preview.linear && preview.font.pointSize == 16, "preview follows the preset after reset")
     style.close()
     try require(RimePreferences.saveAppearance(restored.changes(from: saved)) && style.openBaseConfig(),
                 "persist reset of personal layout")
     let resolved = SquirrelTheme()
     resolved.load(config: style, dark: true)
+    try require(style.getDouble(FrontendSettings.verticalWidthKey) == 100, "persist automatic width")
     try require(resolved.linear && resolved.font.pointSize == 16 && style.getDouble("personal_style/font_point") == nil &&
                 style.getAppOptions(app)["simplification"] == false && style.getAppOptions(app)["no_inline"] == true,
                 "reset follows theme without losing app options")
