@@ -2234,6 +2234,9 @@ abstract class BaseKeyboard(
     open fun onCompositionStateChanged(composing: Boolean) {
         if (this.composing == composing) return
         this.composing = composing
+        // 提示条的文案和动作都取决于弹出时是否在合成。长按删空编码后若留着 "Esc"，
+        // 上滑会变成清空整个输入框，所以状态一变就收起，本次长按不再触发。
+        dismissBackspaceClearPopup()
         // The attached rows are about to be mutated in place (compose-aware views get
         // recreated). Evict the cache entry holding them so a later reload can never
         // reuse rows that were modified under a different composition state.
