@@ -42,7 +42,7 @@ struct PreferencesView: View {
   @State private var themeExpanded = true
   @State private var dictionariesExpanded = true
   @State private var dark = false
-  @State private var previewLinear = true
+  @State private var previewLinear: Bool?
   @State private var previewInline: Bool?
   @State private var themeEditor: CandidateThemeDraft?
   @State private var pendingRemoval: Scheme?
@@ -276,12 +276,13 @@ struct PreferencesView: View {
 
   private var chosenPreview: SquirrelTheme {
     let sample = model.preview(scheme: chosenTheme, dark: dark)
-    sample.setPreviewLayout(linear: previewLinear, inline: previewInline ?? sample.inlinePreedit)
+    sample.setPreviewLayout(linear: previewLinear ?? sample.linear, inline: previewInline ?? sample.inlinePreedit)
     return sample
   }
 
   private var colorsPage: some View {
-    Group {
+    let layout = chosenPreview
+    return Group {
       card {
         HStack {
           Picker("配色模式", selection: $dark) {
@@ -301,26 +302,34 @@ struct PreferencesView: View {
           )).toggleStyle(.checkbox)
         }
         HStack {
-          Picker("排列", selection: $previewLinear) {
+          Picker("排列", selection: Binding<Bool>(
+            get: { layout.linear },
+            set: { previewLinear = $0 })) {
             Text("横排").tag(true)
             Text("竖排").tag(false)
           }
           Picker("编码位置", selection: Binding<Bool>(
-            get: { previewInline ?? model.frontend[flag: "style/inline_preedit"] },
+            get: { layout.inlinePreedit },
             set: { previewInline = $0 })) {
             Text("嵌入").tag(true)
             Text("非嵌入").tag(false)
           }
           Spacer()
         }.labelsHidden().pickerStyle(.segmented).fixedSize()
-        CandidatePreview(theme: chosenPreview)
+        CandidatePreview(theme: layout)
       }
-      themeGroup("内置主题", models: model.themes.filter { !$0.id.hasPrefix(CandidateThemeDraft.prefix) })
-      themeGroup("个人主题", models: model.themes.filter { $0.id.hasPrefix(CandidateThemeDraft.prefix) })
+      themeGroup("内置主题", layout: layout, models: model.themes.filter { !$0.id.hasPrefix(CandidateThemeDraft.prefix) })
+      themeGroup("个人主题", layout: layout, models: model.themes.filter { $0.id.hasPrefix(CandidateThemeDraft.prefix) })
     }
   }
 
-  private func themeGroup(_ title: String, models: [Scheme]) -> some View {
+  private func cardPreview(_ scheme: String, layout: SquirrelTheme) -> SquirrelTheme {
+    let sample = model.preview(scheme: scheme, dark: dark)
+    sample.setPreviewLayout(linear: layout.linear, inline: layout.inlinePreedit)
+    return sample
+  }
+
+  private func themeGroup(_ title: String, layout: SquirrelTheme, models: [Scheme]) -> some View {
     VStack(alignment: .leading, spacing: 9) {
       Text(title).font(.system(size: 15, weight: .semibold))
       if models.isEmpty {
@@ -330,7 +339,7 @@ struct PreferencesView: View {
           ForEach(models) { theme in
             let current = chosenTheme == theme.id
             card {
-              CandidatePreview(theme: model.preview(scheme: theme.id, dark: dark), compact: true)
+              CandidatePreview(theme: cardPreview(theme.id, layout: layout), compact: true)
                 .contentShape(Rectangle())
                 .onTapGesture { model.frontend[text: themeKey] = theme.id }
               HStack {
