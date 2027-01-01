@@ -97,9 +97,12 @@ internal class AuxiliaryStrip(
             labelPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
             labelPaint.typeface = FontProviders.resolveTypeface("cand_font")
             if (keyboardRow) {
-                // Reserve space for the same font even while the strip is GONE.
-                val metrics = labelPaint.fontMetricsInt
-                minimumHeight = maxOf(dp(32), metrics.bottom - metrics.top)
+                // Reserve space for the same font even while the strip is GONE. Measure a real
+                // label: Chinese text may use a taller fallback font that Paint metrics omit.
+                minimumHeight = dp(32)
+                val sample = label("提示")
+                sample.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+                minimumHeight = sample.measuredHeight
             }
         } else if (panel == value) return
         val resetScroll = panel?.candidates?.map { it.text } != value?.candidates?.map { it.text }
