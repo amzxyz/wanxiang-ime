@@ -45,11 +45,7 @@ def wait_until(check, message, process, timeout=30):
     raise RuntimeError(f"Timed out waiting for {message}")
 
 
-def input_method(bus, process, controller, context, name, path, interface, schema, menus, commits,
-                 keys="nihao", word="你好"):
-    controller.SetCurrentIM(name)
-    wait_until(lambda: controller.CurrentInputMethod() == name, f"Fcitx to activate {name}", process)
-    service = dbus.Interface(bus.get_object(SERVICE, path, introspect=False), interface)
+def prepare_schema(service, name, schema, process):
     def select_schema():
         if schema not in service.ListAllSchemas():
             return False
@@ -60,6 +56,14 @@ def input_method(bus, process, controller, context, name, path, interface, schem
 
     wait_until(select_schema, f"{name} to deploy and select {schema}", process, DEPLOY_TIMEOUT)
     service.SetAsciiMode(False)
+
+
+def input_method(bus, process, controller, context, name, path, interface, schema, menus, commits,
+                 keys="nihao", word="你好"):
+    controller.SetCurrentIM(name)
+    wait_until(lambda: controller.CurrentInputMethod() == name, f"Fcitx to activate {name}", process)
+    service = dbus.Interface(bus.get_object(SERVICE, path, introspect=False), interface)
+    prepare_schema(service, name, schema, process)
     context.Reset()
     menus.clear()
     commits.clear()
@@ -98,12 +102,16 @@ def backspace_boundary(context):
     print("Backspace stopped on empty preedit and resumed on a new press", flush=True)
 
 
-def panel_fonts(controller):
+def panel_fonts(bus, controller, process):
+    service = dbus.Interface(bus.get_object(SERVICE, "/wanxiang_ime", introspect=False),
+                             "org.fcitx.Fcitx.WanxiangIme1")
     uri = "fcitx://config/addon/wanxiang-ime"
     saved = controller.GetConfig(uri)[0]
     for family, size in (("DejaVu Sans", "24"), (saved["panel_font"], saved["panel_font_size"])):
         values = {"panel_font": family, "panel_font_size": size}
         controller.SetConfig(uri, dbus.Dictionary(values, signature="sv", variant_level=1))
+        # SetConfig restarts Rime. Wait before restoring the font or sending keys.
+        prepare_schema(service, "wanxiang-ime", "wanxiang", process)
         actual = controller.GetConfig(uri)[0]
         assert all(actual[key] == value for key, value in values.items())
         assert actual["panel_mode"] == saved["panel_mode"]
@@ -464,7 +472,7 @@ def check(prefix, addon_dir, root, log, standalone, panel):
                      "org.fcitx.Fcitx.WanxiangIme1", "wanxiang", menus, commits)
         backspace_boundary(context)
         if panel:
-            panel_fonts(controller)
+            panel_fonts(bus, controller, process)
             panel_selection(context, menus, commits, process)
         runtime_settings(bus, context, menus, process)
 
