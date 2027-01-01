@@ -11,7 +11,8 @@ data class SyncRecord(
     val remoteEtag: String? = null,
     val remoteModified: Long = 0L,
     /** SHA-256 of the local content at the last sync; `null` for records written by older builds. */
-    val localSha256: String? = null
+    val localSha256: String? = null,
+    val remoteSize: Long? = null
 )
 
 data class LocalSnapshot(
@@ -44,7 +45,7 @@ data class SyncPlanItem(val path: String, val action: SyncAction)
  * the last successful sync. Pure so it can be unit tested without Android.
  *
  * Local changes are decided by content hash when both sides know it: Rime rewrites its
- * `*.userdb.txt` snapshots on every `sync_user_data`, which bumps the mtime even when nothing
+ * `*.userdb.tsv` snapshots on every `sync_user_data`, which bumps the mtime even when nothing
  * was typed. Hashing keeps that from turning into a pointless upload on every run.
  */
 object WebDavSyncPlanner {
@@ -71,7 +72,8 @@ object WebDavSyncPlanner {
                     }
                     val remoteChanged = record == null ||
                         remoteFile.etag != record.remoteEtag ||
-                        remoteFile.lastModified != record.remoteModified
+                        remoteFile.lastModified != record.remoteModified ||
+                        (record.remoteSize != null && remoteFile.size != record.remoteSize)
                     when {
                         localChanged && remoteChanged ->
                             if (localFile.lastModified >= remoteFile.lastModified) {

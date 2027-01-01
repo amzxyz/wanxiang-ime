@@ -113,7 +113,7 @@ class WebDavClient(
         val builder = Request.Builder().url(url)
         when {
             precondition.requireMissing -> builder.header("If-None-Match", "*")
-            !precondition.expectedEtag.isNullOrBlank() ->
+            !precondition.expectedEtag.isNullOrBlank() && !precondition.expectedEtag.startsWith("W/") ->
                 builder.header("If-Match", precondition.expectedEtag)
             precondition.expectedLastModified > 0L -> builder.header(
                 "If-Unmodified-Since",
@@ -127,9 +127,23 @@ class WebDavClient(
         }
     }
 
-    fun download(relativePath: String, target: File, trustedRoot: File) {
+    fun download(
+        relativePath: String,
+        target: File,
+        trustedRoot: File,
+        observed: RemoteSnapshot? = null,
+        verifyOnly: Boolean = false,
+        beforePublish: () -> Unit = {}
+    ) {
         val url = config.fileUrl(relativePath)
-        val request = authorized(Request.Builder().url(url).get())
+        val builder = Request.Builder().url(url).get()
+        val tag = observed?.etag
+        if (!tag.isNullOrBlank() && !tag.startsWith("W/")) {
+            builder.header("If-Match", tag)
+        } else if (observed != null && observed.lastModified > 0L) {
+            builder.header("If-Unmodified-Since", formatHttpDate(observed.lastModified))
+        }
+        val request = authorized(builder)
         client.newCall(request).execute().use { response ->
             if (response.code !in 200..299) throw failure("GET", url, response.code, response.message)
             val body = response.body ?: throw WebDavException(response.code, "GET $url returned no body")
@@ -137,11 +151,29 @@ class WebDavClient(
             // atomic replacement succeeds. The root is also checked by the engine before this
             // call, then used here to reject redirected paths and unsafe temporary files.
             // A login page or other non-snapshot body fails here, before the replacement.
+            if (verifyOnly) {
+                fun digest(input: java.io.InputStream): ByteArray = input.use {
+                    val hash = java.security.MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val n = it.read(buffer)
+                        if (n < 0) break
+                        hash.update(buffer, 0, n)
+                    }
+                    hash.digest()
+                }
+                check(target.isFile && digest(body.byteStream()).contentEquals(digest(target.inputStream()))) {
+                    "远端已有同一同步 ID 的不同快照，请为每台设备设置不同的 ID"
+                }
+                beforePublish()
+                return
+            }
             FileUtil.writeAtomically(target, trustedRoot) { output ->
                 body.byteStream().use { input ->
                     output.write(RimeUserDictionaryFiles.readSnapshotHeader(input))
                     input.copyTo(output)
                 }
+                beforePublish()
             }
         }
     }

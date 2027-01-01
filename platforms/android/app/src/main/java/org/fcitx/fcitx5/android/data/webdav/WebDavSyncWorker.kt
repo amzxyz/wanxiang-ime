@@ -8,7 +8,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.File
 import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -64,11 +63,12 @@ class WebDavSyncWorker(context: Context, parameters: WorkerParameters) :
 
             // Ask the active Rime engine to write its snapshots first, then mirror the exact
             // sync root it reports (including every installation ID directory below it).
-            val syncDir = synchronizeRime(manual, whenIdle = !manual || runAttemptCount > 0)
+            val target = synchronizeRime(manual, whenIdle = !manual || runAttemptCount > 0)
+            val syncDir = target?.root
             runCatching { setProgress(workDataOf(PROGRESS_PHASE to PHASE_MIRROR)) }
             if (manual) runCatching { setForeground(foregroundInfo(0, 0, "")) }
 
-            if (syncDir == null || (!syncDir.isDirectory && !syncDir.mkdirs()) || !syncDir.isDirectory) {
+            if (target == null || syncDir == null || (!syncDir.isDirectory && !syncDir.mkdirs()) || !syncDir.isDirectory) {
                 return@coroutineScope reportFailure(
                     preferences,
                     manual,
@@ -105,6 +105,7 @@ class WebDavSyncWorker(context: Context, parameters: WorkerParameters) :
                     val engine = WebDavSyncEngine(
                         config = config,
                         localDir = syncDir,
+                        syncId = target.syncId,
                         stateStore = WebDavSyncStateStore(
                             WebDavSyncStateStore.fileForTarget(context.filesDir, config)
                         )
@@ -118,7 +119,7 @@ class WebDavSyncWorker(context: Context, parameters: WorkerParameters) :
                     "WebDAV sync: %d uploaded, %d downloaded, %d conflicts, %d failures",
                     outcome.uploaded, outcome.downloaded, outcome.conflicts.size, outcome.failures.size
                 )
-                if (outcome.downloaded > 0 && synchronizeRime(manual, whenIdle = true) != syncDir) {
+                if (outcome.downloaded > 0 && synchronizeRime(manual, whenIdle = true) != target) {
                     return@coroutineScope reportFailure(
                         preferences,
                         manual,
@@ -197,7 +198,7 @@ class WebDavSyncWorker(context: Context, parameters: WorkerParameters) :
             }
         }
 
-    private suspend fun synchronizeRime(manual: Boolean, whenIdle: Boolean): File? {
+    private suspend fun synchronizeRime(manual: Boolean, whenIdle: Boolean): WebDavRimeSync.Target? {
         runCatching { setProgress(workDataOf(PROGRESS_PHASE to PHASE_RIME)) }
         if (manual) runCatching { setForeground(rimeForegroundInfo()) }
         return WebDavRimeSync.syncUserData(whenIdle)

@@ -21,7 +21,9 @@ object WebDavRimeSync {
     private const val CLIENT_PREFIX = "webdav-rime-sync"
     private const val TIMEOUT_MS = 120_000L
 
-    suspend fun syncUserData(whenIdle: Boolean): File? {
+    data class Target(val root: File, val syncId: String)
+
+    suspend fun syncUserData(whenIdle: Boolean): Target? {
         val clientName = "$CLIENT_PREFIX-${UUID.randomUUID()}"
         val connection = try {
             FcitxDaemon.connect(clientName)
@@ -32,12 +34,18 @@ object WebDavRimeSync {
         }
         return try {
             val directory = withTimeoutOrNull(TIMEOUT_MS) {
-                connection.runOnReady { synchronizeUserDataAndGetDirectory(whenIdle) }
+                connection.runOnReady {
+                    val path = synchronizeUserDataAndGetDirectory(whenIdle)
+                    val state = userDictionaryState()
+                    if (path.isNullOrBlank() || state == null || state.syncId.isBlank() ||
+                        state.syncRoot != File(path).canonicalFile
+                    ) null else Target(state.syncRoot, state.syncId)
+                }
             }
-            if (directory.isNullOrBlank()) {
+            if (directory == null) {
                 Timber.w("Rime user dictionary sync timed out")
             }
-            directory?.takeIf { it.isNotBlank() }?.let { File(it).absoluteFile }
+            directory
         } catch (e: CancellationException) {
             throw e
         } catch (e: RimeUserDataSyncDeferred) {

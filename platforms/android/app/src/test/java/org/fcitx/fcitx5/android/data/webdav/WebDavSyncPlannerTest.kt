@@ -86,6 +86,14 @@ class WebDavSyncPlannerTest {
     }
 
     @Test
+    fun changedRemoteLengthWithUnchangedDateAndTagDownloads() {
+        val local = mapOf("demo" to LocalSnapshot(10, 111, "hash"))
+        val remote = mapOf("demo" to RemoteSnapshot(11, 111, null))
+        val saved = mapOf("demo" to SyncRecord(10, 111, null, 111, "hash", 10))
+        assertEquals(SyncAction.DOWNLOAD, WebDavSyncPlanner.plan(local, remote, saved).single().action)
+    }
+
+    @Test
     fun planIsSortedByPath() {
         val local = mapOf("b.txt" to LocalSnapshot(1, 1), "a.txt" to LocalSnapshot(1, 1))
         val plan = WebDavSyncPlanner.plan(local, emptyMap(), noRecords)

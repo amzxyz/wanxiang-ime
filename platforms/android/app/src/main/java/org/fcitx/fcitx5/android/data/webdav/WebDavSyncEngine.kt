@@ -22,6 +22,7 @@ import java.io.File
 class WebDavSyncEngine(
     private val config: WebDavConfig,
     private val localDir: File,
+    private val syncId: String,
     private val stateStore: WebDavSyncStateStore,
     private val client: WebDavClient = WebDavClient(config)
 ) {
@@ -55,7 +56,6 @@ class WebDavSyncEngine(
         // Rime rewrites the same snapshots with a fresh mtime on every dictionary sync; keep the
         // recorded metadata current for files whose content is unchanged so the fallback path
         // stays accurate, and report how many files were skipped for that reason.
-        var unchanged = 0
         local.forEach { (path, snapshot) ->
             val record = records[path] ?: return@forEach
             if (snapshot.sha256 != null && record.localSha256 == snapshot.sha256) {
@@ -63,10 +63,10 @@ class WebDavSyncEngine(
                     localSize = snapshot.size,
                     localModified = snapshot.lastModified
                 )
-                unchanged++
             }
         }
         val plan = WebDavSyncPlanner.plan(local, remote, records)
+        var unchanged = (local.keys + remote.keys).size - plan.size
         var uploaded = 0
         var downloaded = 0
         val conflicts = mutableListOf<String>()
@@ -95,6 +95,7 @@ class WebDavSyncEngine(
                             localSize = localFile.length(),
                             localModified = localFile.lastModified(),
                             remoteEtag = stat?.etag,
+                            remoteSize = stat?.size,
                             remoteModified = stat?.lastModified ?: 0L,
                             localSha256 = local[path]?.sha256 ?: sha256Of(localFile)
                         )
@@ -104,21 +105,29 @@ class WebDavSyncEngine(
                     SyncAction.DOWNLOAD, SyncAction.CONFLICT_DOWNLOAD -> {
                         if (item.action == SyncAction.CONFLICT_DOWNLOAD) conflicts.add(path)
                         val target = resolveLocalPath(path)
-                        client.download(path, target, localDir)
                         val entry = remote[path]
-                        if (entry != null && entry.lastModified > 0) {
+                        val own = path.substringBefore('/') == syncId
+                        val previous = local[path]
+                        client.download(path, target, localDir, entry, verifyOnly = own) {
+                            check(if (previous == null) !target.exists() else
+                                previous.sha256 != null && previous.sha256 == sha256Of(target)
+                            ) { "本地快照已变化，请重试" }
+                        }
+                        if (!own && entry != null && entry.lastModified > 0) {
                             target.setLastModified(entry.lastModified)
                         }
                         records[path] = SyncRecord(
                             localSize = target.length(),
                             localModified = target.lastModified(),
                             remoteEtag = entry?.etag,
+                            remoteSize = entry?.size,
                             remoteModified = entry?.lastModified ?: 0L,
                             localSha256 = sha256Of(target)
                         )
-                        downloaded++
+                        if (own) unchanged++ else downloaded++
                     }
                 }
+                stateStore.save(records)
             } catch (e: CancellationException) {
                 stateStore.save(records)
                 throw e
