@@ -1,6 +1,7 @@
 #pragma once
 #include "InlineFontPreview.h"
 #include <PanelPalette.h>
+#include <PanelControlGlyph.h>
 #include <WanxiangBehavior.h>
 
 namespace weasel::theme_preview {
@@ -156,24 +157,14 @@ class Gallery {
     const float rail = w-tools;
     line(rail, vertical ? cy-toolStep*1.4f : y+9, rail,
          vertical ? cy+toolStep*1.4f : h-9, (s.candidate_text_color & 0xffffffu) | 0x26000000u);
+    constexpr PanelCommand actions[] = {PanelCommand::Previous, PanelCommand::Next,
+                                        PanelCommand::Emoji, PanelCommand::Expand};
     for (int i=0; i<4; ++i) {
       const float x = rail + (vertical ? tools*.5f : (i+.5f)*toolStep);
       const float z = cy + (vertical ? (i-1.5f)*toolStep : 0);
       const auto color = i ? static_cast<uint32_t>(s.text_color) :
                             (s.text_color & 0xffffffu) | 0x63000000u;
-      if (i == 2) {
-        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x,z),8,8),paint(color),1.6f);
-        for (float side : {-1.f, 1.f}) {
-          rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x+side*2.7f,z-2),1,1),paint(color));
-          line(x+side*3.5f,z+1.6f,x,z+3.6f,color,1.5f);
-        }
-      } else {
-        const float d = i ? 2.5f : -2.5f;
-        for (float side : {-1.f, 1.f}) {
-          if (i == 3) line(x+side*5,z-d,x,z+d,color,1.7f);
-          else line(x-d,z+side*5,x+d,z,color,1.7f);
-        }
-      }
+      panel::DrawControlGlyph(rt, paint(color), D2D1::Point2F(x, z), actions[i], 1.f);
     }
     if (SUCCEEDED(rt->EndDraw())) return true;
     target_.Reset();
