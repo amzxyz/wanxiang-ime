@@ -343,10 +343,11 @@ class WebDavForm final : public QWidget {
         auto watcher = new QFutureWatcher<QJsonObject>(this);
         setEnabled(false);
         status->setText(test ? tr("正在测试…") : tr("正在保存…"));
-        connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, test, now] {
+        connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, test, now, path = root] {
             auto response = watcher->result();
             watcher->deleteLater();
             setEnabled(true);
+            if (path != root) return;
             if (response.contains("error")) {
                 status->setText(response["error"].toString());
                 return;
@@ -443,7 +444,15 @@ class WebDavForm final : public QWidget {
             return;
         }
         root = directory.toUtf8();
-        password->clear();
+        // An empty or unreadable profile must not inherit another user's endpoint.
+        enabled->setChecked(false);
+        protocol->setCurrentIndex(0);
+        mode->setCurrentIndex(0);
+        interval->setValue(60);
+        time->setTime(QTime(9, 0));
+        for (auto *field : {host, folder, port, account, password}) field->clear();
+        status->clear();
+        history->hide();
         refreshSchedule();
         auto value = davCall(root, "load");
         if (value.contains("error")) {
