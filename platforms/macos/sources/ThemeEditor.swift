@@ -182,7 +182,7 @@ private final class SampleCanvas: NSView {
     sample.render(preedit: "", selection: .empty, candidates: words, comments: comments,
                   labels: panel.items.map(\.label), highlighted: 0,
                   reversed: theme.vertical && !theme.linear && theme.verticalLeftToRight, page: 0, lastPage: true,
-                  size: NSSize(width: 1200, height: .greatestFiniteMagnitude))
+                  size: NSSize(width: 1200, height: CGFloat.greatestFiniteMagnitude))
     let rect = sample.contentRect
     let inline = theme.inlinePreedit && !theme.vertical
     let code = inline ? "" : "ub"
