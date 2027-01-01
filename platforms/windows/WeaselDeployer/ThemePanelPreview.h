@@ -46,7 +46,9 @@ class Gallery {
     const float gap = (std::clamp)(static_cast<float>(s.candidate_spacing), 4.f, 48.f);
     const float textHeight = (std::max)({em, label, comment}) * 1.4f;
     const float row = textHeight + (vertical ? gap : 16.f);
-    const float header = (std::max)(28.f, aux * 1.6f);
+    const float header = embedded ? (std::max)(28.f, aux * 1.6f)
+                                  : (std::max)(23.f, aux * 1.4f + 4.f);
+    const float capTop = embedded ? 0.f : (std::max)(5.f, (34.f - header) * .5f);
     const float code = 2.4f * aux;
     const float capsule = (large || vertical ? 10.6f : 8.6f) * aux;
     const float tools = vertical ? 42.f : (large ? 140.f : 108.f);
@@ -54,7 +56,7 @@ class Gallery {
     const float list = vertical ? (std::max)(static_cast<float>(s.min_width), cell + pad * 2)
                                 : count * cell + pad * 2;
     const float w = (std::max)(code + capsule + 5.f, list + tools);
-    const float y = header + (embedded ? 4.f : 1.f);
+    const float y = header + (embedded ? 4.f : 2 * capTop + 1.f);
     const float h = y + (vertical ? count : 1) * row + 6.f;
     const float width = static_cast<float>(rect.right - rect.left);
     const float height = static_cast<float>(rect.bottom - rect.top);
@@ -96,9 +98,9 @@ class Gallery {
     rt->FillRoundedRectangle(body, paint(s.back_color));
     if (s.border > 0) rt->DrawRoundedRectangle(body, paint(s.border_color));
     const auto colors = panel::CapsuleColors(s);
-    const float start = s.auxiliary_end ? w - capsule : code;
-    const float capRadius = embedded ? header / 2 : radius;
-    const auto cap = D2D1::RoundedRect(D2D1::RectF(start, 0, start + capsule, header),
+    const float start = s.auxiliary_end ? w - capsule - (embedded ? 0.f : 5.f) : code;
+    const float capRadius = header / 2;
+    const auto cap = D2D1::RoundedRect(D2D1::RectF(start, capTop, start + capsule, capTop + header),
                                        capRadius, capRadius);
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1LinearGradientBrush> gradient;
@@ -113,12 +115,13 @@ class Gallery {
       rt->FillRoundedRectangle(cap, brush.Get());
     }
     const uint32_t codeInk = embedded ? (0xff000000u | ink) : s.text_color;
-    text(L"ni", 0, 0, code, header, s.font_face, aux, codeInk);
+    text(L"ni", 0, capTop, code, header, s.font_face, aux, codeInk);
     if (embedded) line(code*.21f, header-3, code*.79f, header-3, codeInk);
-    const float mid = header / 2;
+    else line(10, y - 1, w - 10, y - 1, (s.candidate_text_color & 0xffffffu) | 0x20000000u);
+    const float mid = capTop + header / 2;
     for (float side : {-1.f, 1.f})
       line(start+9, mid+side*4, start+13, mid, colors.arrow, 1.8f);
-    text(large || vertical ? L"你好   你们   你说" : L"你好   你们", start+19, 0,
+    text(large || vertical ? L"你好   你们   你说" : L"你好   你们", start+19, capTop,
          capsule-23, header, s.font_face, aux, colors.ink);
     const wchar_t* words[] = {L"你", L"泥", L"拟", L"腻", L"逆"};
     const wchar_t* readings[] = {L"nǐ", L"ní", L"nǐ", L"nì", L"nì"};

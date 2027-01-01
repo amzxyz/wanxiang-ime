@@ -276,10 +276,22 @@ void WeaselPanel::_LayoutPanel(int available) {
   m_panelItems.clear();
   m_panelInfo.SetRectEmpty();
   m_inlineIndent = 0;
+  m_headerHeight = 0;
   m_verticalControls = false;
   const auto& p = m_ctx.panel;
-  if (!p.revision)
+  // A composition owns its header even when the engine has no panel
+  // snapshot. Transient status notifications must not switch a live list
+  // back to the legacy selection background.
+  const bool inlineMode = m_layout->IsInlinePreedit();
+  auto& preedit = m_layout->GetPreeditRect();
+  const bool encoding = !inlineMode && !m_ctx.preedit.empty() && !preedit.IsRectEmpty();
+  const bool compact = encoding && m_ctx.aux.empty() &&
+      (m_candidateCount || !m_layout->ShouldDisplayStatusIcon()) &&
+      (m_style.layout_type == UIStyle::LAYOUT_VERTICAL ||
+       m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL);
+  if (!p.revision && !compact)
     return;
+  const bool info = p.revision && p.has_info();
   auto& size = m_layout->GetContentSize();
   auto& bg = m_layout->GetContentRect();
   const int gap = MAX(2, DPI_SCALE(5));
@@ -292,15 +304,12 @@ void WeaselPanel::_LayoutPanel(int available) {
       m_pD2D->GetTextSize(text, text.size(), format, &extent);
     return extent;
   };
-  const bool inlineMode = m_layout->IsInlinePreedit();
-  const auto& preedit = m_layout->GetPreeditRect();
-  const bool encoding = !inlineMode && !m_ctx.preedit.empty() && !preedit.IsRectEmpty();
   const int limit = MAX(available - 2 * m_layout->offsetX - 2 * inset,
                         target * 4 + gap);
   const int contentLeft = bg.left + inset;
   int x = contentLeft;
   int top = encoding ? preedit.top : bg.top + gap;
-  const bool shelf = inlineMode && p.has_info() && m_ctx.aux.empty() &&
+  const bool shelf = inlineMode && info && m_ctx.aux.empty() &&
                      !m_preview_mode && m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
   const int stripGap = shelf ? StripGap(m_style, p, m_candidateCount,
                                         m_pD2D->m_dpiScaleLayout) : 0;
@@ -321,7 +330,7 @@ void WeaselPanel::_LayoutPanel(int available) {
   }
   // A clipped composition, a wrapped run or insufficient remaining space
   // gets a separate header instead of overlaying editing text.
-  if (encoding && x + 4 * target >= contentLeft + limit) {
+  if (encoding && info && x + (compact ? 2 : 4) * target >= contentLeft + limit) {
     x = contentLeft;
     top = preedit.bottom + gap;
   }
@@ -329,11 +338,27 @@ void WeaselPanel::_LayoutPanel(int available) {
   const bool sharedRow = encoding && top == preedit.top && m_candidateCount &&
                          m_ctx.aux.empty() && NOT_FULLSCREENLAYOUT(m_style) &&
                          m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
-  const int h = p.has_info() || sharedRow
-                    ? MAX(DPI_SCALE((encoding ? 36 : 28)), measure(L"字").cy + DPI_SCALE(6)) : 0;
-  if (encoding && top == preedit.top)
+  const int h = compact ? MAX(DPI_SCALE(23), measure(L"字").cy + DPI_SCALE(4))
+      : p.has_info() || sharedRow
+          ? MAX(DPI_SCALE((encoding ? 36 : 28)), measure(L"字").cy + DPI_SCALE(6)) : 0;
+  if (compact) {
+    const auto band = panel::CompactHeader(preedit.Height(), h, DPI_SCALE(34), gap,
+                                           top != preedit.top);
+    m_headerHeight = band.height;
+    top = bg.top + band.capsuleTop;
+    const int dy = bg.top + band.codeTop - preedit.top;
+    preedit.OffsetRect(0, dy);
+    if (!p.revision && m_candidateCount) {
+      for (auto* button : {&m_layout->GetPrepageRect(), &m_layout->GetNextpageRect()})
+        if (!button->IsRectEmpty()) button->OffsetRect(0, dy);
+    }
+    for (auto* part : {&m_layout->GetPreeditBeforeRect(), &m_layout->GetPreeditHiliteRect(),
+                       &m_layout->GetPreeditAfterRect()})
+      if (!part->IsRectEmpty()) part->OffsetRect(0, dy);
+  } else if (encoding && top == preedit.top) {
     top += MAX(0, (preedit.Height() - h) / 2);
-  if (p.has_info()) {
+  }
+  if (info) {
     const int right = contentLeft + limit;
     const auto add = [&](std::wstring text, int width, bool active = false,
                          size_t index = 0) {
@@ -368,13 +393,21 @@ void WeaselPanel::_LayoutPanel(int available) {
   }
   // When the panel itself draws the encoding, reserve the same line height
   // before the first auxiliary result arrives. No additional row is needed.
-  if (p.has_info() || sharedRow) {
+  if (compact && !m_candidateCount) {
+    // A tip such as an invalid date has no list or divider underneath.
+    const int bottom = bg.top + m_headerHeight;
+    size.cy += bottom - bg.bottom;
+    bg.bottom = bottom;
+  } else if (compact || info || sharedRow) {
     const int rowBottom = top + h + gap;
     const int original = m_candidateCount ? m_layout->GetCandidateRect(0).top
                                          : bg.bottom - gap;
     // Keep the original candidate padding below the shared baseline.
-    const int shift = shelf && m_candidateCount
-                          ? h + stripGap : MAX(0, rowBottom - original);
+    // Replace the old preedit spacing, which can be taller than the band.
+    const int shift = compact
+        ? bg.top + m_headerHeight + MAX(m_layout->real_margin_y,
+                                       DPI_SCALE(m_style.hilite_padding_y) + DPI_SCALE(3)) - original
+        : shelf && m_candidateCount ? h + stripGap : MAX(0, rowBottom - original);
     if (shift) {
       for (int i = 0; i < m_candidateCount; ++i) {
         m_layout->GetCandidateRect(i).OffsetRect(0, shift);
@@ -387,6 +420,7 @@ void WeaselPanel::_LayoutPanel(int available) {
       size.cy += shift;
     }
   }
+  if (!p.revision) return;  // no panel actions or extra toolbar width
   // A tall list needs only one column for the controls. A short list
   // keeps the horizontal strip instead of adding empty rows.
   m_verticalControls = m_candidateCount > 1 && !p.expanded &&
@@ -426,7 +460,10 @@ void WeaselPanel::_LayoutPanel(int available) {
     for (auto& part : m_panelItems)
       part.rect.OffsetRect(dx, 0);
     m_panelInfo.left += dx;
-    m_panelInfo.right = stripGap ? m_panelInfo.right + dx + inset : bg.right;
+    if (compact)
+      m_panelInfo.right += dx;
+    else
+      m_panelInfo.right = stripGap ? m_panelInfo.right + dx + inset : bg.right;
     if (!m_candidateCount && shelf) {
       size.cy += m_panelInfo.bottom - bg.bottom;
       bg.bottom = m_panelInfo.bottom;
@@ -487,10 +524,17 @@ void WeaselPanel::_LayoutPanel(int available) {
 }
 
 void WeaselPanel::_DrawPanel() {
-  if (m_panelItems.empty())
-    return;
   ID2D1RenderTarget* dc = m_pD2D->dc.Get();
   const auto& p = m_ctx.panel;
+  if (m_headerHeight && m_candidateCount) {
+    const auto& box = m_layout->GetContentRect();
+    const float pad = static_cast<float>(DPI_SCALE(10));
+    const float y = m_istorepos ? box.bottom - m_headerHeight + .5f
+                               : box.top + m_headerHeight - .5f;
+    m_pD2D->SetBrushColor((m_style.candidate_text_color & 0xffffffu) | 0x20000000u);
+    dc->DrawLine({box.left + pad, y}, {box.right - pad, y}, m_pD2D->m_pBrush.Get(), 1.f);
+  }
+  if (m_panelItems.empty()) return;
   const auto palette = panel::CapsuleColors(m_style, !m_panelInfo.IsRectEmpty());
   const auto accent = palette.accent;
   const auto stripInk = palette.ink;
@@ -848,6 +892,22 @@ void WeaselPanel::Refresh() {
     if (m_pD2D->swapChain)  // only reinit window resources if attached
       m_pD2D->InitDirect2D();
   }
+  // Measure and paint the composition with the same compact font.
+  // Keep character wrapping for long codes and restore normal size for notices.
+  if ((m_style.layout_type == UIStyle::LAYOUT_VERTICAL ||
+       m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL) && m_pD2D->pPreeditFormat) {
+    const int points = m_style.font_point;
+    const bool code = !(m_style.inline_preedit && (m_style.client_caps & INLINE_PREEDIT_CAPABLE)) &&
+                      !m_ctx.preedit.empty() && m_ctx.aux.empty() &&
+                      (m_candidateCount || m_status.composing);
+    const int size = code ? MIN(points, MAX(10, (points * 4 + 2) / 5)) : points;
+    auto& format = m_pD2D->pPreeditFormat;
+    if (format->GetFontSize() != size * m_pD2D->m_dpiScaleFontPoint) {
+      auto next = m_pD2D->GetOrCreateTextFormat(m_style.font_face, size,
+                                                 format->GetWordWrapping());
+      if (next) format = next;
+    }
+  }
   _CreateLayout();
   int available = GetSystemMetrics(SM_CXSCREEN);
   if ((m_ctx.panel.revision || m_candidateCount) && !m_preview_mode &&
@@ -979,7 +1039,13 @@ void WeaselPanel::_UpdateOffsetY(CRect& arc, CRect& prc) {
                    ? prc.Height() + DPI_SCALE(m_style.spacing)
                    : 0);
     m_offsety_panel = 0;
-    if (m_candidateCount && !m_panelInfo.IsRectEmpty()) {
+    if (m_headerHeight && m_candidateCount) {
+      const auto& box = m_layout->GetContentRect();
+      m_offsety_preedit = m_offsety_panel = box.Height() - m_headerHeight;
+      // Mirror the actual gap above the first row, including its highlight
+      // padding. A theme can have a smaller outer margin than this gap.
+      base_gap = rects.front().top - box.top - (box.bottom - rects.back().bottom);
+    } else if (m_candidateCount && !m_panelInfo.IsRectEmpty()) {
       const bool encoding = !m_layout->IsInlinePreedit() && !m_ctx.preedit.empty();
       const int headerTop = encoding ? MIN(prc.top, m_panelInfo.top) : m_panelInfo.top;
       const int headerBottom = encoding ? MAX(prc.bottom, m_panelInfo.bottom) : m_panelInfo.bottom;
@@ -1038,7 +1104,7 @@ void WeaselPanel::DoPaint() {
     if (m_candidateCount) {
       _DrawCandidates();
     }
-    if (m_layout->ShouldDisplayStatusIcon()) {
+    if (!m_headerHeight && m_layout->ShouldDisplayStatusIcon()) {
       ComPtr<ID2D1Bitmap1> pBitmap;
       LoadModeOverride(m_current_ascii_icon, m_style.current_ascii_icon,
                        m_customAscii);
@@ -1129,15 +1195,25 @@ bool WeaselPanel::_DrawPreedit(const Text& text, bool isPreedit) {
                  pTextFormat);
       }
       if (!rc_hi.IsRectNull()) {
-        // zzz[yyy]
-        CRect rc_hib = rc_hi;
-        rc_hib.InflateRect(padx, pady);
-        const IsToRoundStruct& roundInfo = m_layout->GetTextRoundInfo();
-        _HighlightRect(rc_hib, DPI_SCALE(m_style.round_corner),
-                       DPI_SCALE(m_style.border), m_style.hilited_back_color,
-                       m_style.hilited_shadow_color, 0, roundInfo);
-        _TextOut(rc_hi, hilited_str, hilited_str.length(),
-                 m_style.hilited_text_color, pTextFormat);
+        if (isPreedit && m_headerHeight) {
+          // A full-run selection is already identified by the header. Keep
+          // a thin underline only for an actual segment inside the run.
+          _TextOut(rc_hi, hilited_str, hilited_str.length(), m_style.text_color, pTextFormat);
+          if (range.start > 0 || range.end < static_cast<int>(t.size())) {
+            const float y = rc_hi.bottom - .5f;
+            m_pD2D->dc->DrawLine({static_cast<float>(rc_hi.left), y},
+                {static_cast<float>(rc_hi.right), y}, m_pD2D->m_pBrush.Get(), 1.f);
+          }
+        } else {
+          CRect rc_hib = rc_hi;
+          rc_hib.InflateRect(padx, pady);
+          const IsToRoundStruct& roundInfo = m_layout->GetTextRoundInfo();
+          _HighlightRect(rc_hib, DPI_SCALE(m_style.round_corner),
+                         DPI_SCALE(m_style.border), m_style.hilited_back_color,
+                         m_style.hilited_shadow_color, 0, roundInfo);
+          _TextOut(rc_hi, hilited_str, hilited_str.length(),
+                   m_style.hilited_text_color, pTextFormat);
+        }
       }
       if (range.end < static_cast<int>(t.length()) && !rc_after.IsRectNull()) {
         // zzz[yyy]xxx

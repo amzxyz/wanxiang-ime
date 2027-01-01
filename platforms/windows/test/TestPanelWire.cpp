@@ -49,6 +49,22 @@ int main() {
   static_assert(panel::AuxiliaryPoints(18) == 12);
   static_assert(panel::AuxiliaryPoints(22) == 15);
   static_assert(panel::AuxiliaryPoints(6) <= 6);
+  constexpr auto narrow = panel::CompactHeader(21, 23, 34, 5, false);
+  static_assert(narrow.height == 34 && narrow.codeTop == 6 && narrow.capsuleTop == 5);
+  for (int dpi : {96, 120, 144, 168, 192, 288}) {
+    const int pad = 5 * dpi / 96;
+    for (int code : {16, 24, 48, 96}) {
+      const int text = code * dpi / 96, cap = 23 * dpi / 96;
+      for (bool stacked : {false, true}) {
+        const auto band = panel::CompactHeader(text, cap, 34 * dpi / 96, pad, stacked);
+        assert(band.codeTop >= pad && band.capsuleTop >= pad);
+        assert(band.height >= band.codeTop + text + pad);
+        assert(band.height >= band.capsuleTop + cap + pad);
+        if (stacked) assert(band.capsuleTop >= band.codeTop + text + pad);
+        else assert(std::abs(2 * (band.codeTop - band.capsuleTop) + text - cap) <= 1);
+      }
+    }
+  }
   struct Bounds { long left, top, right, bottom; };
   for (int dpi : {96, 120, 144, 168, 192, 288}) {
     const int header = 27 * dpi / 96;

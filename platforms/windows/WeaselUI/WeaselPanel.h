@@ -133,6 +133,7 @@ class WeaselPanel {
   // An empty shelf means that the ordinary rectangular window owns all rows.
   CRect m_shelf{0, 0, 0, 0}, m_body{0, 0, 0, 0};
   int m_inlineIndent = 0, m_bodyRadius = 0;
+  int m_headerHeight = 0;  // non-inline band, including the divider
   bool m_verticalControls = false;
   bool _SetInlineShape(bool attach);
   int _DetachedShift() const;

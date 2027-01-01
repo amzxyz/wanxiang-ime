@@ -2773,8 +2773,9 @@ class SettingsCenter {
       weasel::font_settings::Apply(fonts, style, decode);
       weasel::behavior::Apply(behavior, style, decode);
       weasel::behavior::NormalizeLayout(style);
-      if (style.layout_type == weasel::UIStyle::LAYOUT_VERTICAL)
-        style.min_width = weasel::behavior::VerticalMinWidth(behavior, style.font_point);
+      // Gallery reads this only for vertical samples, including a temporary
+      // vertical preview when the user's active layout is horizontal.
+      style.min_width = weasel::behavior::VerticalMinWidth(behavior, style.font_point);
       themes_.push_back({std::move(info), std::move(style)});
     }
   }
@@ -3658,12 +3659,22 @@ class SettingsCenter {
     const size_t active = SelectedTheme();
     const auto& sample = themes_[active < themes_.size() ? active : 0].style;
     const bool vertical = weasel::theme_preview::Vertical(sample);
-    Label(vertical ? L"竖排预览" : L"横排预览", kMargin, y, width, 24, false, true);
-    y += 28;
     if (active < themes_.size()) {
+      Label(L"选中主题预览", kMargin, y + 4, width - 148, 26, false, true);
+      const auto direction = [&](bool upright, const wchar_t* caption, int x) {
+        const bool selected = preview_vertical_ == upright;
+        PageButton(caption, x, y, 64, 30, [this, upright] {
+          if (preview_vertical_ == upright) return;
+          preview_vertical_ = upright;
+          BuildPage();
+        }, selected ? ButtonKind::Primary : ButtonKind::Normal);
+      };
+      direction(false, L"横排", kMargin + width - 134);
+      direction(true, L"竖排", kMargin + width - 64);
+      y += 38;
       HWND preview = Button(page_hwnd_, L"", ButtonKind::Preview, [] {}, Page::Theme, active);
       SetWindowLongPtrW(preview, GWL_STYLE, GetWindowLongPtrW(preview, GWL_STYLE) & ~WS_TABSTOP);
-      const int height = vertical ? 288 : 120;
+      const int height = preview_vertical_ ? 288 : 120;
       Add(preview, kMargin, y, width, height);
       y += height + 14;
     }
@@ -5648,7 +5659,13 @@ class SettingsCenter {
     if (index >= themes_.size()) return;
     const auto& theme = themes_[index];
     const bool selected = index == SelectedTheme();
-    const auto& style = theme.style;
+    // Only the large sample follows the temporary switch. Cards retain
+    // the user's actual layout, and no change is written to the theme.
+    auto style = theme.style;
+    if (preview) {
+      style.layout_type = preview_vertical_ ? weasel::UIStyle::LAYOUT_VERTICAL
+                                           : weasel::UIStyle::LAYOUT_HORIZONTAL;
+    }
     Fill(dc, rect, palette_.canvas);
     Rounded(dc, rect, palette_.surface, selected || focus ? palette_.accent : palette_.border, Px(12));
     RECT sample = rect;
@@ -6243,6 +6260,7 @@ class SettingsCenter {
        app_custom_list_ = nullptr, app_custom_add_ = nullptr, app_custom_remove_ = nullptr;
   std::vector<std::string> app_custom_keys_;
   std::map<std::string, HWND> app_option_controls_;
+  bool preview_vertical_ = false;
   weasel::theme_preview::Gallery gallery_;
   std::vector<ThemeChoice> themes_;
   weasel::font_settings::Values font_original_, font_draft_;

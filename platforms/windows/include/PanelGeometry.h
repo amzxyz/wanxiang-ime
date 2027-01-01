@@ -11,6 +11,20 @@ constexpr int AuxiliaryPoints(int main) {
   return (std::min)(main, (std::max)(8, (main * 2 + 1) / 3));
 }
 
+// A non-inline composition and its capsule share one band. Measure both
+// before positioning either, including when only the composition is present.
+struct HeaderBand {
+  int height, codeTop, capsuleTop;
+};
+constexpr HeaderBand CompactHeader(int code, int capsule, int minimum,
+                                   int padding, bool stacked) {
+  const int content = stacked ? code + padding + capsule : (std::max)(code, capsule);
+  const int height = (std::max)(minimum, content + 2 * padding);
+  const int first = (height - content) / 2;
+  return {height, stacked ? first : (height - code) / 2,
+          stacked ? first + code + padding : (height - capsule) / 2};
+}
+
 // Only translate the group. Never stretch the gaps or change target widths.
 constexpr int TailShift(bool compact, int right, int contentEnd) {
   return compact ? (std::max)(0, right - contentEnd) : 0;
