@@ -41,7 +41,8 @@ concurrency:
 jobs:
   package:
     name: Universal 安装包
-    runs-on: macos-15
+    # Keep the release build image pinned while exercising newer Apple Silicon runners on dev.
+    runs-on: ${{ github.ref == 'refs/heads/dev' && !inputs.source_sha && 'macos-26' || 'macos-15' }}
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
