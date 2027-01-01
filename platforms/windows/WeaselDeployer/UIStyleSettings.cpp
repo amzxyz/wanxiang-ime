@@ -3,6 +3,7 @@
 #include <RimeWithWeasel.h>
 #include <WeaselStyleColor.h>
 #include "UIStyleSettings.h"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <filesystem>
@@ -111,6 +112,21 @@ bool UIStyleSettings::GetPresetColorSchemes(
     result->push_back(info);
   }
   rime->config_end(&preset);
+  // Compiled maps do not retain the order of the bundled YAML. Move only
+  // listed presets forward, preserving the order of all other entries.
+  const auto order = weasel::theme::Member(bundled, "wanxiang_preset_order");
+  if (order.IsSequence()) {
+    auto slot = result->begin();
+    for (const auto& key : order) {
+      if (!key.IsScalar()) continue;
+      const auto pos = std::find_if(slot, result->end(), [&](const auto& item) {
+        return !item.custom && item.color_scheme_id == key.Scalar();
+      });
+      if (pos == result->end()) continue;
+      std::rotate(slot, pos, pos + 1);
+      ++slot;
+    }
+  }
   return true;
 }
 
