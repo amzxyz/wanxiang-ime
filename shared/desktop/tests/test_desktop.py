@@ -178,6 +178,13 @@ class Dav(BaseHTTPRequestHandler):
                      f"<d:getlastmodified>Tue, 15 Nov 1994 12:45:26 GMT</d:getlastmodified>"
                      f"<d:getcontentlength>{len(self.files.get(p, b''))}</d:getcontentlength></d:prop>"
                      "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
+        if Dav.fault == "split":
+            body = body.replace("<d:propstat>", "<d:propstat><d:prop><d:getetag/></d:prop>"
+                                "<d:status>HTTP/1.1 404 Not Found</d:status></d:propstat><d:propstat>")
+            body = body.replace("<d:getetag>", "</d:prop><d:status>HTTP/1.1 200 OK</d:status>"
+                                "</d:propstat><d:propstat><d:prop><d:getetag>")
+        if Dav.fault == "denied":
+            body = body.replace("200 OK", "403 Forbidden")
         self.reply(207, (body + "</d:multistatus>").encode())
 
     def do_MKCOL(self):
@@ -233,6 +240,11 @@ def sync(root):
         assert "/home/nonexistent/" not in Dav.folders
         assert all(method == "PROPFIND" for method, _ in Dav.requests)
         run("test", config)
+        Dav.fault = "split"
+        run("test", config)
+        Dav.fault = "denied"
+        run("test", config, fail=True)
+        Dav.fault = None
         assert run("load") == {}
         run("save", config)
         assert "password" not in run("load")
@@ -263,6 +275,13 @@ def sync(root):
         assert not (local / "phone/private.txt").exists()
         assert run("sync") == outcome()
         assert all("private" not in p for _, p in Dav.requests)
+        Dav.fault = "split"
+        Dav.requests.clear()
+        assert run("sync") == outcome()
+        assert all(method == "PROPFIND" for method, _ in Dav.requests)
+        Dav.fault = "denied"
+        run("sync", fail=True)
+        Dav.fault = None
         (local / "desktop/zc.userdb.tsv").write_bytes(backup + b"\n")
         assert run("sync")["uploaded"] == 1
         # A missing peer copy is repaired in either direction without propagating deletes.

@@ -14,6 +14,7 @@
 #include <strings.h>
 #include <regex>
 #include <set>
+#include <sstream>
 
 namespace wanxiang {
 namespace {
@@ -229,21 +230,37 @@ struct Client {
             auto href = RelativePath(path, value(child(p, "href")));
             if (!href || href->size() > 1)
                 continue;
-            auto prop = child(child(p, "propstat"), "prop");
-            if (!prop)
+            if (!href->empty() && !safeName(href->front()))
                 continue;
-            bool folder = child(child(prop, "resourcetype"), "collection") != nullptr;
+            Entry file{false, {}, {}};
+            string size;
+            bool readable = false;
+            for (auto group = p->children; group; group = group->next) {
+                if (!xmlStrEqual(group->name, BAD_CAST "propstat"))
+                    continue;
+                std::istringstream status(value(child(group, "status")));
+                string protocol, code;
+                auto prop = child(group, "prop");
+                if (!prop || !(status >> protocol >> code) || code != "200")
+                    continue;
+                readable = true;
+                if (child(child(prop, "resourcetype"), "collection"))
+                    file.folder = true;
+                if (auto tag = child(prop, "getetag"))
+                    file.tag = value(tag);
+                if (auto date = child(prop, "getlastmodified"))
+                    file.date = value(date);
+                if (auto length = child(prop, "getcontentlength"))
+                    size = value(length);
+            }
+            check(readable, "无法读取 WebDAV 资源属性，请检查访问权限");
             if (href->empty()) {
-                self = folder;
+                self = file.folder;
                 continue;
             }
             auto name = href->front();
-            if (!safeName(name))
-                continue;
-            Entry file{folder, value(child(prop, "getetag")), value(child(prop, "getlastmodified"))};
             if (!file.date.empty() && file.date.find_first_of("\r\n") == string::npos)
                 file.modified = std::max<int64_t>(0, curl_getdate(file.date.c_str(), nullptr));
-            auto size = value(child(prop, "getcontentlength"));
             int64_t bytes = 0;
             if (!size.empty() && std::from_chars(size.data(), size.data() + size.size(), bytes).ec == std::errc{} && bytes >= 0)
                 file.size = bytes;
