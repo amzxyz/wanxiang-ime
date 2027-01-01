@@ -1406,10 +1406,20 @@ private:
         }
         auto *layout = new SettingCombo;
         layout->addItems({tr("跟随经典界面"), tr("横排"), tr("竖排")});
+        QComboBox *mode = nullptr, *alignment = nullptr;
+        for (const auto &entry : generalControls_) {
+            if (entry.control.setting.id == QStringLiteral("PreeditMode")) mode = entry.control.select;
+            if (entry.control.setting.id == QStringLiteral("auxiliary_alignment")) alignment = entry.control.select;
+        }
+        auto *encoding = new SettingCombo;
+        encoding->addItems({tr("跟随预编辑"), tr("嵌入"), tr("非嵌入")});
+        encoding->setAccessibleName(tr("预览编码位置"));
+        encoding->setToolTip(tr("仅用于预览。实际编码位置由预编辑设置和应用决定。"));
         auto *applyLayout = new QPushButton(tr("应用排列到经典界面"));
         applyLayout->setEnabled(false);
         auto *row = new QHBoxLayout;
         row->addWidget(layout, 1);
+        row->addWidget(encoding, 1);
         row->addWidget(applyLayout);
         body->addLayout(row);
         const auto uri = QStringLiteral("fcitx://config/addon/classicui");
@@ -1454,12 +1464,15 @@ private:
                 });
             });
         });
+        auto *marked = new QLabel(QStringLiteral("<u>ub</u>"));
+        marked->setAlignment(Qt::AlignCenter);
+        body->addWidget(marked);
         auto *sample = new QLabel;
         sample->setTextFormat(Qt::RichText);
         sample->setAlignment(Qt::AlignCenter);
         sample->setMinimumHeight(76);
         body->addWidget(sample);
-        const auto preview = [themes, sample, layout, applyLayout] {
+        const auto preview = [themes, sample, layout, applyLayout, mode, alignment, encoding, marked] {
             applyLayout->setEnabled(layout->currentIndex() != 0);
             const bool vertical = layout->currentIndex() == 2 ||
                 (layout->currentIndex() == 0 && layout->currentData().toBool());
@@ -1469,12 +1482,24 @@ private:
             };
             sample->setStyleSheet(QStringLiteral("background:%1;color:%2;border-radius:9px;")
                 .arg(color("Background/Color"), color("NormalColor")));
-            sample->setText(QStringLiteral("<span style='color:%1'>ub　›　设备　上班　✋</span>"
-                "<br><span style='background-color:%2;color:%3'>&nbsp;1 手&nbsp;</span>"
-                "%4<span>2 收</span>%4<span>3 首</span>%4<span>4 受</span>%4<span>5 守</span>").arg(color("CandidateLabelColor"),
-                    color("HighlightBackgroundColor"), color("HighlightCandidateColor"),
-                    vertical ? QStringLiteral("<br>") : QStringLiteral("　")));
+            const bool embedded = encoding->currentIndex() == 1 ||
+                (encoding->currentIndex() == 0 && (!mode || mode->currentData().toString() != QStringLiteral("Do not show")));
+            const bool below = !alignment || alignment->currentData().toString() == QStringLiteral("end");
+            const auto auxiliary = QStringLiteral("<span style='color:%1'>›　设备　上班　✋</span>")
+                .arg(color("CandidateLabelColor"));
+            const auto candidates = QStringLiteral("<span style='background-color:%1;color:%2'>&nbsp;1 手&nbsp;</span>"
+                "%3<span>2 收</span>%3<span>3 首</span>%3<span>4 受</span>%3<span>5 守</span>")
+                .arg(color("HighlightBackgroundColor"), color("HighlightCandidateColor"),
+                     vertical ? QStringLiteral("<br>") : QStringLiteral("　"));
+            marked->setVisible(embedded);
+            const auto code = embedded ? QString() : below ? QStringLiteral("ub<br>") : QStringLiteral("ub　");
+            sample->setText(code + (below ? candidates + QStringLiteral("<br>") + auxiliary
+                                         : auxiliary + QStringLiteral("<br>") + candidates));
         };
+        connect(encoding, &QComboBox::currentIndexChanged, sample, preview);
+        if (mode) connect(mode, &QComboBox::currentIndexChanged, sample, preview);
+        if (alignment) connect(alignment, &QComboBox::currentIndexChanged, sample, preview);
+        connect(restoreGeneral_, &QPushButton::clicked, sample, preview);
         connect(themes, &QComboBox::currentIndexChanged, sample, preview);
         connect(layout, &QComboBox::currentIndexChanged, sample, preview);
         connect(layout->model(), &QAbstractItemModel::dataChanged, sample, preview);
