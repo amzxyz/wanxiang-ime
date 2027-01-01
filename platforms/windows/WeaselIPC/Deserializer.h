@@ -4,14 +4,22 @@
 
 namespace weasel {
 
+// This runs inside every host application, so a bad or newer payload must not
+// interrupt the user. Keep the previous value and only leave a debug trace.
 template <typename T>
-void TryDeserialize(boost::archive::text_wiarchive& ia, T& t) {
+bool TryDeserialize(const std::wstring& data, T& t) {
   try {
-    ia >> t;
-  } catch (const boost::archive::archive_exception& e) {
+    std::wstringstream ss(data);
+    boost::archive::text_wiarchive ia(ss);
+    T value = t;  // keep fields that are not part of the archive
+    ia >> value;
+    t = std::move(value);
+    return true;
+  } catch (const std::exception& e) {
     const std::string msg =
-        std::string("boost::archive::archive_exception: ") + e.what();
-    MessageBoxA(NULL, msg.c_str(), "IPC exception", MB_OK | MB_ICONERROR);
+        std::string("Wanxiang IPC: cannot read response: ") + e.what() + "\n";
+    OutputDebugStringA(msg.c_str());
+    return false;
   }
 }
 class Deserializer {

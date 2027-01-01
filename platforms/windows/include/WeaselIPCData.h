@@ -448,6 +448,8 @@ struct UIStyle {
   }
 };
 }  // namespace weasel
+// Version 1 is read-only, for servers from v0.1.39 and v0.1.40. Do not raise it
+// or archive a UIStyle directly: see StyleWire.h for how to send new fields.
 BOOST_CLASS_VERSION(weasel::UIStyle, 1)
 
 namespace boost {

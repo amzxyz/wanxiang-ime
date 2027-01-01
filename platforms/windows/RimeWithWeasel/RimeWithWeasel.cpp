@@ -3,6 +3,7 @@
 #include <InputModeIcon.h>
 #include <RimeWithWeasel.h>
 #include <StringAlgorithm.hpp>
+#include <StyleWire.h>
 #include <WeaselConstants.h>
 #include <WeaselStyleColor.h>
 #include <WeaselUtility.h>
@@ -1335,12 +1336,8 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
 
   // style
   if (!session_status.__synced) {
-    std::wstringstream ss;
-    boost::archive::text_woarchive oa(ss);
-    oa << session_status.style;
-
     actions.push_back("style");
-    body.append(L"style=").append(ss.str()).append(L"\n");
+    body.append(weasel::EncodeStyle(session_status.style));
     session_status.__synced = true;
   }
 
