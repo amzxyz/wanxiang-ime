@@ -282,7 +282,7 @@ class SyncWorker final : public QObject {
     }
 
   public:
-    explicit SyncWorker(bool scheduled) : automatic(scheduled) {}
+    SyncWorker(bool scheduled, bool webdav) : automatic(scheduled), remote(webdav || scheduled) {}
     void start() {
         if (!bus.registerService("org.wanxiang.IME.Sync"))
             return finish(tr("已有同步任务正在运行"));
@@ -293,10 +293,15 @@ class SyncWorker final : public QObject {
         if (!paths.isValid() || paths.value().size() != 3)
             return finish(tr("请先启用万象输入法"));
         user = paths.value().first().toUtf8();
+        if (!remote) {
+            QTimer::singleShot(600000, this, [this] { finish(tr("等待同步完成超时")); });
+            return merge();
+        }
         auto value = davCall(user, "load");
         if (value.contains("error"))
             return finish(value["error"].toString());
         remote = value["enabled"].toBool();
+        if (!automatic && !remote) return finish(tr("请先启用 WebDAV"));
         if (automatic && (!remote || !value["mode"].toInt()))
             return finish({}, true);
         if (automatic) {
@@ -686,14 +691,14 @@ private:
         });
     }
 
-    void runSync() {
+    void runSync(bool webdav = false) {
         auto process = new QProcess(this);
         setBusy(true);
-        dav_->report(tr("正在同步…"));
-        auto complete = [this, process] {
+        if (webdav) dav_->report(tr("正在同步 WebDAV…"));
+        auto complete = [this, process, webdav] {
             QString value = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
             if (value.isEmpty()) value = tr("无法完成同步，请检查输入服务。");
-            dav_->report(value);
+            if (webdav) dav_->report(value);
             notice(value);
             process->deleteLater();
             setBusy(false);
@@ -703,7 +708,7 @@ private:
         connect(process, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error){
             if (error == QProcess::FailedToStart) complete();
         });
-        process->start(QCoreApplication::applicationFilePath(), {"--sync"});
+        process->start(QCoreApplication::applicationFilePath(), {webdav ? "--webdav-sync" : "--sync"});
     }
 
     QWidget *createDictionaryPage() {
@@ -798,7 +803,7 @@ private:
                 changeSyncLocation(syncPath_->text(), id);
             }
         });
-        dav_ = new WebDavForm([this] { engineCall("ReloadSchedule"); }, [this] { runSync(); });
+        dav_ = new WebDavForm([this] { engineCall("ReloadSchedule"); }, [this] { runSync(true); });
         addCard(stack, tr("WebDAV"))->addWidget(dav_);
         stack->addStretch(1);
         scroll->setWidget(pane);
@@ -1963,9 +1968,9 @@ private:
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc == 2 && (QByteArray(argv[1]) == "--sync" || QByteArray(argv[1]) == "--scheduled-sync")) {
+    if (argc == 2 && (QByteArray(argv[1]) == "--sync" || QByteArray(argv[1]) == "--webdav-sync" || QByteArray(argv[1]) == "--scheduled-sync")) {
         QCoreApplication app(argc, argv);
-        SyncWorker worker(QByteArray(argv[1]) == "--scheduled-sync");
+        SyncWorker worker(QByteArray(argv[1]) == "--scheduled-sync", QByteArray(argv[1]) == "--webdav-sync");
         QTimer::singleShot(0, &worker, &SyncWorker::start);
         return app.exec();
     }

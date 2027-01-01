@@ -276,7 +276,7 @@ class ResourcePage final : public QWidget {
 };
 
 class WebDavForm final : public QWidget {
-    QCheckBox *enabled = new QCheckBox(tr("同步时使用 WebDAV"));
+    QCheckBox *enabled = new QCheckBox(tr("启用 WebDAV（普通同步仅同步本地目录）"));
     QComboBox *protocol = new SettingCombo, *mode = new SettingCombo;
     QLineEdit *host = new QLineEdit, *folder = new QLineEdit, *account = new QLineEdit,
               *password = new QLineEdit, *port = new QLineEdit;

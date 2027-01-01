@@ -230,7 +230,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
           self.reloadSchedule()
           return
         }
-        if self.canDeployModel && self.syncUserData() && self.synchronizing {
+        if self.canDeployModel && self.syncUserData(webdav: true) && self.synchronizing {
           self.scheduledRun = (user, next)
         } else {
           self.reloadSchedule(retry: true)
@@ -239,11 +239,14 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  @MainActor @discardableResult func syncUserData() -> Bool {
+  @MainActor @discardableResult func syncUserData(webdav: Bool = false) -> Bool {
     guard initialized, !synchronizing, !managingDictionary, !rimeAPI.is_maintenance_mode(),
           let path = RimePreferences.userDirectory?.path else { return false }
     do {
-      if try DesktopData.options(path).enabled { syncPhase = .exporting }
+      if webdav {
+        guard try DesktopData.options(path).enabled else { return false }
+        syncPhase = .exporting
+      }
     } catch {
       settingsWindow?.message = error.localizedDescription
       return false

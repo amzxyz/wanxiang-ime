@@ -1013,7 +1013,7 @@ private struct WebDavEditor: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Toggle("同步时使用 WebDAV", isOn: $model.remote.enabled)
+      Toggle("启用 WebDAV（普通同步仅同步本地目录）", isOn: $model.remote.enabled)
       HStack {
         Picker("服务器", selection: $model.remote.scheme) {
           Text("https").tag("https")

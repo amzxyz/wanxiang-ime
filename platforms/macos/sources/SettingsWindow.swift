@@ -518,7 +518,10 @@ final class SettingsWindow: ObservableObject {
         if !test {
           remote.password = nil
           owner.reloadSchedule()
-          if now { sync() }
+          if now {
+            message = owner.syncUserData(webdav: true) ? "正在同步 WebDAV…" : "无法启动 WebDAV 同步"
+            busy = owner.synchronizing || owner.rimeAPI.is_maintenance_mode()
+          }
         }
       case .failure(let error): message = error.localizedDescription
       }
