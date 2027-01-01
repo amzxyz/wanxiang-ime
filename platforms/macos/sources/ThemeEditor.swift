@@ -19,9 +19,15 @@ enum ThemeColor: String, CaseIterable, Identifiable {
   case border = "border_color"
   case accent = "accent_text_color"
   case warning = "warning_text_color"
+  case capsuleBack = "auxiliary_back_color"
+  case capsuleText = "auxiliary_text_color"
+  case capsuleMark = "auxiliary_mark_color"
 
   func color(in theme: SquirrelTheme) -> NSColor {
     switch self {
+    case .capsuleBack: return theme.capsule.tint
+    case .capsuleText: return theme.capsule.ink
+    case .capsuleMark: return theme.capsule.arrow
     case .background: return theme.backgroundColor
     case .candidate: return theme.attrs[.foregroundColor] as? NSColor ?? .labelColor
     case .selectedBackground: return theme.highlightedBackColor ?? .clear
@@ -51,6 +57,9 @@ enum ThemeColor: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var name: String {
     switch self {
+    case .capsuleBack: return "渐变胶囊底色"
+    case .capsuleText: return "渐变胶囊文字"
+    case .capsuleMark: return "渐变胶囊箭头"
     case .background: return "窗口背景"
     case .candidate: return "候选文字"
     case .selectedBackground: return "高亮背景"
@@ -205,6 +214,10 @@ struct CandidateThemeEditor: View {
               get: { Color(nsColor: field.color(in: theme)) },
               set: { setColor($0, for: field) }
             ), supportsOpacity: true)
+            if field.rawValue.hasPrefix("auxiliary_") {
+              Button("自动取色") { draft.colors[field.rawValue] = .text("0x00000000") }
+                .controlSize(.small)
+            }
           }
         }
       }

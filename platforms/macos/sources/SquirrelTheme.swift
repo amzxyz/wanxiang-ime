@@ -38,6 +38,13 @@ final class SquirrelTheme {
   var preeditBackgroundColor: NSColor?
   var candidateBackColor: NSColor?
   var borderColor: NSColor?
+  private var capsuleBack: NSColor?
+  private var capsuleText: NSColor?
+  private var capsuleMark: NSColor?
+  private(set) lazy var capsule = CapsulePalette(
+    background: backgroundColor, selection: highlightedBackColor ?? backgroundColor,
+    text: textColor, candidate: candidateTextColor, accent: accentCommentTextColor ?? .controlAccentColor,
+    backOverride: capsuleBack, textOverride: capsuleText, markOverride: capsuleMark)
 
   private var textColor: NSColor = .secondaryLabelColor
   private var highlightedTextColor: NSColor = .labelColor
@@ -183,14 +190,14 @@ final class SquirrelTheme {
   private(set) lazy var auxiliaryFont: NSFont = font.withSize(
     min(font.pointSize, max(10, font.pointSize * 2 / 3)))
   private(set) lazy var auxiliaryAttrs: [NSAttributedString.Key: Any] = [
-    .foregroundColor: textColor, .font: auxiliaryFont
+    .foregroundColor: capsule.ink, .font: auxiliaryFont
   ]
   private(set) lazy var auxiliaryLabelAttrs: [NSAttributedString.Key: Any] = [
-    .foregroundColor: candidateLabelColor ?? candidateTextColor,
+    .foregroundColor: capsule.ink,
     .font: labelFont.withSize(min(labelFont.pointSize, auxiliaryFont.pointSize))
   ]
   private(set) lazy var auxiliaryCommentAttrs: [NSAttributedString.Key: Any] = [
-    .foregroundColor: commentTextColor ?? candidateTextColor,
+    .foregroundColor: capsule.ink,
     .font: commentFont.withSize(min(commentFont.pointSize, auxiliaryFont.pointSize))
   ]
   private(set) lazy var preeditAttrs: [NSAttributedString.Key: Any] = [
@@ -324,6 +331,9 @@ final class SquirrelTheme {
         highlightedBackColor = config.getColor("\(prefix)/hilited_candidate_back_color", inSpace: colorSpace) ?? highlightedPreeditColor
         preeditBackgroundColor = config.getColor("\(prefix)/preedit_back_color", inSpace: colorSpace)
         candidateBackColor = config.getColor("\(prefix)/candidate_back_color", inSpace: colorSpace)
+        capsuleBack = config.getColor("\(prefix)/auxiliary_back_color", inSpace: colorSpace)
+        capsuleText = config.getColor("\(prefix)/auxiliary_text_color", inSpace: colorSpace)
+        capsuleMark = config.getColor("\(prefix)/auxiliary_mark_color", inSpace: colorSpace)
         borderColor = config.getColor("\(prefix)/border_color", inSpace: colorSpace)
 
         textColor ?= config.getColor("\(prefix)/text_color", inSpace: colorSpace)
@@ -424,5 +434,65 @@ private extension SquirrelTheme {
                    green: blend(foreground: foregroundColor.greenComponent, background: backgroundColor.greenComponent),
                    blue: blend(foreground: foregroundColor.blueComponent, background: backgroundColor.blueComponent),
                    alpha: blend(foreground: foregroundColor.alphaComponent, background: backgroundColor.alphaComponent))
+  }
+}
+
+// Match the Windows capsule against the actual theme surface, independent
+// of whether the user chose a light preset in dark mode or vice versa.
+struct CapsulePalette {
+  let tint, ink, arrow: NSColor
+  let gradient: NSGradient?
+
+  init(background: NSColor, selection: NSColor, text: NSColor, candidate: NSColor,
+       accent: NSColor, backOverride: NSColor?, textOverride: NSColor?, markOverride: NSColor?) {
+    func rgb(_ color: NSColor) -> NSColor { color.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) }
+    func mix(_ a: NSColor, _ b: NSColor, _ f: CGFloat) -> NSColor {
+      let x = rgb(a), y = rgb(b)
+      return NSColor(srgbRed: x.redComponent + (y.redComponent - x.redComponent) * f,
+                     green: x.greenComponent + (y.greenComponent - x.greenComponent) * f,
+                     blue: x.blueComponent + (y.blueComponent - x.blueComponent) * f, alpha: 1)
+    }
+    func luminance(_ c: NSColor) -> CGFloat {
+      func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+      let color = rgb(c)
+      return 0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent)
+        + 0.0722 * linear(color.blueComponent)
+    }
+    let base = rgb(background).withAlphaComponent(1)
+    func distance(_ value: NSColor) -> CGFloat {
+      let c = rgb(value)
+      return max(abs(base.redComponent - c.redComponent), abs(base.greenComponent - c.greenComponent),
+                 abs(base.blueComponent - c.blueComponent))
+    }
+    let selected = mix(base, selection, selection.alphaComponent)
+    let delta = distance(selected)
+    let dark = 0.299 * base.redComponent + 0.587 * base.greenComponent + 0.114 * base.blueComponent < 0.5
+    let boost = max(0, 1 - delta / 0.28)
+    let start = mix(base, selected, min(1, (dark ? 0.22 : 0.14) / (delta + 0.001)))
+    var edge = mix(start, distance(accent) >= 0.2 ? accent : candidate,
+                   dark ? 0.09 + 0.20 * boost : 0.03 + 0.12 * boost)
+    if let custom = backOverride, custom.alphaComponent > 0 { edge = mix(base, custom, custom.alphaComponent) }
+    func contrast(_ color: NSColor) -> CGFloat {
+      let a = luminance(base), b = luminance(edge), v = luminance(color)
+      if v >= min(a, b) && v <= max(a, b) { return 1 }
+      func ratio(_ surface: NSColor) -> CGFloat {
+        let l = luminance(surface), r = luminance(mix(surface, color, color.alphaComponent))
+        return (max(l, r) + 0.05) / (min(l, r) + 0.05)
+      }
+      return min(ratio(base), ratio(edge))
+    }
+    var foreground = text
+    if contrast(text) < 4.5 && contrast(candidate) > contrast(text) { foreground = candidate }
+    if let custom = textOverride, contrast(custom) >= 4 { foreground = custom }
+    if contrast(foreground) < 4 {
+      let neutral: NSColor = luminance(base) > 0.179 ? .black : .white
+      if contrast(neutral) > contrast(foreground) { foreground = neutral }
+      for _ in 0..<6 where contrast(foreground) < 4 { edge = mix(base, edge, 0.65) }
+    }
+    tint = edge
+    ink = foreground
+    arrow = [markOverride, accent, selected].compactMap { $0 }.first { contrast($0) >= 3 } ?? foreground
+    gradient = NSGradient(colorsAndLocations: (edge, 0), (mix(base, edge, 0.86), 0.18),
+                          (mix(base, edge, 0.39), 0.58), (mix(base, edge, 0.06), 1))
   }
 }

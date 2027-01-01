@@ -96,8 +96,7 @@ final class PanelAccessory: NSView {
   private var divider: CGFloat?
   private var base = NSColor.windowBackgroundColor
   private var accent = NSColor.controlAccentColor
-  private var highlight = NSColor.selectedTextBackgroundColor
-  private var dark = false
+  private var gradient: NSGradient?
   private var hasInfo = false
   private var drawsHeader = false
   private var attached = false
@@ -244,9 +243,8 @@ final class PanelAccessory: NSView {
     joinsMain = attached && !panel.items.isEmpty
     drawsHeader = true
     base = theme.backgroundColor.withAlphaComponent(1)
-    highlight = (theme.highlightedBackColor ?? .selectedTextBackgroundColor).withAlphaComponent(1)
-    accent = theme.accentCommentTextColor ?? .controlAccentColor
-    dark = theme.isDark
+    gradient = theme.capsule.gradient
+    accent = theme.capsule.arrow
     hasInfo = !panel.tips.isEmpty || !panel.auxiliary.isEmpty
     let h = bounds.height
     let fontHeight = ceil(theme.preeditFont.ascender - theme.preeditFont.descender) + 2
@@ -328,17 +326,10 @@ final class PanelAccessory: NSView {
       let radius = region.height / 2
       path.append(NSBezierPath(rect: NSRect(x: region.maxX - radius, y: region.midY, width: radius, height: radius)))
     }
-    func mix(_ a: NSColor, _ b: NSColor, _ f: CGFloat) -> NSColor {
-      a.usingColorSpace(.sRGB)?.blended(withFraction: f, of: b.usingColorSpace(.sRGB) ?? b) ?? a
-    }
-    let gradient: NSGradient? = dark
-        ? NSGradient(colorsAndLocations: (mix(highlight, accent, 0.18), 0), (highlight, 0.2), (mix(base, highlight, 0.1), 1))
-        : NSGradient(colorsAndLocations: (mix(base, highlight, 0.6), 0), (mix(base, highlight, 0.75), 0.16),
-                     (mix(base, highlight, 0.75), 0.43), (mix(base, highlight, 0.36), 1))
     NSGraphicsContext.saveGraphicsState()
     path.addClip()
     bounds.fill()
-    gradient?.draw(from: NSPoint(x: start, y: 0), to: NSPoint(x: start + (dark ? 310 : 208), y: 0), options: .drawsAfterEndingLocation)
+    gradient?.draw(from: NSPoint(x: start, y: 0), to: NSPoint(x: region.maxX, y: 0), options: .drawsAfterEndingLocation)
     if joinsMain {
       NSColor.separatorColor.setFill()
       NSRect(x: start + region.height / 2, y: bounds.height - 1, width: region.width, height: 1).fill()

@@ -373,6 +373,17 @@ enum InstallationCheck {
     try require(style.openBaseConfig() && style.getDouble("chord_duration") == 0.3, "compiled fractional value is readable")
     style.close()
 
+    try require(style.openBaseConfig(), "open bundled themes")
+    let capsuleIDs = ["morandi", "mist", "wisteria", "apricot", "rose", "pine"].map { "capsule_" + $0 }
+    try require(Array(style.colorSchemes().prefix(6).map(\.id)) == capsuleIDs, "recommended capsule themes")
+    for id in capsuleIDs {
+      let preview = SquirrelTheme()
+      let overrides: [String: RimePreferences.AppearanceValue] = ["style/color_scheme": .text(id)]
+      preview.load(config: SquirrelConfig(base: style, overrides: overrides), dark: false)
+      try require(preview.capsule.gradient != nil && preview.capsule.ink.alphaComponent > 0,
+                  "readable capsule: \(id)")
+    }
+    style.close()
     var draft = CandidateThemeDraft(theme: Scheme(id: "aqua", name: "Aqua"), dark: true, copy: true)
     draft.name = "CI 深色"
     draft.colors[ThemeColor.background.rawValue] = .text("0xff302010")
