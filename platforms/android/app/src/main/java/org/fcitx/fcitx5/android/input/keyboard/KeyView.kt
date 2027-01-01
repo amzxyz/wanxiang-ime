@@ -1206,7 +1206,7 @@ class AltTextKeyView(
      */
     private fun resolveGestureLayoutMode(keyHeight: Int): AltTextLayoutMode {
         val pref = punctuationPositionForKey()
-        if (def.directionalSwipeLabels) {
+        if (renderedAppearance.directionalSwipeLabels) {
             // 宏标签的上下由手势决定。主题只决定顶部标签居中还是靠右。
             val hasUpLabel = !altText.text.isNullOrBlank()
             val hasDownLabel = !altText1.text.isNullOrBlank()
@@ -2052,7 +2052,7 @@ class ImageAltTextKeyView(
      */
     private fun resolveGestureLayoutMode(keyHeight: Int): AltTextLayoutMode {
         val pref = punctuationPositionForKey()
-        if (def.directionalSwipeLabels) {
+        if (renderedAppearance.directionalSwipeLabels) {
             // 和文字键一样，上下由手势决定，顶部的横向位置由主题决定。
             val hasUpLabel = !altText.text.isNullOrBlank()
             val hasDownLabel = !altText1.text.isNullOrBlank()
