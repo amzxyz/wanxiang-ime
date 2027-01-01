@@ -1,7 +1,7 @@
 # Squirrel settings
 # encoding: utf-8
 
-config_version: '1.0'
+config_version: '1.1'
 
 # options: last | default | _custom_
 # last: the last used latin keyboard layout
@@ -35,6 +35,7 @@ style:
   #color_scheme_dark: solarized_dark
 
   # horizontal is Deprecated since 0.36, Squirrel 0.15, removed since 1.0.1
+  vertical_width_percent: 100  # 100–200，按候选字号计算竖排最小宽度
   candidate_list_layout: stacked  # stacked | linear
   text_orientation: horizontal  # horizontal | vertical
   inline_preedit: true
