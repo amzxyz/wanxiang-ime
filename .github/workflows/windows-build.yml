@@ -318,6 +318,10 @@ jobs:
           $shortcutVerifier = Join-Path $env:RUNNER_TEMP 'TestSettingsShortcut.exe'
           cl.exe /nologo /std:c++17 /EHsc test/TestSettingsShortcut.cpp /Fo"$env:RUNNER_TEMP\TestSettingsShortcut.obj" /Fe"$shortcutVerifier" /link ole32.lib uuid.lib shell32.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /O2 /DNDEBUG /Iinclude /I"$env:BOOST_ROOT" test/TestStyleWire.cpp /Fo"$env:RUNNER_TEMP\TestStyleWire.obj" /Fe"$env:RUNNER_TEMP\TestStyleWire.exe" /link /LIBPATH:"$env:BOOST_ROOT\stage\lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\TestStyleWire.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $candidateVerifier = Join-Path $env:RUNNER_TEMP 'TestCandidateArchive.exe'
           cl.exe /nologo /std:c++17 /EHsc /MT /O2 /DNDEBUG /Iinclude /I"$env:BOOST_ROOT" test/TestCandidateArchive.cpp /Fo"$env:RUNNER_TEMP\TestCandidateArchive.obj" /Fe"$candidateVerifier" /link /LIBPATH:"$env:BOOST_ROOT\stage\lib"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
