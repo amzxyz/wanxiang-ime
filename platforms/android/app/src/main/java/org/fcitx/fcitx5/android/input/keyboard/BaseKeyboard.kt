@@ -2666,11 +2666,10 @@ abstract class BaseKeyboard(
             backgroundColorMonet = backgroundColorMonet,
             shadowColor = shadowColor,
             shadowColorMonet = shadowColorMonet
-        ).apply {
-            directionalSwipeLabels = source.directionalSwipeLabels
-        }
+        )
     }.apply {
-        directionalSwipeLabels = source.directionalSwipeLabels
+        // 标签文字来自覆盖键，标签方向也必须来自覆盖键。
+        directionalSwipeLabels = this@withIdentityFrom.directionalSwipeLabels
     }
 
     private fun KeyDef.Appearance.withColorsFrom(source: KeyDef.Appearance): KeyDef.Appearance = when (this) {
@@ -2771,11 +2770,10 @@ abstract class BaseKeyboard(
             backgroundColorMonet = source.backgroundColorMonet,
             shadowColor = source.shadowColor,
             shadowColorMonet = source.shadowColorMonet
-        ).apply {
-            directionalSwipeLabels = source.directionalSwipeLabels
-        }
+        )
     }.apply {
-        directionalSwipeLabels = source.directionalSwipeLabels
+        // 标签文字来自覆盖键，标签方向也必须来自覆盖键。
+        directionalSwipeLabels = this@withColorsFrom.directionalSwipeLabels
     }
 
     private fun applyAppearance(view: KeyView, appearance: KeyDef.Appearance) {
@@ -2785,7 +2783,6 @@ abstract class BaseKeyboard(
                 view.mainText.text = appearance.displayText
                 view.altText.text = appearance.altText
                 view.altText1.text = appearance.altText1 ?: ""
-                view.def.directionalSwipeLabels = appearance.directionalSwipeLabels
                 view.refreshAltTextLayout()
             }
             is ImageAltTextKeyView -> if (appearance is KeyDef.Appearance.ImageAltText) {
@@ -2793,7 +2790,6 @@ abstract class BaseKeyboard(
                 view.reapplyIconThemeOverride()
                 view.altText.text = appearance.altText
                 view.altText1.text = appearance.altText1 ?: ""
-                view.def.directionalSwipeLabels = appearance.directionalSwipeLabels
                 view.refreshAltTextLayout()
             }
             is ImageTextKeyView -> if (appearance is KeyDef.Appearance.ImageText) {
