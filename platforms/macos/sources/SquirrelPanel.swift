@@ -11,6 +11,24 @@ final class SquirrelPanel: NSPanel {
   private let view: SquirrelView
   private let back: NSView
   private let top = PanelAccessory(frame: .zero)
+  // A separate non-activating child keeps the gap and marked text outside
+  // the input window's hit region, including when the strip is wider.
+  private let stripContent = PanelAccessory(frame: .zero)
+  private lazy var strip: NSPanel = {
+    let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                         backing: .buffered, defer: true)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.level = self.level
+    window.contentView = self.stripContent
+    return window
+  }()
+  private func hideStrip() {
+    guard stripContent.window != nil else { return }
+    if strip.parent === self { removeChildWindow(strip) }
+    strip.orderOut(nil)
+  }
   private let commands = PanelAccessory(frame: .zero)
   private let library = PanelAccessory(frame: .zero)
   var auxiliaryOffset: CGFloat = 0
@@ -199,6 +217,7 @@ final class SquirrelPanel: NSPanel {
     if discardStatus { statusMessage = "" }
     statusTimer?.invalidate()
     statusTimer = nil
+    hideStrip()
     orderOut(nil)
     pressedIndex = nil
     reversed = false
@@ -392,13 +411,16 @@ private extension SquirrelPanel {
 
     let stackControls = libraryOpen || (!linear && !vertical && frameData?.expanded != true && naturalPanelSize.height >= 104)
     let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? 26 : 104) : 0
-    let infoHeight = hasAccessory ? ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 8 : 0
-    let editHeight = preedit.isEmpty ? 0 : ceil(theme.preeditFont.ascender - theme.preeditFont.descender) + 6
+    let infoHeight = hasAccessory ? ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4 : 0
+    let editHeight = preedit.isEmpty ? 0 : ceil(theme.headerFont.ascender - theme.headerFont.descender)
     let headerHeight: CGFloat = frameData != nil && (!preedit.isEmpty || hasAccessory)
-      ? max(26, infoHeight, editHeight) : 0
+      ? (preedit.isEmpty ? max(26, infoHeight) : max(34, max(infoHeight, editHeight) + 10)) : 0
+    let separate = headerHeight > 0 && preedit.isEmpty && hasAccessory && !vertical &&
+                   !requiresFullScreen && !libraryOpen && frameData?.expanded != true
+    let gap: CGFloat = separate && !candidates.isEmpty ? 4 : 0
+    var listWidth: CGFloat = 0
     let inlineRow = headerHeight > 0 && hasAccessory && preedit.isEmpty &&
                     auxiliaryOffset > 0 && !vertical && !requiresFullScreen
-    let textInset = theme.pagingOffset + theme.edgeInset.width
     var naturalHeader: CGFloat = 0
     var attachedStart: CGFloat?
     if let data = frameData {
@@ -407,10 +429,14 @@ private extension SquirrelPanel {
       if candidates.isEmpty { mainWidth = 0; mainHeight = 0 }
       let maxWidth = vertical ? maxAllowedHeight : maxAllowedWidth
       naturalHeader = PanelAccessory.measuredWidth(data, theme: theme, text: preedit)
-      let indent = inlineRow ? textInset + auxiliaryOffset + 8 : 0
+      if !candidates.isEmpty && !data.expanded && !libraryOpen {
+        mainWidth = max(mainWidth, min(theme.minimumListWidth, maxWidth - toolbarWidth))
+      }
+      listWidth = mainWidth + toolbarWidth
+      let indent = inlineRow && separate ? auxiliaryOffset + 8 : 0
       let headerWidth = naturalHeader + indent <= maxWidth ? naturalHeader + indent : min(maxWidth, naturalHeader)
       let width = max(mainWidth + toolbarWidth, headerHeight > 0 ? headerWidth : 0, 60)
-      let height = max(mainHeight, candidates.isEmpty ? 0 : 54) + headerHeight
+      let height = max(mainHeight, candidates.isEmpty ? 0 : 36) + headerHeight + gap
       naturalPanelSize = vertical ? NSSize(width: height, height: width) : NSSize(width: width, height: height)
     }
     var panelRect = NSRect.zero
@@ -458,7 +484,7 @@ private extension SquirrelPanel {
           panelRect.origin.x += preeditRect.height + theme.edgeInset.width
         }
       } else {
-        let inset = frameData != nil && preedit.isEmpty ? textInset : theme.pagingOffset
+        let inset = frameData != nil && preedit.isEmpty ? 0 : theme.pagingOffset
         panelRect.origin = NSPoint(x: position.minX - inset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
       }
 
@@ -466,7 +492,7 @@ private extension SquirrelPanel {
       if panelRect.minX < screenRect.minX { panelRect.origin.x = screenRect.minX }
       // AppKit coordinates grow upwards. The application draws the marked
       // range, so only the shelf to its right may rise above its lower edge.
-      if inlineRow {
+      if inlineRow && separate {
         let left = position.minX + auxiliaryOffset + 8 - panelRect.minX
         let tail = panelRect.width - naturalHeader
         let topEdge = position.minY + headerHeight
@@ -494,6 +520,24 @@ private extension SquirrelPanel {
         view.textLayoutManager.ensureLayout(for: view.textLayoutManager.documentRange)
       }
     }
+    var stripRect: NSRect?
+    if separate, !candidates.isEmpty, panelRect.size == naturalPanelSize {
+      let width = min(panelRect.width, naturalHeader)
+      let tail = theme.auxiliaryAlignment == "end"
+      let left = attachedStart ?? (tail ? panelRect.width - width : 0)
+      stripRect = NSRect(x: panelRect.minX + left, y: panelRect.maxY - headerHeight,
+                         width: width, height: headerHeight)
+      panelRect.size.height -= headerHeight + gap
+      if !tail || linear { panelRect.size.width = min(panelRect.width, max(60, listWidth)) }
+      naturalPanelSize = panelRect.size
+    } else if separate, candidates.isEmpty, panelRect.size == naturalPanelSize {
+      // A standalone tip has no transparent leading window over the editor.
+      panelRect.origin.x += attachedStart ?? 0
+      panelRect.size.width = min(naturalHeader, screenRect.maxX - panelRect.minX)
+      naturalPanelSize = panelRect.size
+      attachedStart = 0
+    }
+    if stripRect == nil { hideStrip() }
     self.setFrame(panelRect, display: true)
 
     // Keep the window frame at the scaled physical size while drawing in natural coordinates through bounds.
@@ -513,15 +557,15 @@ private extension SquirrelPanel {
 
     // Subviews must read the post-rotation bounds; Cocoa adjusts the origin and swaps dimensions in vertical mode.
     var subviewFrame = contentView!.bounds
-    top.isHidden = headerHeight == 0
+    top.isHidden = headerHeight == 0 || stripRect != nil
     commands.isHidden = toolbarWidth == 0
     library.isHidden = !libraryOpen
     view.isHidden = libraryOpen
     view.textView.isHidden = libraryOpen
     if let data = frameData {
-      subviewFrame.size.height -= headerHeight
+      if stripRect == nil { subviewFrame.size.height -= headerHeight }
       subviewFrame.size.width -= toolbarWidth
-      if headerHeight > 0 {
+      if headerHeight > 0 && stripRect == nil {
         let start = attachedStart ?? 0
         top.frame = NSRect(x: start, y: subviewFrame.height, width: contentView!.bounds.width - start, height: headerHeight)
         top.header(data, theme: theme, text: preedit, selection: selRange, caret: caretPos,
@@ -558,7 +602,15 @@ private extension SquirrelPanel {
     alphaValue = theme.alpha
     invalidateShadow()
     orderFront(nil)
-    // voila!
+    if let rect = stripRect, let data = frameData {
+      strip.appearance = appearance
+      strip.alphaValue = alphaValue
+      strip.setFrame(rect, display: true)
+      stripContent.header(data, theme: theme, text: "", selection: .empty, caret: 0,
+                          attached: true, controller: inputController)
+      if strip.parent !== self { addChildWindow(strip, ordered: .above) }
+      strip.orderFront(nil)
+    }
   }
 
   func show(status message: String) {

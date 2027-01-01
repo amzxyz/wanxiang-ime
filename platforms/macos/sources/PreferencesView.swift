@@ -354,6 +354,25 @@ struct PreferencesView: View {
     }
   }
 
+  private var verticalWidthControl: some View {
+    let key = "style/vertical_width_percent"
+    let percent = Binding<Double>(
+      get: { min(200, max(100, model.frontend[number: key])) },
+      set: { model.frontend[number: key] = $0 })
+    let baseline = max(144, model.frontend[number: "style/font_point"] * 9)
+    return VStack(alignment: .leading, spacing: 5) {
+      HStack {
+        Text("竖排最小宽度")
+        Spacer()
+        Text("\(Int(percent.wrappedValue))% · \(String(format: "%.0f", ceil(baseline * percent.wrappedValue / 100))) pt")
+          .monospacedDigit()
+        Button("自动") { percent.wrappedValue = 100 }.disabled(percent.wrappedValue == 100)
+      }
+      Slider(value: percent, in: 100...200, step: 1) { Text("竖排最小宽度") }.labelsHidden()
+      Text("自动宽度随候选字号放大，滑块只能加宽。").font(.caption).foregroundStyle(.secondary)
+    }
+  }
+
   private func number(_ option: FrontendSettings.Number) -> some View {
     HStack {
       Text(option.name)
@@ -434,6 +453,10 @@ struct PreferencesView: View {
         Picker("候选排列", selection: string("style/candidate_list_layout")) {
           Text("横排").tag("linear")
           Text("竖排").tag("stacked")
+        }
+        if model.frontend[text: "style/candidate_list_layout"] == "stacked" &&
+            model.frontend[text: "style/text_orientation"] != "vertical" {
+          verticalWidthControl
         }
         Picker("文字方向", selection: string("style/text_orientation")) {
           Text("横写").tag("horizontal")

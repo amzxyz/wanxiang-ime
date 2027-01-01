@@ -435,6 +435,7 @@ enum InstallationCheck {
     edited[text: "style/candidate_list_layout"] = "stacked"
     edited[text: "style/candidate_format"] = "[label]. [candidate] [comment]"
     edited[number: "style/font_point"] = 23
+    edited[number: "style/vertical_width_percent"] = 150
     edited[number: FrontendSettings.maxLength.id] = 2
     edited[flag: "style/vertical_auto_reverse"] = true
     edited[text: "style/hover_type"] = "hilite"
@@ -454,6 +455,7 @@ enum InstallationCheck {
                 theme.hoverType == "hilite" && theme.scrollBehavior == "candidate" &&
                 theme.displayCandidate("👩‍💻万象") == "👩‍💻万…" && theme.displayCandidate("万象") == "万象",
                 "personal values take precedence over preset font and layout without splitting emoji")
+    try require(theme.minimumListWidth == 311, "stacked minimum scales with personal font and width")
     let sample = SquirrelView(frame: NSRect(x: 0, y: 0, width: 500, height: 180))
     sample.lightTheme = theme
     sample.darkTheme = theme

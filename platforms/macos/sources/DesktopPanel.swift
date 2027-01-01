@@ -100,7 +100,9 @@ final class PanelAccessory: NSView {
   private var hasInfo = false
   private var drawsHeader = false
   private var attached = false
-  private var joinsMain = false
+  private var hasList = false
+  private var capsuleEnd: CGFloat = 0
+  private var toolbarStacked = false
   private var callbacks: [() -> Void] = []
   private var overflow = NSMenu()
 
@@ -112,7 +114,7 @@ final class PanelAccessory: NSView {
     overflow = NSMenu()
     divider = nil
     attached = false
-    joinsMain = false
+    hasList = false
     editorRect = .zero
     editorController = nil
     needsDisplay = true
@@ -136,6 +138,7 @@ final class PanelAccessory: NSView {
   func controls(_ panel: DesktopPanel, theme: SquirrelTheme, stacked: Bool, controller: SquirrelInputController?) {
     clear()
     drawsHeader = false
+    toolbarStacked = stacked
     base = theme.backgroundColor.withAlphaComponent(1)
     let specs: [(String, String, DesktopPanel.Action, Bool)] = [
       ("上一页", "chevron.left", .previous, panel.first > 0 || panel.emojiGroup > 0),
@@ -152,9 +155,15 @@ final class PanelAccessory: NSView {
       let b = button(spec.0, frame: frame, enabled: spec.3) { [weak controller] in
         controller?.performPanel(panel, spec.2)
       }
-      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)
+      b.image = NSImage(systemSymbolName: spec.1, accessibilityDescription: spec.0)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
       b.imagePosition = .imageOnly
-      b.contentTintColor = theme.attrs[.foregroundColor] as? NSColor
+      let selected = spec.2 == .emoji && panel.emoji
+      b.contentTintColor = (selected ? theme.highlightedAttrs : theme.attrs)[.foregroundColor] as? NSColor
+      if selected {
+        b.wantsLayer = true
+        b.layer?.cornerRadius = 7
+        b.layer?.backgroundColor = (theme.highlightedBackColor ?? .selectedTextBackgroundColor).cgColor
+      }
     }
   }
 
@@ -211,10 +220,12 @@ final class PanelAccessory: NSView {
   }
 
   static func measuredWidth(_ panel: DesktopPanel, theme: SquirrelTheme, text: String) -> CGFloat {
-    let encoding = (text as NSString).size(withAttributes: theme.preeditAttrs).width
+    let encoding = (text as NSString).size(withAttributes: theme.headerAttrs).width
     let tips = (panel.tips.joined(separator: "  ") as NSString).size(withAttributes: theme.auxiliaryAttrs).width
     let words = panel.auxiliary.reduce(CGFloat(0)) { $0 + width($1, theme) }
-    return ceil(encoding + tips + words + 36 + (words > 0 && tips > 0 ? 16 : 0))
+    let editor = text.isEmpty ? 0 : encoding + 16
+    if words == 0 && tips == 0 { return ceil(editor) }
+    return ceil(editor + tips + words + 34 + (words > 0 && tips > 0 ? 16 : 0) + (text.isEmpty ? 0 : 5))
   }
 
   private static func title(_ item: DesktopPanel.Item, _ theme: SquirrelTheme, focused: Bool) -> NSAttributedString {
@@ -240,14 +251,14 @@ final class PanelAccessory: NSView {
               caret: Int, attached: Bool, controller: SquirrelInputController?) {
     clear()
     self.attached = attached
-    joinsMain = attached && !panel.items.isEmpty
+    hasList = !panel.items.isEmpty
     drawsHeader = true
     base = theme.backgroundColor.withAlphaComponent(1)
     gradient = theme.capsule.gradient
     accent = theme.capsule.arrow
     hasInfo = !panel.tips.isEmpty || !panel.auxiliary.isEmpty
     let h = bounds.height
-    let fontHeight = ceil(theme.preeditFont.ascender - theme.preeditFont.descender) + 2
+    let fontHeight = ceil(theme.headerFont.ascender - theme.headerFont.descender) + 2
     let y = max(0, (h - fontHeight) / 2)
     func field(_ string: NSAttributedString, _ x: CGFloat, _ width: CGFloat) -> NSTextField {
       let label = NSTextField(labelWithAttributedString: string)
@@ -258,14 +269,15 @@ final class PanelAccessory: NSView {
       addSubview(label)
       return label
     }
-    let encoding = NSMutableAttributedString(string: text, attributes: theme.preeditAttrs)
-    if NSMaxRange(selection) <= encoding.length {
-      encoding.addAttributes(theme.preeditHighlightedAttrs, range: selection)
+    let encoding = NSMutableAttributedString(string: text, attributes: theme.headerAttrs)
+    if selection.location != NSNotFound, selection.length > 0, selection.length < encoding.length,
+       NSMaxRange(selection) <= encoding.length {
+      encoding.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: selection)
     }
-    let editWidth = min(ceil(encoding.size().width), hasInfo ? bounds.width * 0.55 : bounds.width - 16)
+    let editWidth = min(ceil(encoding.size().width), max(0, bounds.width - (hasInfo ? 76 : 16)))
     if !text.isEmpty {
       let label = field(encoding, 8, editWidth)
-      if NSApp.squirrelAppDelegate.panel?.preeditType == "composition" {
+      if controller != nil && NSApp.squirrelAppDelegate.panel?.preeditType == "composition" {
         editorRect = label.frame
         editorController = controller
       }
@@ -282,11 +294,13 @@ final class PanelAccessory: NSView {
     guard hasInfo else { return }
     let natural = Self.measuredWidth(panel, theme: theme, text: "")
     let afterEdit = text.isEmpty ? 0 : editWidth + 16
-    start = !attached && theme.auxiliaryAlignment == "end" ? max(afterEdit, bounds.width - natural) : afterEdit
+    let edge = bounds.width - (attached ? 0 : 5)
+    start = !attached && hasList && theme.auxiliaryAlignment == "end" ? max(afterEdit, edge - natural) : afterEdit
+    capsuleEnd = min(edge, start + natural)
     var x = start + 22
     if !panel.tips.isEmpty {
       let tips = NSAttributedString(string: panel.tips.joined(separator: "  "), attributes: theme.auxiliaryAttrs)
-      let width = min(ceil(tips.size().width), max(0, bounds.width - x - (panel.auxiliary.isEmpty ? 8 : 50)))
+      let width = min(ceil(tips.size().width), max(0, capsuleEnd - x - (panel.auxiliary.isEmpty ? 8 : 50)))
       _ = field(tips, x, width)
       x += width
       if !panel.auxiliary.isEmpty { divider = x + 8; x += 16 }
@@ -294,7 +308,7 @@ final class PanelAccessory: NSView {
     for (i, item) in panel.auxiliary.enumerated() {
       let width = Self.width(item, theme)
       let action = { [weak controller] in controller?.performPanel(panel, .auxiliary, item.index); return () }
-      if x + width > bounds.width - (i + 1 < panel.auxiliary.count ? 28 : 2) || !callbacks.isEmpty {
+      if x + width > capsuleEnd - (i + 1 < panel.auxiliary.count ? 28 : 2) || !callbacks.isEmpty {
         let entry = NSMenuItem(title: item.text, action: #selector(chooseExtra(_:)), keyEquivalent: "")
         entry.target = self
         entry.tag = callbacks.count
@@ -307,7 +321,7 @@ final class PanelAccessory: NSView {
       x += width
     }
     if !callbacks.isEmpty {
-      let b = button("更多辅助候选", frame: NSRect(x: bounds.width - 28, y: 0, width: 28, height: h)) { [weak self] in
+      let b = button("更多辅助候选", frame: NSRect(x: capsuleEnd - 28, y: 0, width: 28, height: h)) { [weak self] in
         guard let self else { return }
         self.overflow.popUp(positioning: nil, at: NSPoint(x: self.bounds.maxX, y: self.bounds.maxY), in: self)
       }
@@ -318,22 +332,24 @@ final class PanelAccessory: NSView {
   override func draw(_ dirtyRect: NSRect) {
     base.setFill()
     if !attached { bounds.fill() }
-    guard drawsHeader, hasInfo else { return }
-    guard start < bounds.width else { return }
-    let region = NSRect(x: start, y: 0, width: bounds.width - start, height: bounds.height)
-    let path = NSBezierPath(roundedRect: region, xRadius: region.height / 2, yRadius: region.height / 2)
-    if joinsMain {
-      let radius = region.height / 2
-      path.append(NSBezierPath(rect: NSRect(x: region.maxX - radius, y: region.midY, width: radius, height: radius)))
+    let pixel = 1 / max(1, window?.backingScaleFactor ?? 1)
+    NSColor.separatorColor.setFill()
+    if !drawsHeader {
+      if toolbarStacked { NSRect(x: 0, y: 9, width: pixel, height: max(0, bounds.height - 18)).fill() }
+      return
     }
+    if !attached && hasList {
+      NSRect(x: 10, y: bounds.height - pixel, width: max(0, bounds.width - 20), height: pixel).fill()
+    }
+    guard hasInfo, start < capsuleEnd else { return }
+    let inset: CGFloat = attached ? 0 : 5
+    let region = NSRect(x: start, y: inset, width: capsuleEnd - start, height: bounds.height - 2 * inset)
+    let path = NSBezierPath(roundedRect: region, xRadius: region.height / 2, yRadius: region.height / 2)
     NSGraphicsContext.saveGraphicsState()
     path.addClip()
+    base.setFill()
     bounds.fill()
     gradient?.draw(from: NSPoint(x: start, y: 0), to: NSPoint(x: region.maxX, y: 0), options: .drawsAfterEndingLocation)
-    if joinsMain {
-      NSColor.separatorColor.setFill()
-      NSRect(x: start + region.height / 2, y: bounds.height - 1, width: region.width, height: 1).fill()
-    }
     accent.setStroke()
     let arrow = NSBezierPath()
     arrow.move(to: NSPoint(x: start + 9, y: bounds.midY - 4.5))

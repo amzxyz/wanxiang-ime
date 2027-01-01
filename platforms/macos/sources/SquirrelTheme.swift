@@ -80,6 +80,17 @@ final class SquirrelTheme {
   private(set) var scrollBehavior = "page"
   var hoverHighlight: Bool { hoverType != "none" }
   var pagingOnScroll: Bool { scrollBehavior != "none" }
+  private(set) var verticalWidthPercent: CGFloat = 100
+  var minimumListWidth: CGFloat {
+    guard !linear, !vertical else { return 0 }
+    return ceil(max(144, font.pointSize * 9) * verticalWidthPercent / 100)
+  }
+  var headerFont: NSFont {
+    preeditFontSize == nil ? preeditFont.withSize(min(preeditFont.pointSize, max(11, font.pointSize * 0.8))) : preeditFont
+  }
+  var headerAttrs: [NSAttributedString.Key: Any] {
+    [.font: headerFont, .foregroundColor: textColor]
+  }
   private(set) var auxiliaryAlignment = "end"
   private(set) var panelShortcuts = true
   private(set) var inlineAnchor = "preedit_start"
@@ -280,6 +291,9 @@ final class SquirrelTheme {
     showPaging ?= read("style/show_paging", config.getBool)
     hoverType = config.hoverType
     scrollBehavior = config.scrollBehavior
+    if let percent = config.getDouble("style/vertical_width_percent"), percent.isFinite {
+      verticalWidthPercent = min(200, max(100, percent))
+    }
     auxiliaryAlignment ?= config.getString("style/auxiliary_alignment")
     panelShortcuts ?= config.getBool("style/panel_shortcuts")
     inlineAnchor ?= config.getString("style/inline_candidate_anchor")
