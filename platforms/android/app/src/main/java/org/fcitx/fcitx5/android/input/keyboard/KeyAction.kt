@@ -95,7 +95,8 @@ sealed class KeyAction {
 
     data class MoveSelectionAction(val start: Int = 0, val end: Int = 0) : KeyAction()
 
-    data class DeleteSelectionAction(val totalCnt: Int = 0) : KeyAction()
+    /** Ends a backspace press. When [cancelled], drop the swipe selection instead of deleting it. */
+    data class DeleteSelectionAction(val totalCnt: Int = 0, val cancelled: Boolean = false) : KeyAction()
 
     data class PickerSwitchAction(val key: PickerWindow.Key? = null) : KeyAction()
 

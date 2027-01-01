@@ -2182,7 +2182,7 @@ abstract class BaseKeyboard(
                                 // 清空已经执行过时不再补一次滑删：否则抬手会被当成
                                 // 一次普通滑动退格，多删一个字/一段选区。
                                 if (!clearedThisPress) {
-                                    onAction(KeyAction.DeleteSelectionAction(event.totalX))
+                                    onAction(KeyAction.DeleteSelectionAction(event.totalX, event.cancelled))
                                 }
                                 false
                             }

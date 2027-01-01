@@ -151,7 +151,8 @@ class TextEditingWindow : InputWindow.ExtendedInputWindow<TextEditingWindow>(Tex
             is KeyAction.MoveSelectionAction -> {
                 service.applySelectionOffset(action.start, action.end)
             }
-            is KeyAction.DeleteSelectionAction -> service.deleteSelection()
+            is KeyAction.DeleteSelectionAction ->
+                if (action.cancelled) service.cancelSelection() else service.deleteSelection()
             is KeyAction.LayoutSwitchAction -> windowManager.attachWindow(KeyboardWindow)
             is KeyAction.LangSwitchAction -> service.toggleKeyboardLanguage()
             is KeyAction.CapsAction -> service.sendDownUpKeyEvents(KeyEvent.KEYCODE_CAPS_LOCK)
