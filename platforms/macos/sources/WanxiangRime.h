@@ -69,6 +69,8 @@ static inline bool WanxiangHasRuntimeSettings(RimeApi_stdbool* api) {
 
 #include "../../../shared/desktop/desktop.h"
 
+char *WXThemeColors(const char *yaml);
+
 static inline bool WanxiangRebuild(const char *file, void *unused) {
   RimeApi_stdbool *api = rime_get_api_stdbool();
   return file ? api->deploy_config_file(file, "schema/version") : api->deploy();

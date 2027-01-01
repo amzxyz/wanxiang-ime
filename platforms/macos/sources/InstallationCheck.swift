@@ -404,6 +404,13 @@ enum InstallationCheck {
     }
     style.close()
     var draft = CandidateThemeDraft(theme: Scheme(id: "aqua", name: "Aqua"), dark: true, copy: true)
+    var imported = draft
+    try require(imported.pasteColors("demo: {name: 测试, color_format: rgb, hilited_label_color: 0x123456}", space: .sRGB) &&
+                imported.colors["hilited_candidate_label_color"] == .text("0xff563412"),
+                "read Windows theme label and RGB ordering")
+    let before = imported.colors
+    try require(!imported.pasteColors("demo: {back_color: invalid}", space: .sRGB) && imported.colors == before,
+                "invalid color code leaves the draft intact")
     draft.name = "CI 深色"
     draft.colors[ThemeColor.background.rawValue] = .text("0xff302010")
     let path = "preset_color_schemes/\(draft.id)"

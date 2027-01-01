@@ -165,8 +165,8 @@ final class SquirrelConfig {
   }
 }
 
-private extension SquirrelConfig {
-  func cachedValue<T>(of: T.Type, forKey key: String) -> T? {
+extension SquirrelConfig {
+  private func cachedValue<T>(of: T.Type, forKey key: String) -> T? {
     return cache[key] as? T
   }
 
@@ -182,7 +182,7 @@ private extension SquirrelConfig {
     }
   }
 
-  func color(alpha: Int, red: Int, green: Int, blue: Int, colorSpace: SquirrelTheme.RimeColorSpace) -> NSColor {
+  private func color(alpha: Int, red: Int, green: Int, blue: Int, colorSpace: SquirrelTheme.RimeColorSpace) -> NSColor {
     switch colorSpace {
     case .displayP3:
       return NSColor(displayP3Red: CGFloat(red) / 255,

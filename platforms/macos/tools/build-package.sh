@@ -43,7 +43,7 @@ fi
 swift_flags=(-swift-version 5 -parse-as-library -enable-bare-slash-regex -D WANXIANG_PANEL)
 for arch in arm64 x86_64; do
   native=()
-  for source in "$project"/../../shared/desktop/{resources,schedule,webdav,model_download}.cpp "$project"/sources/Credentials.mm; do
+  for source in "$project"/../../shared/desktop/{resources,schedule,webdav,model_download}.cpp "$project"/sources/{Credentials.mm,ThemeCode.cpp}; do
     object="$output/$(basename "$source")-$arch.o"
     flags=(-DYAML_CPP_STATIC_DEFINE)
     [[ "$source" != *.mm ]] || flags+=(-fobjc-arc)

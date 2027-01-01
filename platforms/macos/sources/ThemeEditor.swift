@@ -93,6 +93,43 @@ struct CandidateThemeDraft: Identifiable {
   var name: String
   var colors: [String: RimePreferences.AppearanceValue] = [:]
 
+  mutating func pasteColors(_ code: String, space: NSColorSpace) -> Bool {
+    struct Palette: Decodable {
+      var name: String
+      var colors: [String: String]
+    }
+    guard !code.utf8.contains(0), code.utf8.count <= 256 * 1024,
+          let raw = WXThemeColors(code) else { return false }
+    defer { free(raw) }
+    guard let value = try? JSONDecoder().decode(Palette.self, from: Data(bytes: raw, count: strlen(raw))) else {
+      return false
+    }
+    let reader = SquirrelConfig()
+    var imported: [String: RimePreferences.AppearanceValue] = [:]
+    for field in ThemeColor.allCases {
+      guard let hex = value.colors[field.rawValue] else { continue }
+      guard let color = reader.color(from: hex, inSpace: .sRGB),
+            let encoded = ThemeColor.encode(color, in: space) else { return false }
+      imported[field.rawValue] = encoded
+    }
+    guard !imported.isEmpty else { return false }
+    if !value.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = value.name }
+    colors.merge(imported) { _, new in new }
+    return true
+  }
+
+  func colorCode(_ theme: SquirrelTheme) -> String? {
+    guard let quoted = try? JSONEncoder().encode(name) else { return nil }
+    var lines = ["preset_color_schemes:", "  \(id):",
+                 "    name: " + String(decoding: quoted, as: UTF8.self), "    color_format: abgr"]
+    for field in ThemeColor.allCases {
+      guard case .text(let hex)? = ThemeColor.encode(field.color(in: theme), in: .sRGB) else { return nil }
+      let key = field == .selectedLabel ? "hilited_label_color" : field.rawValue
+      lines.append("    \(key): \(hex)")
+    }
+    return lines.joined(separator: "\n") + "\n"
+  }
+
   var isExisting: Bool { id == source }
   var hasChanges: Bool { !isExisting || name.trimmingCharacters(in: .whitespacesAndNewlines) != originalName || !colors.isEmpty }
 
@@ -237,20 +274,64 @@ struct CandidateThemeEditor: View {
   @ObservedObject var model: SettingsWindow
   @State var draft: CandidateThemeDraft
   @State private var saveFailed = false
+  @State private var feedback = ""
+  @State private var linear: Bool?
+  @State private var inline: Bool?
+
+  private var preview: SquirrelTheme {
+    let theme = model.preview(scheme: draft.source, dark: draft.dark, colors: draft.colors)
+    theme.setPreviewLayout(linear: linear ?? theme.linear, inline: inline ?? theme.inlinePreedit)
+    return theme
+  }
+
+  private func copyColors(_ theme: SquirrelTheme) {
+    var code: String?
+    NSAppearance(named: draft.dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+      code = draft.colorCode(theme)
+    }
+    guard let code else { feedback = "无法生成配色代码"; return }
+    NSPasteboard.general.clearContents()
+    feedback = NSPasteboard.general.setString(code, forType: .string) ? "已复制配色" : "无法写入剪贴板"
+  }
+
+  private func pasteColors() {
+    guard let code = NSPasteboard.general.string(forType: .string),
+          draft.pasteColors(code, space: model.colorSpace(for: draft.source)) else {
+      feedback = "请粘贴一套有效的 YAML 配色"
+      return
+    }
+    feedback = "已载入配色，保存后生效"
+  }
+
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    let theme = model.preview(scheme: draft.source, dark: draft.dark, colors: draft.colors)
+    let theme = preview
     let chrome = WanxiangGetSettingsColors(colorScheme == .dark)
     VStack(alignment: .leading, spacing: 0) {
-      Text(draft.isExisting ? "编辑主题" : "新建主题").font(.title2.weight(.semibold))
-        .padding(.horizontal, 24).padding(.top, 18)
+      HStack {
+        Text(draft.isExisting ? "编辑主题" : "新建主题").font(.title2.weight(.semibold))
+        Spacer()
+        Picker("排列", selection: Binding<Bool>(get: { theme.linear }, set: { linear = $0 })) {
+          Text("横排").tag(true)
+          Text("竖排").tag(false)
+        }
+        Picker("编码位置", selection: Binding<Bool>(get: { theme.inlinePreedit }, set: { inline = $0 })) {
+          Text("嵌入").tag(true)
+          Text("非嵌入").tag(false)
+        }
+      }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 24).padding(.top, 18)
       CandidatePreview(theme: theme)
         .padding(.horizontal, 24).padding(.vertical, 14)
       Divider()
       Form {
         TextField("主题名称", text: $draft.name)
+        HStack {
+          Button("复制配色代码") { copyColors(theme) }
+          Button("粘贴配色代码") { pasteColors() }
+          Text(feedback).font(.caption)
+        }.buttonStyle(.bordered)
         Section("候选配色") {
           ForEach(ThemeColor.allCases) { field in
             ColorPicker(field.name, selection: Binding(
@@ -271,6 +352,13 @@ struct CandidateThemeEditor: View {
           Text(model.message).font(.caption).foregroundStyle(settingsGray(chrome.muted))
         }
         Spacer()
+        if draft.isExisting {
+          Button("另存为") {
+            var copy = CandidateThemeDraft(theme: Scheme(id: draft.id, name: draft.name), dark: draft.dark, copy: true)
+            copy.colors = draft.colors
+            if model.save(theme: copy) { dismiss() } else { saveFailed = true }
+          }.disabled(model.busy)
+        }
         Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
         Button("保存") {
           if model.save(theme: draft) { dismiss() }
