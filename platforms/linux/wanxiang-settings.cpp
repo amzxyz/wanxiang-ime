@@ -254,7 +254,7 @@ class SyncWorker final : public QObject {
     QDBusConnection bus = QDBusConnection::sessionBus();
     QByteArray user;
     qint64 scheduledDue = 0;
-    bool automatic, remote = false, merging = false;
+    bool automatic, remote = false, merging = false, complete = true;
     QString message;
     QDBusMessage call(const QString &method, const QVariantList &args = {}) {
         auto m = QDBusMessage::createMethodCall(FcitxService, EnginePath, EngineInterface, method);
@@ -320,14 +320,18 @@ class SyncWorker final : public QObject {
         if (!ok)
             return finish(tr("本地同步失败"));
         if (!remote || merging)
-            return finish(message.isEmpty() ? tr("本地同步完成") : message, true);
+            return finish(message.isEmpty() ? tr("本地同步完成") : message, complete);
         const auto response = davCall(user, "sync");
         if (response.contains("error"))
             return finish(response["error"].toString());
         const int count = response["downloaded"].toInt();
-        message = tr("同步完成，上传 %1 份，下载 %2 份").arg(response["uploaded"].toInt()).arg(count);
+        complete = response["failed"].toInt() == 0;
+        message = tr("上传 %1 份，下载 %2 份，冲突 %3 份，未完成 %4 份")
+                      .arg(response["uploaded"].toInt()).arg(count).arg(response["conflicts"].toInt())
+                      .arg(response["failed"].toInt());
+        if (!complete) message += "\n" + response["detail"].toString();
         if (!count)
-            return finish(message, true);
+            return finish(message, complete);
         merging = true;
         merge();
     }

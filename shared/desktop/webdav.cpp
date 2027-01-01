@@ -7,6 +7,8 @@
 #include <curl/curl.h>
 #include <libxml/parser.h>
 #include <map>
+#include <charconv>
+#include <utime.h>
 #include <memory>
 #include <optional>
 #include <strings.h>
@@ -130,6 +132,8 @@ bool strong(const string &tag) {
 struct Entry {
     bool folder;
     string tag;
+    string date;
+    int64_t modified = 0, size = -1;
 };
 using Entries = std::map<string, Entry>;
 struct Client {
@@ -189,7 +193,7 @@ struct Client {
     }
     Entries list(const Names &path, bool create = false) {
         const string query =
-            R"(<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getetag/></D:prop></D:propfind>)";
+            R"(<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getetag/><D:getlastmodified/><D:getcontentlength/></D:prop></D:propfind>)";
         auto reply = request("PROPFIND", path, true, query);
         if (create && reply.code == 404) {
             Names here;
@@ -231,8 +235,15 @@ struct Client {
             auto name = href->front();
             if (!safeName(name))
                 continue;
+            Entry file{folder, value(child(prop, "getetag")), value(child(prop, "getlastmodified"))};
+            if (!file.date.empty() && file.date.find_first_of("\r\n") == string::npos)
+                file.modified = std::max<int64_t>(0, curl_getdate(file.date.c_str(), nullptr));
+            auto size = value(child(prop, "getcontentlength"));
+            int64_t bytes = 0;
+            if (!size.empty() && std::from_chars(size.data(), size.data() + size.size(), bytes).ec == std::errc{} && bytes >= 0)
+                file.size = bytes;
             check(result.size() < 4096 &&
-                      result.emplace(name, Entry{folder, value(child(prop, "getetag"))}).second,
+                      result.emplace(name, file).second,
                   "远端目录过大或含重复文件");
         }
         check(self, "服务端返回的目录和设置不一致，请检查远端路径");
@@ -289,116 +300,145 @@ string sync(Client &client, const fs::path &user, const fs::path &state) {
             versions = YAML::Clone(saved["versions"]);
     }
     auto devices = client.list(folder, true);
-    int downloads = 0, uploads = 0;
-    size_t count = 0;
-    std::set<string> unique;
-    // Save after every file so a later failure cannot lose finished transfers.
-    auto remember = [&](const string &key, const string &tag, const string &hash) {
-        versions[key]["tag"] = tag;
+    int downloads = 0, uploads = 0, conflicts = 0, failed = 0;
+    string failure;
+    std::map<string, std::set<string>> names;
+    std::map<string, Entry> listed;
+    std::map<string, string> spelling;
+    auto unique = [&](const string &key) {
+        auto folded = key;
+        for (auto &c : folded)
+            if (c >= 'A' && c <= 'Z') c += 32;
+        check(spelling.emplace(folded, key).first->second == key, "同步路径仅大小写不同 " + key);
+    };
+    auto add = [&](const string &device, const string &name) {
+        unique(device + "/" + name);
+        names[device].insert(name);
+        check(spelling.size() <= 4352, "快照文件过多");
+    };
+    unique(id);
+    for (const auto &dir : fs::directory_iterator(root)) {
+        auto device = dir.path().filename().string();
+        if (!safeName(device) || !fs::is_directory(dir.symlink_status())) continue;
+        unique(device);
+        for (const auto &item : fs::directory_iterator(dir.path())) {
+            const auto name = item.path().filename().string();
+            if (snapshot(name) && regular(item.path())) add(device, name);
+        }
+    }
+    size_t deviceCount = 0;
+    for (const auto &[device, entry] : devices) {
+        if (!entry.folder) continue;
+        check(++deviceCount <= 256, "设备过多");
+        unique(device);
+        auto path = folder;
+        path.push_back(device);
+        for (const auto &[name, file] : client.list(path)) {
+            if (file.folder || !snapshot(name)) continue;
+            add(device, name);
+            listed.emplace(device + "/" + name, file);
+        }
+    }
+    check(names.size() <= 256, "设备过多");
+    auto wide = [](const string &s) { return std::wstring(s.begin(), s.end()); };
+    auto remember = [&](const string &key, const Entry &file, const string &hash) {
+        versions[key]["tag"] = file.tag;
         versions[key]["hash"] = hash;
+        versions[key]["modified"] = file.modified;
+        versions[key]["size"] = file.size;
         YAML::Node saved;
         saved["key"] = identity;
         saved["versions"] = versions;
         write(cache, YAML::Dump(saved));
     };
-    // A device only owns its own directory. Never mirror deletes or forward a
-    // foreign snapshot. Peer data is merged by EVO after the transfer.
-    Entries own;
-    for (const auto &[device, entry] : devices) {
-        if (!entry.folder)
-            continue;
-        auto folded = device;
-        for (auto &c : folded)
-            if (c >= 'A' && c <= 'Z')
-                c += 32;
-        check(unique.insert(folded).second && unique.size() <= 256, "设备名称冲突或过多");
+    for (const auto &[device, files] : names) {
         auto path = folder;
         path.push_back(device);
-        auto files = client.list(path);
-        if (device == id) {
-            own = std::move(files);
-            continue;
-        }
-        check(strcasecmp(id.c_str(), device.c_str()) != 0, "远端同步 ID 仅大小写不同，请更换本机 ID");
-        for (auto &[name, file] : files) {
-            if (file.folder || !snapshot(name))
-                continue;
-            check(++count <= 4096, "快照文件过多");
-            directory(root / device);
-            const auto dest = root / device / name;
+        directory(root / device);
+        bool created = devices.count(device) != 0;
+        for (const auto &name : files) {
             const auto key = device + "/" + name;
-            auto old = versions[key];
-            const bool present = regular(dest);
-            string local = present ? digest(read(dest, maxSnapshot)) : "";
-            if (present && strong(file.tag) && old["tag"].as<string>("") == file.tag &&
-                old["hash"].as<string>("") == local)
-                continue;
-            auto request = path;
-            request.push_back(name);
-            auto response = client.request("GET", request, false, {},
-                                           strong(file.tag) ? "If-Match: " + file.tag : "");
-            response.expect("GET", 200);
-            validate(response.body, name);
-            auto hash = digest(response.body);
-            if (local != hash) {
-                check(!present || old["hash"].as<string>("") == local,
-                      "本地已有不同的设备快照，已保留原文件 " + key);
-                check(present == regular(dest) &&
-                          (!present || digest(read(dest, maxSnapshot)) == local),
-                      "本地快照已变化，请重试");
-                write(dest, response.body);
-                ++downloads;
-            }
-            remember(key, file.tag, hash);
-        }
-    }
-    auto path = folder;
-    path.push_back(id);
-    if (!devices.count(id))
-        client.request("MKCOL", path, true).expect("MKCOL", 201);
-    for (auto &[name, file] : own)
-        if (!file.folder && snapshot(name))
-            check(regular(root / id / name), "远端已占用此同步 ID，请为每台设备设置不同的 ID");
-    for (auto &item : fs::directory_iterator(root / id)) {
-        auto name = item.path().filename().string();
-        if (!snapshot(name) || !fs::is_regular_file(item.symlink_status()))
-            continue;
-        auto data = read(item.path(), maxSnapshot);
-        validate(data, name);
-        const auto key = id + "/" + name, hash = digest(data);
-        auto request = path;
-        request.push_back(name);
-        auto old = versions[key];
-        string guard = "If-None-Match: *";
-        if (own.count(name)) {
-            auto tag = own.at(name).tag;
-            if (strong(tag) && old["tag"].as<string>("") == tag) {
-                if (old["hash"].as<string>("") == hash)
-                    continue;
-            } else {
-                auto reply = client.request("GET", request, false);
-                reply.expect("GET", 200);
-                auto remote = digest(reply.body);
-                check(remote == hash || remote == old["hash"].as<string>(""),
-                      "远端已有同名设备的不同快照，请修改本机同步 ID");
-                if (!reply.tag.empty())
-                    tag = reply.tag;
-                if (remote == hash) {
-                    remember(key, tag, hash);
-                    continue;
+            try {
+                const auto dest = root / device / name;
+                const bool present = regular(dest), exists = listed.count(key) != 0;
+                auto request = path;
+                request.push_back(name);
+                auto file = exists ? listed.at(key) : Entry{};
+                struct stat st{};
+                string data;
+                if (present) {
+                    check(lstat(dest.c_str(), &st) == 0 && S_ISREG(st.st_mode), "本地快照已变化");
+                    data = read(dest, maxSnapshot);
+                    validate(data, name);
                 }
+                const LocalVersion local{present ? digest(data) : "", st.st_mtime};
+                const RemoteVersion remote{wide(file.tag), wide(file.date), file.size, file.modified};
+                auto old = versions[key];
+                const auto tag = old["tag"].as<string>("");
+                const auto hash = old["hash"].as<string>("");
+                // A strong unchanged ETag can fill metadata absent from older caches and PUT responses.
+                const bool same = strong(tag) && tag == file.tag;
+                const SyncRecord record{hash, {wide(tag), {},
+                    same && old["size"].as<int64_t>(-1) < 0 ? file.size : old["size"].as<int64_t>(-1),
+                    same && !old["modified"].as<int64_t>(0) ? file.modified : old["modified"].as<int64_t>(0)}};
+                const bool reliable = strong(file.tag) || file.modified > 0;
+                auto plan = ChooseTransfer(present ? &local : nullptr, exists ? &remote : nullptr,
+                                           !hash.empty() && reliable ? &record : nullptr);
+                if (plan.transfer == Transfer::None) continue;
+                string guard;
+                if (strong(file.tag)) guard = "If-Match: " + file.tag;
+                else if (file.modified > 0) guard = "If-Unmodified-Since: " + file.date;
+                if (exists && (plan.transfer == Transfer::Download || plan.conflict)) {
+                    auto response = client.request("GET", request, false, {}, guard);
+                    response.expect("GET", 200);
+                    validate(response.body, name);
+                    const auto other = digest(response.body);
+                    if (other == local.digest) {
+                        remember(key, file, other);
+                        continue;
+                    }
+                    if (plan.conflict) {
+                        ++conflicts;
+                        check(file.modified > 0 || other == hash, "缺少远端修改时间，已保留两端快照 " + key);
+                    }
+                    if (plan.transfer == Transfer::Download) {
+                        check(device != id, "远端已占用此同步 ID，请为每台设备设置不同的 ID");
+                        check(present == regular(dest) && (!present || digest(read(dest, maxSnapshot)) == local.digest),
+                              "本地快照已变化，请重试");
+                        write(dest, response.body);
+                        if (file.modified > 0) {
+                            const auto t = static_cast<time_t>(file.modified);
+                            struct utimbuf times{t, t};
+                            utime(dest.c_str(), &times);
+                        }
+                        ++downloads;
+                        remember(key, file, other);
+                        continue;
+                    }
+                }
+                if (!created) {
+                    client.request("MKCOL", path, true).expect("MKCOL", 201);
+                    created = true;
+                }
+                if (!exists) guard = "If-None-Match: *";
+                check(!guard.empty(), "服务器缺少安全覆盖条件 " + key);
+                check(present && digest(read(dest, maxSnapshot)) == local.digest, "本地快照已变化，请重试");
+                auto sent = client.request("PUT", request, false, data, guard);
+                check(sent.code == 200 || sent.code == 201 || sent.code == 204,
+                      "PUT 返回 HTTP " + std::to_string(sent.code));
+                ++uploads;
+                Entry uploaded{false, sent.tag, {}, 0, static_cast<int64_t>(data.size())};
+                if (!strong(sent.tag)) uploaded = client.list(path).at(name);
+                remember(key, uploaded, local.digest);
+            } catch (const std::exception &error) {
+                if (!failed++) failure = error.what();
             }
-            check(strong(tag), "服务器不支持安全覆盖，请检查 WebDAV ETag");
-            guard = "If-Match: " + tag;
         }
-        auto sent = client.request("PUT", request, false, data, guard);
-        check(sent.code == 200 || sent.code == 201 || sent.code == 204,
-              "PUT 返回 HTTP " + std::to_string(sent.code));
-        remember(key, sent.tag, hash);
-        ++uploads;
     }
+    if (failed && !downloads && !uploads) throw std::runtime_error(failure);
     return "{\"downloaded\":" + std::to_string(downloads) + ",\"uploaded\":" + std::to_string(uploads) +
-           "}";
+           ",\"conflicts\":" + std::to_string(conflicts) + ",\"failed\":" + std::to_string(failed) +
+           ",\"detail\":" + quote(failure) + "}";
 }
 } // namespace
 } // namespace wanxiang

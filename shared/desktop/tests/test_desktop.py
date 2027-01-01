@@ -171,7 +171,9 @@ class Dav(BaseHTTPRequestHandler):
                 continue
             kind = "<d:collection/>" if p in self.folders else ""
             body += (f"<d:response><d:href>{p}</d:href><d:propstat><d:prop><d:resourcetype>{kind}"
-                     f"</d:resourcetype><d:getetag>{self.etag(p)}</d:getetag></d:prop>"
+                     f"</d:resourcetype><d:getetag>{self.etag(p)}</d:getetag>"
+                     f"<d:getlastmodified>Tue, 15 Nov 1994 12:45:26 GMT</d:getlastmodified>"
+                     f"<d:getcontentlength>{len(self.files.get(p, b''))}</d:getcontentlength></d:prop>"
                      "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
         self.reply(207, (body + "</d:multistatus>").encode())
 
@@ -196,6 +198,10 @@ class Dav(BaseHTTPRequestHandler):
             assert self.headers["If-None-Match"] == "*"
         self.files[self.path] = data
         self.transferred(201)
+
+
+def outcome(downloaded=0, uploaded=0, conflicts=0):
+    return dict(downloaded=downloaded, uploaded=uploaded, conflicts=conflicts, failed=0, detail="")
 
 
 def sync(root):
@@ -245,13 +251,30 @@ def sync(root):
         assert lib.WXSyncDeadline(profile, morning + 3600) > morning + 3600
         run("save", config)
         assert not lib.WXLastScheduledSync(profile)
-        assert run("sync") == {"downloaded": 1, "uploaded": 1}
+        assert run("sync") == outcome(1, 1)
         assert (local / "phone/zc.userdb.tsv").read_bytes() == Dav.files[peer]
         assert not (local / "phone/private.txt").exists()
-        assert run("sync") == {"downloaded": 0, "uploaded": 0}
+        assert run("sync") == outcome()
         assert all("private" not in p for _, p in Dav.requests)
         (local / "desktop/zc.userdb.tsv").write_bytes(backup + b"\n")
         assert run("sync")["uploaded"] == 1
+        # A missing peer copy is repaired in either direction without propagating deletes.
+        cached = local / "phone/zc.userdb.tsv"
+        del Dav.files[peer]
+        assert run("sync") == outcome(uploaded=1)
+        cached.unlink()
+        assert run("sync") == outcome(downloaded=1)
+        # Both changed. A newer local wins, then a newer remote wins.
+        cached.write_bytes(backup + b"left")
+        Dav.files[peer] = backup + b"right"
+        assert run("sync") == outcome(uploaded=1, conflicts=1)
+        assert Dav.files[peer] == cached.read_bytes()
+        cached.write_bytes(backup + b"older")
+        os.utime(cached, (100, 100))
+        Dav.files[peer] = backup + b"newer"
+        assert run("sync") == outcome(downloaded=1, conflicts=1)
+        assert cached.read_bytes() == Dav.files[peer]
+        assert run("sync") == outcome()
         Dav.files["/home/rime-sync/desktop/zc.userdb.tsv"] = b"collision"
         run("sync", fail=True)
         run("disable")
@@ -321,16 +344,18 @@ def resume_after_failure(root, method):
         change("first")
         Dav.fail_after = method
         try:
-            error = run("sync", fail=True)["error"]
+            partial = run("sync")
+            assert partial["failed"] == 1
+            error = partial["detail"]
         finally:
             Dav.fail_after, Dav.down = None, False
         assert error == f"{method} 返回 HTTP 503", error
         assert arrived("first") == 1
         change("second")
-        expected = {"downloaded": 0 if upload else 2, "uploaded": 2 if upload else 0}
+        expected = outcome(0 if upload else 2, 2 if upload else 0)
         assert run("sync") == expected
         assert arrived("second") == 2
-        assert run("sync") == {"downloaded": 0, "uploaded": 0}
+        assert run("sync") == outcome()
         server.shutdown()
     print(f"PASS WebDAV {'upload' if upload else 'download'} resumes after a partial sync")
 

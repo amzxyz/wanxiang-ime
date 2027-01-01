@@ -87,9 +87,17 @@ enum DesktopData {
     _ = try decode(WXWebDAV(path, action, request))
   }
 
-  static func transfer(_ path: String) throws -> (Int, Int) {
+  struct Transfer: Decodable, Sendable {
+    let uploaded, downloaded, conflicts, failed: Int
+    let detail: String
+    var summary: String {
+      "上传 \(uploaded) 份，下载 \(downloaded) 份，冲突 \(conflicts) 份，未完成 \(failed) 份" +
+        (detail.isEmpty ? "" : "\n" + detail)
+    }
+  }
+
+  static func transfer(_ path: String) throws -> Transfer {
     let data = try decode(WXWebDAV(path, "sync", "{}"))
-    let result = try JSONDecoder().decode([String: Int].self, from: data)
-    return (result["uploaded"] ?? 0, result["downloaded"] ?? 0)
+    return try JSONDecoder().decode(Transfer.self, from: data)
   }
 }

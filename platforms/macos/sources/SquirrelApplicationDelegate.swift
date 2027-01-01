@@ -36,6 +36,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   private enum SyncPhase { case idle, exporting, transferring, merging }
   private var syncPhase: SyncPhase = .idle
   private var syncMessage = ""
+  private var transferComplete = false
   var synchronizing: Bool { syncPhase != .idle }
   private(set) var appearanceRevision = 0
 
@@ -113,17 +114,18 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
           guard let self, self.initialized, self.syncPhase == .transferring else { return }
           switch result {
           case .success(let counts):
-            self.syncMessage = "同步完成，上传 \(counts.0) 份，下载 \(counts.1) 份"
-            if counts.1 > 0 {
+            self.syncMessage = counts.summary
+            self.transferComplete = counts.failed == 0
+            if counts.downloaded > 0 {
               self.syncPhase = .merging
               self.mergeWhenIdle()
-            } else { self.finishSync(self.syncMessage, success: true) }
+            } else { self.finishSync(self.syncMessage, success: self.transferComplete) }
           case .failure(let error): self.finishSync(error.localizedDescription)
           }
         }
       }
     } else if synchronizing {
-      finishSync(success ? syncMessage : "同步失败，请检查输入法日志。", success: success)
+      finishSync(success ? syncMessage : "同步失败，请检查输入法日志。", success: success && transferComplete)
     } else {
       settingsWindow?.maintenanceFinished(success: success)
     }
