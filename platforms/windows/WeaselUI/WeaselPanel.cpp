@@ -32,7 +32,7 @@ using namespace weasel;
 namespace {
 constexpr UINT WM_WEASEL_REFRESH = WM_APP + 1;
 
-// Both list orientations own their width. The inline strip is a second surface
+// The inline strip and candidate list are separate surfaces
 // in the same HWND, so focus and click handling stay in one TSF session.
 int StripGap(const UIStyle& style, const PanelData& panel, int count, float scale) {
   const bool list = style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
@@ -434,8 +434,20 @@ void WeaselPanel::_LayoutPanel(int available) {
   if (p.emoji && !p.emoji_groups.empty())
     need = MAX(need, bg.right + tools);
   size.cx += need - bg.right;
-  // The HWND encloses both rectangles. Keep tools anchored to the list.
-  bg.right = stripGap ? listRight : need;
+  // In compact vertical mode the strip and list share their trailing edge.
+  // Grow the rows before positioning controls, just as VerticalLayout does
+  // for min_width. Keep the text origin fixed and comments right-aligned.
+  const bool matchTail = stripGap && p.align_end &&
+                         m_style.layout_type == UIStyle::LAYOUT_VERTICAL;
+  bg.right = stripGap && !matchTail ? listRight : need;
+  if (matchTail && need > listRight) {
+    const int extra = need - listRight;
+    for (int i = 0; i < m_candidateCount; ++i) {
+      m_layout->GetCandidateRect(i).right += extra;
+      m_layout->GetCandidateCommentRect(i).OffsetRect(extra, 0);
+    }
+    m_layout->GetHighlightRect().right += extra;
+  }
   if (!m_panelInfo.IsRectEmpty()) {
     const int dx = panel::TailShift(p.align_end && m_candidateCount,
                                    need - inset, m_panelInfo.right);
