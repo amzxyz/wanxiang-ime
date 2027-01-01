@@ -1,4 +1,5 @@
 #include <WanxiangMenu.h>
+#include <WanxiangBehavior.h>
 #include <WanxiangRefresh.h>
 #include <WanxiangMaintenance.h>
 #include <WanxiangSyncIdentity.h>
@@ -40,7 +41,19 @@ static void TestPopupPointerPress() {
   assert(press.Release(Button::Left, false) == Action::Ignore);
 }
 
+static void TestVerticalWidthScale() {
+  using namespace weasel::behavior;
+  assert(VerticalMinWidth({}, 10) == 144);
+  assert(VerticalMinWidth({}, 15) == 180);
+  assert(VerticalMinWidth({{"vertical_min_width", "125%"}}, 18) == 270);
+  assert(VerticalMinWidth({{"vertical_min_width", "112"}}, 15) == 180);
+  assert(VerticalMinWidth({{"vertical_min_width", "256"}}, 12) == 256);
+  assert(!Valid("vertical_min_width", "99%"));
+  assert(!Valid("vertical_min_width", "201%"));
+}
+
 int main() {
+  TestVerticalWidthScale();
   TestPopupPointerPress();
   {
     using namespace weasel::model_resume;

@@ -30,7 +30,7 @@ inline constexpr const char* kBooleanKeys[] = {
     "vertical_auto_reverse", "vertical_text_left_to_right",
     "vertical_text_with_wrap", "vertical_right_to_left"};
 inline constexpr const char* kOtherKeys[] = {
-    "auxiliary_alignment", "preedit_type",
+    "auxiliary_alignment", "vertical_min_width", "preedit_type",
     "hover_type",     "candidate_abbreviate_length",
     "layout_type",    "layout_align_type",
     "antialias_mode", "label_format"};
@@ -89,8 +89,22 @@ inline std::wstring FormatLabel(const std::wstring& format, const std::wstring& 
   }
   return result;
 }
+// A percent suffix distinguishes relative widths from the old pixel presets.
+inline int VerticalWidthPercent(const std::string& value) {
+  if (value == "0" || value == "112" || value == "144") return 100;
+  if (value == "176") return 122;
+  if (value == "208") return 144;
+  if (value == "256") return 178;
+  int percent = 0;
+  if (value.size() == 4 && value.back() == '%' &&
+      ParseNumber(value.substr(0, 3), 200, percent) && percent >= 100)
+    return percent;
+  return 0;
+}
 inline bool Valid(const std::string& key, const std::string& value) {
   if (IsBoolean(key)) return value == "true" || value == "false";
+  if (key == "vertical_min_width")
+    return VerticalWidthPercent(value) != 0;
   if (key == "auxiliary_alignment") return value == "follow" || value == "end";
   if (key == "preedit_type")
     return value == "composition" || value == "preview" || value == "preview_all";
@@ -107,6 +121,19 @@ inline bool Valid(const std::string& key, const std::string& value) {
   if (key == "label_format") return ValidLabelFormat(value);
   int number = 0;
   return key == "candidate_abbreviate_length" && ParseNumber(value, 4096, number);
+}
+
+inline int VerticalWidthScale(const Values& values) {
+  const auto it = values.find("vertical_min_width");
+  const int percent = it == values.end() ? 0 : VerticalWidthPercent(it->second);
+  return percent ? percent : 100;
+}
+
+// Nine full-width characters at 96 DPI, with a 144 DIP floor.
+// Layout applies the monitor DPI once, after the font overrides are resolved.
+inline int VerticalMinWidth(const Values& values, int font_point = 12) {
+  const int point = font_point < 12 ? 12 : (font_point > 200 ? 200 : font_point);
+  return (point * 12 * VerticalWidthScale(values) + 50) / 100;
 }
 
 template<class Style, class Decode>

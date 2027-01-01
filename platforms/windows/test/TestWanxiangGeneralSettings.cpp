@@ -44,6 +44,13 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   assert(before.notifications == general::Notifications::Selected);
   assert(before.options.count("ascii_mode") && before.options.count("full_shape"));
   assert(before.overrides.at("inline_preedit") == "false");
+  assert(behavior::VerticalMinWidth({}) == 144);
+  // Legacy "follow theme" and narrow presets now use the automatic floor.
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "0"}}) == 144);
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "0"}}, 18) == 216);
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "112"}}, 15) == 180);
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "176"}}, 12) == 176);
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "-1"}}) == 144);
   auto after = before;
   after.options = {"schema", "ascii_mode"};
   after.global_ascii = true;
@@ -51,6 +58,7 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   after.force_notifications = true;
   after.overrides.erase("hover_type");
   after.overrides["inline_preedit"] = "true";
+  after.overrides["vertical_min_width"] = "125%";
   after.overrides["panel_shortcuts"] = "false";
   after.overrides["auxiliary_alignment"] = "end";
   after.overrides["paging_on_scroll"] = "true";
@@ -69,6 +77,8 @@ patch:
   const auto patch = theme::Member(custom, "patch");
   const auto values = theme::Member(patch, behavior::kPath);
   assert(values["inline_preedit"].as<bool>());
+  assert(values["vertical_min_width"].as<std::string>() == "125%");
+  assert(behavior::VerticalMinWidth(general::Read(patch).overrides, 18) == 270);
   assert(!values["panel_shortcuts"].as<bool>());
   assert(values["auxiliary_alignment"].as<std::string>() == "end");
   assert(values["paging_on_scroll"].as<bool>());

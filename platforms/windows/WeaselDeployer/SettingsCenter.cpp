@@ -928,6 +928,12 @@ class SettingsCenter {
           EndPaint(hwnd, &paint);
           return 0;
         }
+        case WM_HSCROLL:
+          if (l && reinterpret_cast<HWND>(l) == self->width_slider_) {
+            self->OnWidthScroll();
+            return 0;
+          }
+          break;
         case WM_COMMAND:
         case WM_DRAWITEM:
         case WM_MEASUREITEM:
@@ -1596,6 +1602,7 @@ class SettingsCenter {
     app_custom_keys_.clear();
     app_option_controls_.clear();
     runtime_summary_buttons_.clear();
+    width_slider_ = width_summary_ = nullptr;
     font_preview_hwnd_ = nullptr;
     font_summary_ = {};
     font_available_ = font_ordered_ = font_repair_ = nullptr;
@@ -2850,6 +2857,7 @@ class SettingsCenter {
     return true;
   }
   void FontChanged() {
+    UpdateWidthSummary();
     if (font_preview_hwnd_) InvalidateRect(font_preview_hwnd_, nullptr, FALSE);
     if (!FontDraftValid())
       SetStatus(L"请检查字体表达式和字号（候选 1–200，序号及注释 0–200）", StatusKind::Error);
@@ -3262,6 +3270,48 @@ class SettingsCenter {
       SetStatus(L"设置尚未应用", StatusKind::Info);
     BuildPage();
   }
+  void UpdateWidthSummary() {
+    if (!width_summary_) return;
+    const auto& values = general_draft_.overrides;
+    const int percent = weasel::behavior::VerticalWidthScale(values);
+    const int minimum = weasel::behavior::VerticalMinWidth(values, ResolvedStyle().font_point);
+    const auto summary = (percent == 100 ? L"自动 100%" : std::to_wstring(percent) + L"%") +
+        std::wstring(L"  ·  ") + std::to_wstring(minimum) + L" 逻辑像素";
+    SetWindowTextW(width_summary_, summary.c_str());
+  }
+  void OnWidthScroll() {
+    const int percent = static_cast<int>(SendMessageW(width_slider_, TBM_GETPOS, 0, 0));
+    auto& values = general_draft_.overrides;
+    if (percent == weasel::behavior::VerticalWidthScale(values)) return;
+    if (percent == 100)
+      values.erase("vertical_min_width");
+    else
+      values["vertical_min_width"] = std::to_string(percent) + "%";
+    UpdateWidthSummary();
+    UpdateChrome();
+  }
+  void VerticalWidthSlider(int width, int& y) {
+    const int reset = 30;
+    Label(L"竖排最小宽度", kMargin, y + 3, width / 2, 28);
+    width_summary_ = Control(page_hwnd_, L"STATIC", L"", SS_RIGHT | SS_NOPREFIX, 0, small_);
+    Add(width_summary_, kMargin + width / 2, y + 5, width - width / 2, 26);
+    UpdateWidthSummary();
+    y += 30;
+    width_slider_ = Control(page_hwnd_, TRACKBAR_CLASSW, L"竖排最小宽度",
+                            WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
+    SendMessageW(width_slider_, TBM_SETRANGE, FALSE, MAKELONG(100, 200));
+    SendMessageW(width_slider_, TBM_SETPAGESIZE, 0, 10);
+    SendMessageW(width_slider_, TBM_SETPOS, TRUE,
+                 weasel::behavior::VerticalWidthScale(general_draft_.overrides));
+    Add(width_slider_, kMargin, y, width - reset - 8, 32);
+    const auto button = IconButton(Glyph::Refresh, L"", kMargin + width - reset, y, reset, 32,
+        [this] { ResetBehavior("vertical_min_width"); });
+    SetTip(button, L"恢复自动宽度（100%）");
+    y += 34;
+    Label(L"随候选字号自动调整，只能在自动宽度的基础上加宽。", kMargin, y,
+          width, 26, false, true);
+    y += 32;
+  }
   void BehaviorChoice(const char* field, const std::wstring& title,
                       const std::vector<std::pair<std::string, std::wstring>>& values,
                       int width, int& y, const std::wstring& help = L"") {
@@ -3386,7 +3436,7 @@ class SettingsCenter {
       font_draft_.clear();
       for (const auto* key : {"antialias_mode", "layout_type", "layout_align_type",
           "vertical_auto_reverse", "vertical_right_to_left", "vertical_text_left_to_right",
-          "vertical_text_with_wrap", "label_format", "preedit_type", "candidate_abbreviate_length"})
+          "vertical_text_with_wrap", "vertical_min_width", "label_format", "preedit_type", "candidate_abbreviate_length"})
         general_draft_.overrides.erase(key);
       ResetFontSizeText();
       general_length_text_ = std::to_wstring(ResolvedStyle().candidate_abbreviate_length);
@@ -3404,6 +3454,7 @@ class SettingsCenter {
         {{"horizontal", L"横排"}, {"vertical", L"竖排"},
          {"vertical_text", L"文字竖排"}, {"horizontal+fullscreen", L"横排全屏"},
          {"vertical+fullscreen", L"竖排全屏"}, {"vertical_text+fullscreen", L"文字竖排全屏"}}, width, y);
+    VerticalWidthSlider(width, y);
     BehaviorChoice("layout_align_type", L"对齐方式",
         {{"top", L"顶部"}, {"center", L"居中"}, {"bottom", L"底部"}}, width, y);
     const std::vector<std::pair<std::string, std::wstring>> on_off = {
@@ -6185,6 +6236,7 @@ class SettingsCenter {
   std::array<std::wstring, 3> font_size_text_;
   std::vector<std::wstring> font_families_;
   std::map<std::wstring, std::wstring> font_english_names_;
+  HWND width_slider_ = nullptr, width_summary_ = nullptr;
   HWND font_preview_hwnd_ = nullptr;
   std::array<HWND, 3> font_summary_{};
   HWND font_available_ = nullptr, font_ordered_ = nullptr, font_repair_ = nullptr;

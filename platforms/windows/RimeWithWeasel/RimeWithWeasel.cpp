@@ -80,6 +80,8 @@ static weasel::behavior::Values ReadBehaviorOverrides(RimeConfig* config) {
 static void ApplyBehaviorOverrides(const weasel::behavior::Values& values, UIStyle& style) {
   weasel::behavior::Apply(values, style, [](const std::string& text) { return u8tow(text); });
   weasel::behavior::NormalizeLayout(style);
+  if (style.layout_type == UIStyle::LAYOUT_VERTICAL)
+    style.min_width = weasel::behavior::VerticalMinWidth(values, style.font_point);
 }
 
 
