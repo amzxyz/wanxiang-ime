@@ -111,13 +111,20 @@ open class PreeditUi(
         applyConfiguredFont(upView)
         applyConfiguredFont(downView)
         applyConfiguredFont(statusView)
+        codeHeight = codeLineHeight()
         // 度量变了，光标条重建；两个视图都要重新测高。
         cursorSpanCache = null
         upView.requestLayout()
         downView.requestLayout()
     }
 
+    private fun codeLineHeight(): Int {
+        val metrics = upView.paint.fontMetricsInt
+        return metrics.bottom - metrics.top + upView.paddingTop + upView.paddingBottom
+    }
+
     private val upView = createTextView()
+    private var codeHeight = codeLineHeight()
 
     private val downView = createTextView()
 
@@ -157,7 +164,6 @@ open class PreeditUi(
             if (keyboardRow) {
                 // The capsule draws its own inset inside the full touch surface.
                 setPadding(dp(4), 0, dp(8), 0)
-                minimumHeight = dp(36)
             }
             addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -360,7 +366,7 @@ open class PreeditUi(
         view.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    fun update(inputPanel: FcitxEvent.InputPanelEvent.Data, idleDate: ((String) -> Unit)? = null) {
+    fun update(inputPanel: FcitxEvent.InputPanelEvent.Data, reserveEmptyRow: Boolean = keyboardRow) {
         pendingHintId = inputPanel.statusHintId.takeIf { inputPanel.auxUp.isNotEmpty() } ?: 0
         refreshConfiguredFontIfNeeded()
         val activeBkg = theme.genericActiveBackgroundColor
@@ -379,9 +385,12 @@ open class PreeditUi(
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
         // Keep the docked inset independent of whether this keystroke matched a tip.
-        val reserveRow = keyboardRow && idleDate != null
-        val showDate = reserveRow && inputPanel.allowsIdleDate()
-        strip.bind(inputPanel.auxiliary, if (showDate) idleDate else null)
+        val reserveRow = keyboardRow && reserveEmptyRow
+        strip.bind(inputPanel.auxiliary)
+        if (keyboardRow) {
+            val height = maxOf(codeHeight, strip.minimumHeight)
+            if (content.minimumHeight != height) content.minimumHeight = height
+        }
         val compact = strip.visibility == View.VISIBLE &&
             (alignment == AuxiliaryAlignment.End || (keyboardRow && upString.isEmpty() && !hasStatus))
         hasCompositionRow = reserveRow || upString.isNotEmpty() || strip.visibility == View.VISIBLE
@@ -422,7 +431,3 @@ open class PreeditUi(
         updateTextView(downView, downString, hasDown)
     }
 }
-
-internal fun FcitxEvent.InputPanelEvent.Data.allowsIdleDate(): Boolean =
-    codeChoiceInputSession == null && preedit.isEmpty() && auxUp.isEmpty() && auxDown.isEmpty() &&
-        tabs.isEmpty() && auxiliary == null

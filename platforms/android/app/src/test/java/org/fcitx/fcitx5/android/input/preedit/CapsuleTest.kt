@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
-import android.widget.TextClock
 import org.fcitx.fcitx5.android.core.PanelTip
 import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -78,7 +77,7 @@ class CapsuleTest {
         assertEquals(View.VISIBLE, strip.visibility)
         assertNotNull(strip.background)
         // Check spacing separately from font metrics, including emoji fallback.
-        val touchHeight = root.dp(36)
+        val touchHeight = root.dp(32)
         assertEquals(touchHeight, content.minimumHeight)
         assertEquals(0, content.paddingTop + content.paddingBottom)
         assertEquals(0, strip.paddingTop + strip.paddingBottom)
@@ -105,13 +104,13 @@ class CapsuleTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue(root.measuredHeight > touchHeight)
         assertTrue(root.measuredHeight >= label.measuredHeight)
-        ui.update(FcitxEvent.InputPanelEvent.Data())
+        ui.update(FcitxEvent.InputPanelEvent.Data(), reserveEmptyRow = false)
         assertFalse(ui.hasCompositionRow)
         assertFalse(ui.visible)
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun unmatchedEmbeddedInputKeepsTheSameInsetAsDateAndTips() {
+    @Test fun emptyRowKeepsTheSameHeightWithCodeTipsAndCandidates() {
         val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight, keyboardRow = true)
         val root = ui.root as ViewGroup
         val content = (root.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
@@ -120,9 +119,10 @@ class CapsuleTest {
         val idle = FcitxEvent.InputPanelEvent.Data()
         val typing = idle.copy(codeChoiceInputSession = 7L)
         val tip = typing.copy(auxiliary = AuxiliaryPanel(listOf(PanelTip("info", "提示")), emptyList()))
-        val insert: (String) -> Unit = { fail("Layout changes must never commit text") }
+        val words = typing.copy(auxiliary = AuxiliaryPanel(emptyList(),
+            listOf(AuxiliaryCandidate("abbr", "扫描", "", AuxiliaryTarget(1, 1, 0)))))
         fun height(panel: FcitxEvent.InputPanelEvent.Data): Int {
-            ui.update(panel, insert)
+            ui.update(panel)
             root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             root.layout(0, 0, 360, root.measuredHeight)
@@ -130,20 +130,40 @@ class CapsuleTest {
             return root.height
         }
         val baseline = height(idle)
-        assertTrue(baseline >= root.dp(36))
-        val date = row.getChildAt(0) as TextClock
-        assertTrue(date.isClickable)
+        assertEquals(root.dp(32), baseline)
+        assertEquals(View.GONE, strip.visibility)
+        assertEquals(0, row.childCount)
         assertEquals(baseline, height(typing))
         assertEquals(View.GONE, strip.visibility)
-        date.performClick()
         assertEquals(baseline, height(tip))
         assertEquals(View.VISIBLE, strip.visibility)
-        assertFalse(row.getChildAt(0) is TextClock)
+        assertEquals(baseline, height(words))
+        assertTrue(row.getChildAt(0).isClickable)
         assertEquals(baseline, height(typing))
+        assertEquals(View.GONE, strip.visibility)
+        assertEquals(0, row.childCount)
         assertEquals(baseline, height(typing.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))))
         assertEquals(baseline, height(idle))
-        assertTrue(row.getChildAt(0) is TextClock)
-        ui.update(idle)
+        assertEquals(0, row.childCount)
+        ui.update(idle, reserveEmptyRow = false)
         assertFalse(ui.visible)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun largeAuxiliaryFontReservesItsHeightBeforeTheFirstTip() {
+        val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight,
+            keyboardRow = true, candidateSizeSp = { 72f })
+        fun height(panel: FcitxEvent.InputPanelEvent.Data): Int {
+            ui.update(panel)
+            ui.root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return ui.root.measuredHeight
+        }
+        val idle = FcitxEvent.InputPanelEvent.Data()
+        val baseline = height(idle)
+        assertTrue(baseline > ui.root.dp(32))
+        assertEquals(baseline, height(idle.copy(auxiliary =
+            AuxiliaryPanel(listOf(PanelTip("info", "提示")), emptyList()))))
+        assertEquals(baseline, height(idle))
     }
 }

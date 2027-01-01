@@ -7,11 +7,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import android.graphics.Paint
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.core.AuxiliaryPanel
@@ -84,34 +84,28 @@ internal class AuxiliaryStrip(
         addView(scroller, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
-    private var dateAction: ((String) -> Unit)? = null
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    fun bind(value: AuxiliaryPanel?, idleDate: ((String) -> Unit)? = null) {
+    fun bind(value: AuxiliaryPanel?) {
         val generation = FontProviders.fontGeneration
         val size = candidateSizeSp?.invoke()
             ?: FontProviders.getFontSize("cand_font", FontProviders.DEFAULT_CANDIDATE_FONT_SIZE)
-        if (dateAction === idleDate && panel == value && fontGeneration == generation && mainSize == size) return
-        mainSize = size
+        if (fontGeneration != generation || mainSize != size) {
+            fontGeneration = generation
+            mainSize = size
+            val sp = (size * 2f / 3f).coerceAtLeast(minOf(size, 11f))
+            labelPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+            labelPaint.typeface = FontProviders.resolveTypeface("cand_font")
+            if (keyboardRow) {
+                // Reserve space for the same font even while the strip is GONE.
+                val metrics = labelPaint.fontMetricsInt
+                minimumHeight = maxOf(dp(32), metrics.bottom - metrics.top)
+            }
+        } else if (panel == value) return
         val resetScroll = panel?.candidates?.map { it.text } != value?.candidates?.map { it.text }
-        dateAction = idleDate
         panel = value
-        fontGeneration = generation
         // A new revision invalidates every old touch target, including a finger still down.
         row.removeAllViews()
-        if (idleDate != null) {
-            // TextClock follows date and time-zone changes while the keyboard stays open.
-            row.addView(TextClock(context).apply {
-                format12Hour = "yyyy年M月d日"
-                format24Hour = format12Hour
-                styleLabel()
-                setOnClickListener {
-                    if (parent === row && dateAction === idleDate && isShown) idleDate(text.toString())
-                }
-            })
-            scroller.scrollTo(0, 0)
-            visibility = VISIBLE
-            return
-        }
         if (value == null || (value.tips.isEmpty() && value.candidates.isEmpty())) {
             visibility = GONE
             return
@@ -133,17 +127,13 @@ internal class AuxiliaryStrip(
 
     private fun label(value: String) = TextView(context).apply {
         text = value
-        styleLabel()
-    }
-
-    private fun TextView.styleLabel() {
         setTextColor(colors.ink)
-        textSize = (mainSize * 2f / 3f).coerceAtLeast(minOf(mainSize, 11f))
-        typeface = FontProviders.resolveTypeface("cand_font", typeface)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, labelPaint.textSize)
+        typeface = labelPaint.typeface
         setSingleLine()
         gravity = Gravity.CENTER
         minimumWidth = dp(36)
-        minimumHeight = dp(36)
+        minimumHeight = if (keyboardRow) this@AuxiliaryStrip.minimumHeight else dp(36)
         setPadding(dp(9), 0, dp(9), 0)
     }
 }
