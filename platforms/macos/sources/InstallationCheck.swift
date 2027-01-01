@@ -328,7 +328,17 @@ enum InstallationCheck {
   }
 
   private static func checkAppearance() throws {
+    let defaults = SquirrelConfig()
+    try require(defaults.openBaseConfig(), "open default presets")
+    let ids = defaults.colorSchemes().map(\.id)
+    try require(defaults.getString("style/color_scheme") == "win11_light" &&
+                defaults.getString("style/color_scheme_dark") == "win11_dark" &&
+                ids.count >= 51 && Set(ids).count == ids.count &&
+                ["win11_light", "win11_dark", "dark_temple", "clean_white", "native"].allSatisfy { ids.contains($0) },
+                "Windows themes and Mac presets coexist")
+    defaults.close()
     let changes: [(String, RimePreferences.AppearanceValue)] = [
+      ("style/color_scheme", .text("native")),
       ("style/candidate_list_layout", .text("linear")),
       ("style/text_orientation", .text("horizontal")),
       ("style/inline_candidate", .flag(true)),

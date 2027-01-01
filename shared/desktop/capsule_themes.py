@@ -13,32 +13,6 @@ PRESETS = [
 ]
 
 
-def squirrel(source):
-    def abgr(rgb):
-        return "0x" + bytes.fromhex(rgb)[::-1].hex()
-
-    lines = []
-    for key, name, bg, fg, muted, active, ink, secondary, accent in PRESETS:
-        lines.extend([f"  capsule_{key}:", f"    name: {name} · 渐变胶囊",
-                      "    author: 万象拼音", "    color_space: srgb",
-                      "    corner_radius: 10", "    hilited_corner_radius: 6",
-                      "    border_width: 1", "    border_height: 0",
-                      "    line_spacing: 8", "    spacing: 6",
-                      '    candidate_format: "[label]  [candidate] [comment]"'])
-        for field, value in {
-            "back": bg, "text": fg, "candidate_text": fg, "label": muted,
-            "comment_text": muted, "hilited_text": ink, "hilited_back": active,
-            "hilited_candidate_back": active, "hilited_candidate_text": ink,
-            "hilited_candidate_label": secondary, "hilited_comment_text": secondary,
-            "auxiliary_mark": accent, "accent_text": accent,
-        }.items():
-            lines.append(f"    {field}_color: {abgr(value)}")
-    marker = "preset_color_schemes:\n"
-    if source.count(marker) != 1:
-        raise ValueError("Invalid Squirrel preset map")
-    return source.replace(marker, marker + "\n".join(lines) + "\n")
-
-
 def classic(root):
     for key, name, bg, fg, muted, active, ink, secondary, accent in PRESETS:
         folder = root / ("wanxiang-" + key)

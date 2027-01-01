@@ -1,7 +1,7 @@
 # Squirrel settings
 # encoding: utf-8
 
-config_version: '1.1'
+config_version: '1.2'
 
 # options: last | default | _custom_
 # last: the last used latin keyboard layout
@@ -29,14 +29,15 @@ status_icon:
 # 设置界面的个人覆盖写入 personal_style，优先于主题预设和 style。
 # 恢复跟随主题时只移除对应覆盖，保留主题和其他设置。
 style:
-  color_scheme: native
+  color_scheme: win11_light
+  color_scheme_dark: win11_dark
   # Optional: define both light and dark color schemes to match system appearance
   #color_scheme: solarized_light
   #color_scheme_dark: solarized_dark
 
   # horizontal is Deprecated since 0.36, Squirrel 0.15, removed since 1.0.1
   vertical_width_percent: 100  # 100–200，按候选字号计算竖排最小宽度
-  candidate_list_layout: stacked  # stacked | linear
+  candidate_list_layout: linear  # stacked | linear
   text_orientation: horizontal  # horizontal | vertical
   inline_preedit: true
   # Whether to embed selected candidate as text in input field
@@ -88,7 +89,7 @@ style:
 
 preset_color_schemes:
   native:
-    name: 系統配色
+    name: 系统配色
 
   aqua:
     name: 碧水／Aqua
