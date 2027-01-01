@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.input.preedit
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
@@ -29,19 +31,38 @@ internal class AuxiliaryStrip(
     private var fontGeneration = FontProviders.fontGeneration
     private var mainSize = 0f
 
+    private val prefs = AppPrefs.getInstance().keyboard
+    private val gradient by prefs.auxiliaryGradient
+    private var colors = prefs.candidateAccent.getValue().capsule(theme, theme.backgroundColor)
+
+    fun configureColors(surface: Int) {
+        colors = prefs.candidateAccent.getValue().capsule(theme, surface)
+        background = if (gradient) {
+            val start = colors.start
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
+                start, ColorUtils.setAlphaComponent(start, android.graphics.Color.alpha(start) / 2),
+                ColorUtils.setAlphaComponent(start, 0)
+            )).apply { cornerRadius = dp(100).toFloat() }
+        } else null
+        // Rebind labels on the next panel update after a preference change.
+        fontGeneration = -1
+        invalidate()
+    }
+
     init {
+        configureColors(theme.backgroundColor)
         gravity = Gravity.CENTER_VERTICAL
         visibility = GONE
         // The marker stays at the boundary even if the user scrolls the words.
         // It is not part of the preedit, the selectable list or TalkBack order.
         val marker = object : View(ctx) {
             private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.blendARGB(theme.keyTextColor, theme.accentKeyBackgroundColor, 0.5f)
                 strokeWidth = 1.7f * resources.displayMetrics.density
                 strokeCap = Paint.Cap.ROUND
             }
 
             override fun onDraw(canvas: Canvas) {
+                ink.color = colors.arrow
                 val x = width / 2f
                 val y = height / 2f
                 val dx = dp(5) / 2f
@@ -51,7 +72,7 @@ internal class AuxiliaryStrip(
             }
         }
         marker.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(marker, dp(16), dp(20))
+        addView(marker, dp(22), dp(20))
         scroller.addView(row, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         addView(scroller, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
@@ -79,7 +100,6 @@ internal class AuxiliaryStrip(
         for (word in value.candidates) {
             row.addView(label(word.text).apply {
                 if (word.comment.isNotEmpty()) contentDescription = "${word.text} ${word.comment}"
-                setBackgroundColor(ColorUtils.setAlphaComponent(theme.accentKeyBackgroundColor, 24))
                 setOnClickListener { select(word.target) }
             })
         }
@@ -89,13 +109,13 @@ internal class AuxiliaryStrip(
 
     private fun label(value: String) = TextView(context).apply {
         text = value
-        setTextColor(theme.keyTextColor)
+        setTextColor(colors.ink)
         textSize = (mainSize * 2f / 3f).coerceAtLeast(minOf(mainSize, 11f))
         typeface = FontProviders.resolveTypeface("cand_font", typeface)
         setSingleLine()
         gravity = Gravity.CENTER
         minimumWidth = dp(36)
-        minimumHeight = dp(32)
+        minimumHeight = dp(36)
         setPadding(dp(9), 0, dp(9), 0)
     }
 }

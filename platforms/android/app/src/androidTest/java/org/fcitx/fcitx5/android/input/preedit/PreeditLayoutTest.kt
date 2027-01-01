@@ -296,8 +296,10 @@ class PreeditLayoutTest {
 
     private fun content(ui: PreeditUi) = wrapper(ui).getChildAt(0) as ViewGroup
 
-    private fun textViews(ui: PreeditUi) = content(ui).let { group ->
-        (0 until group.childCount).map { group.getChildAt(it) as TextView }
+    private fun textViews(ui: PreeditUi): List<TextView> {
+        val editor = content(ui).getChildAt(0) as ViewGroup
+        // Code first, then the two optional status rows.
+        return listOf(1, 0, 2).map { editor.getChildAt(it) as TextView }
     }
 
     private fun assertBodyBounds(ui: PreeditUi, left: Int, right: Int) {

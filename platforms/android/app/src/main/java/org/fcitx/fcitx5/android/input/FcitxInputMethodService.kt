@@ -519,6 +519,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private val recreateInputViewPrefs: Array<ManagedPreference<*>> = arrayOf(
         prefs.keyboard.expandKeypressArea,
+        prefs.keyboard.auxiliaryAlignment,
+        prefs.keyboard.auxiliaryGradient,
+        prefs.keyboard.candidateAccent,
+        prefs.keyboard.highlightFirstCandidate,
         prefs.advanced.disableAnimation,
         prefs.advanced.ignoreSystemWindowInsets,
     )
@@ -1722,9 +1726,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
 
         if (inputDeviceManager.isVirtualKeyboard) {
-            val location = IntArray(2)
-            inputView?.keyboardView?.getLocationInWindow(location)
-            val top = location[1]
+            val top = inputView?.dockedContentTop() ?: 0
             
             // In fixed mode, use TOUCHABLE_INSETS_REGION to explicitly define touchable area
             // to avoid any ambiguity about full screen blocking.

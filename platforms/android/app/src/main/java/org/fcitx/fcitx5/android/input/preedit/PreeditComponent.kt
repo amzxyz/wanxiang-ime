@@ -51,6 +51,7 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
         PreeditUi(
             ctx = context,
             theme = theme,
+            keyboardRow = true,
             setupTextView = { horizontalPadding = dp(8) },
             cardTopRadiusProvider = { cardTopRadiusProvider() },
             preeditRadiusProvider = {
@@ -59,18 +60,19 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             onAuxiliarySelected = { onAuxiliarySelected(it) },
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
-            // 编码区胶囊：底部两侧的反向圆角与键盘卡片上方圆角在卡片顶边上相切接续，
-            // 见 ContinuousCornerGeometry。
+            // Status-only hints keep the compact decoration. Composition uses a full row.
             configureDecoration(bkgColor)
-            // TODO make it customizable
-            root.alpha = 0.8f
             root.visibility = View.INVISIBLE
         }
     }
 
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        val wasVisible = ui.root.visibility == View.VISIBLE && ui.hasCompositionRow
         ui.update(data)
         // Only show if shouldDisplay is true
         ui.root.visibility = if (shouldDisplay && ui.visible) View.VISIBLE else View.INVISIBLE
+        if (wasVisible != (ui.root.visibility == View.VISIBLE && ui.hasCompositionRow)) {
+            ui.root.requestLayout()
+        }
     }
 }

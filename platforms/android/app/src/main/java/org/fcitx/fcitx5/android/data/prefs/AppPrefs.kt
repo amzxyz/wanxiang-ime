@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrie
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesPosition
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode
 import org.fcitx.fcitx5.android.input.preedit.AuxiliaryAlignment
+import org.fcitx.fcitx5.android.input.candidates.CandidateAccent
 import org.fcitx.fcitx5.android.input.keyboard.CodeChoiceDisplay
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase
 import org.fcitx.fcitx5.android.input.keyboard.SwipeSymbolDirection
@@ -402,7 +403,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val auxiliaryAlignment = enumList(
             R.string.auxiliary_candidate_bar,
             "auxiliary_alignment",
-            AuxiliaryAlignment.Follow
+            AuxiliaryAlignment.End
+        )
+        val candidateAccent = enumList(
+            R.string.candidate_accent, "candidate_accent", CandidateAccent.ThemeColor
+        )
+        val auxiliaryGradient = switch(
+            R.string.auxiliary_gradient, "auxiliary_gradient", true, R.string.auxiliary_gradient_summary
         )
         val horizontalCandidateOverflowScroll = switch(
             R.string.horizontal_candidate_overflow_scroll,

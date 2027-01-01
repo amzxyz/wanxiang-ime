@@ -5,7 +5,10 @@
 package org.fcitx.fcitx5.android.input.preedit
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.widget.HorizontalScrollView
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
@@ -42,6 +45,7 @@ open class PreeditUi(
     private val setupTextView: (TextView.() -> Unit)? = null,
     private val cardTopRadiusProvider: () -> Float = { 0f },
     private val preeditRadiusProvider: () -> Float = { 0f },
+    private val keyboardRow: Boolean = false,
     candidateSizeSp: (() -> Float)? = null,
     onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {},
     private val onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
@@ -120,9 +124,29 @@ open class PreeditUi(
     private val statusView = createTextView()
     private val strip = AuxiliaryStrip(ctx, theme, candidateSizeSp, onAuxiliarySelected)
     private val alignment by AppPrefs.getInstance().keyboard.auxiliaryAlignment
+    // Only the code scrolls. Status/error text remains independently readable.
+    private var revealCursor = -1
+    private val codeViewport = object : HorizontalScrollView(ctx) {
+        init {
+            isHorizontalScrollBarEnabled = false
+            if (keyboardRow) addView(upView)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val layout = upView.layout ?: return
+            if (revealCursor < 0 || width <= 0) return
+            val x = upView.paddingLeft + layout.getPrimaryHorizontal(
+                revealCursor.coerceAtMost(upView.length())
+            ).toInt()
+            val margin = minOf(dp(12), width / 3)
+            scrollTo(scrollX.coerceIn(x + margin - width, x - margin), 0)
+            revealCursor = -1
+        }
+    }
     private val editor = verticalLayout {
         add(statusView, lParams())
-        add(upView, lParams())
+        if (keyboardRow) add(codeViewport, lParams()) else add(upView, lParams())
         add(downView, lParams())
     }
 
@@ -130,6 +154,10 @@ open class PreeditUi(
     private val content = object : LinearLayout(ctx) {
         init {
             gravity = Gravity.CENTER_VERTICAL
+            if (keyboardRow) {
+                setPadding(dp(4), dp(3), dp(8), dp(3))
+                minimumHeight = dp(40)
+            }
             addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         }
@@ -141,7 +169,8 @@ open class PreeditUi(
             if (compactEnd && strip.visibility == VISIBLE) {
                 // Move the whole group, including its touch targets. The editor
                 // keeps its normal width and the strip keeps its own scroll range.
-                val dx = if (layoutDirection == LAYOUT_DIRECTION_RTL) -strip.left else width - strip.right
+                val dx = if (layoutDirection == LAYOUT_DIRECTION_RTL) paddingLeft - strip.left
+                    else width - paddingRight - strip.right
                 strip.offsetLeftAndRight(dx)
             }
         }
@@ -173,20 +202,46 @@ open class PreeditUi(
         private val preeditRadiusProvider: () -> Float
     ) : FrameLayout(context) {
 
+        private var fullRow = false
+        private val rule = Paint()
+        fun setFullRow(enabled: Boolean, color: Int, ink: Int) {
+            if (fullRow == enabled) return
+            fullRow = enabled
+            if (enabled) {
+                val radius = cardTopRadiusProvider()
+                background = GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+                }
+                rule.color = ColorUtils.setAlphaComponent(ink, 36)
+            } else {
+                configureDecoration(color)
+            }
+            requestLayout()
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            if (fullRow) {
+                val inset = dp(12).toFloat()
+                canvas.drawRect(inset, height - 1f, width - inset, height.toFloat(), rule)
+            }
+        }
+
         /** 父布局的两侧 padding 分别对应卡片两侧的内缩（单手模式下可能不相等）。 */
         private fun leftCardInset(): Float = (parent as? View)?.paddingLeft?.toFloat() ?: 0f
 
         private fun rightCardInset(): Float = (parent as? View)?.paddingRight?.toFloat() ?: 0f
 
         /** 胶囊主体左缘相对本视图左缘的位移。 */
-        private fun bodyOffset(): Float = ContinuousCornerGeometry.preeditBodyOffset(
+        private fun bodyOffset(): Float = if (fullRow) 0f else ContinuousCornerGeometry.preeditBodyOffset(
             cardTopRadiusProvider(),
             leftCardInset(),
             preeditRadiusProvider()
         )
 
         /** 主体右缘到本视图右缘的留白，和左侧使用同一圆角接续规则。 */
-        private fun rightBodyOffset(): Float = ContinuousCornerGeometry.preeditBodyOffset(
+        private fun rightBodyOffset(): Float = if (fullRow) 0f else ContinuousCornerGeometry.preeditBodyOffset(
             cardTopRadiusProvider(),
             rightCardInset(),
             preeditRadiusProvider()
@@ -275,6 +330,9 @@ open class PreeditUi(
         })
     }
 
+    var hasCompositionRow = false
+        private set
+
     var visible = false
         private set
 
@@ -292,6 +350,7 @@ open class PreeditUi(
 
     fun configureDecoration(@ColorInt color: Int) {
         decorationColor = color
+        strip.configureColors(color)
         wrapper.configureDecoration(color)
     }
 
@@ -319,17 +378,24 @@ open class PreeditUi(
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
         strip.bind(inputPanel.auxiliary)
-        val compact = strip.visibility == View.VISIBLE && alignment == AuxiliaryAlignment.End
-        if (content.compactEnd != compact) {
+        val compact = strip.visibility == View.VISIBLE &&
+            (alignment == AuxiliaryAlignment.End || (keyboardRow && upString.isEmpty() && !hasStatus))
+        hasCompositionRow = upString.isNotEmpty() || strip.visibility == View.VISIBLE
+        val fullRow = keyboardRow && hasCompositionRow
+        wrapper.setFullRow(fullRow, decorationColor, textColor)
+        val desiredWidth = if (fullRow || compact) ViewGroup.LayoutParams.MATCH_PARENT
+            else ViewGroup.LayoutParams.WRAP_CONTENT
+        if (content.compactEnd != compact || wrapper.layoutParams.width != desiredWidth) {
             content.compactEnd = compact
             wrapper.layoutParams = wrapper.layoutParams.apply {
-                width = if (compact) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+                width = desiredWidth
             }
         }
         val downString = inputPanel.auxDown.toSpannedString(activeBkg)
         val hasUp = upString.isNotEmpty()
         val hasDown = downString.isNotEmpty()
         val hasEditor = hasStatus || hasUp || hasDown
+        codeViewport.visibility = if (hasUp) View.VISIBLE else View.GONE
         editor.visibility = if (hasEditor) View.VISIBLE else View.GONE
         visible = hasEditor || strip.visibility == View.VISIBLE
         if (!visible) {
@@ -343,6 +409,10 @@ open class PreeditUi(
             append(upString)
             insert(upCursor, "|")
             setSpan(cursorSpan, upCursor, upCursor + 1, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+        }
+        if (keyboardRow && hasUp && !android.text.TextUtils.equals(upView.text, upStringWithCursor)) {
+            revealCursor = if (upCursor in 0..upString.length) upCursor else upString.length
+            codeViewport.requestLayout()
         }
         updateTextView(upView, upStringWithCursor, hasUp)
         updateTextView(downView, downString, hasDown)

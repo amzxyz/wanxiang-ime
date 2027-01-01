@@ -1757,7 +1757,8 @@ class InputView(
                 outline.setEmpty()
                 return
             }
-            val topRadius = cardTopCornerRadiusPx
+            val topRadius = if (!isEffectiveFloating && preedit.ui.hasCompositionRow &&
+                preedit.ui.root.visibility == View.VISIBLE) 0f else cardTopCornerRadiusPx
             val bottomRadius = if (isEffectiveFloating) floatingCornerRadiusPx.toFloat() else 0f
             if (topRadius <= 0f && bottomRadius <= 0f) {
                 outline.setRect(0, 0, width, height)
@@ -2925,6 +2926,18 @@ class InputView(
         return maxRight
     }
 
+    // Report the same docked composition surface to the app that we hit-test.
+    // Transient popups, the floating keyboard and external action tabs are overlays.
+    internal fun dockedContentTop(): Int {
+        val location = IntArray(2)
+        keyboardView.getLocationInWindow(location)
+        val keyboardTop = location[1]
+        val row = preedit.ui.root
+        if (!row.isShown || row.height == 0 || !preedit.ui.hasCompositionRow) return keyboardTop
+        row.getLocationInWindow(location)
+        return if (location[1] in 1 until keyboardTop) location[1] else keyboardTop
+    }
+
     fun getDockedKeyboardRegion(outRegion: Region) {
         val keyboardLocation = IntArray(2)
         keyboardView.getLocationInWindow(keyboardLocation)
@@ -3374,6 +3387,9 @@ class InputView(
             bottomToTop = preedit.ui.root.id
             bottomMargin = dp(2)
         })
+        preedit.ui.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            keyboardView.invalidateOutline()
+        }
         add(preedit.ui.root, lParams(matchParent, wrapContent) {
             bottomToTop = keyboardView.id
             centerHorizontally()

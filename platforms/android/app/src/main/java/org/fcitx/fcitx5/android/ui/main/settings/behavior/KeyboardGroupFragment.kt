@@ -147,7 +147,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "button_vibration_press_amplitude", "button_sound_volume", "tool_edit_buttons" -> R.drawable.ic_baseline_tune_24
                 "inline_suggestions", "horizontal_candidate_style", "auxiliary_alignment", "expanded_candidate_style" -> R.drawable.ic_baseline_list_alt_24
                 "toolbar_num_row_on_password" -> R.drawable.ic_settings_password
-                "highlight_first_candidate" -> R.drawable.ic_baseline_auto_awesome_24
+                "highlight_first_candidate", "candidate_accent", "auxiliary_gradient" -> R.drawable.ic_baseline_auto_awesome_24
                 "show_candidate_index_badge" -> R.drawable.ic_number_pad
                 "tool_text_layout_manager" -> R.drawable.ic_settings_folder_manage
                 "tool_popup_editor" -> R.drawable.ic_baseline_emoji_symbols_24
@@ -157,6 +157,19 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 else -> continue
             }
             preference.setSettingsIcon(icon)
+        }
+        if (group == GROUP_CANDIDATE) {
+            val section = androidx.preference.PreferenceCategory(screen.context).apply {
+                setTitle(R.string.auxiliary_section)
+            }
+            screen.addPreference(section)
+            listOf("auxiliary_alignment", "auxiliary_gradient", "candidate_accent",
+                "highlight_first_candidate").forEachIndexed { index, key ->
+                val item = screen.findPreference<Preference>(key) ?: return@forEachIndexed
+                screen.removePreference(item)
+                item.order = index
+                section.addPreference(item)
+            }
         }
     }
 
@@ -409,7 +422,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
             ),
             GROUP_CANDIDATE to setOf(
                 "horizontal_candidate_style", "auxiliary_alignment", "horizontal_candidate_overflow_scroll",
-                "highlight_first_candidate", "show_candidate_index_badge",
+                "highlight_first_candidate", "candidate_accent", "auxiliary_gradient", "show_candidate_index_badge",
                 "candidate_index_badge_position", "candidate_index_badge_content",
                 "expanded_candidate_style",
                 "expanded_candidate_grid_span_count_portrait",

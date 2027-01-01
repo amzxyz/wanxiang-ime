@@ -29,6 +29,7 @@ import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.candidates.CustomTypefaceSpan
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
@@ -81,10 +82,11 @@ class CandidateItemUi(
         applyConfiguredTypeface()
     }
 
+    private val accent = AppPrefs.getInstance().keyboard.candidateAccent.getValue()
     private val normalBackground = pressHighlightDrawable(theme.keyPressHighlightColor)
 
     private val activeBackground: Drawable = GradientDrawable().apply {
-        setColor(theme.genericActiveBackgroundColor)
+        setColor(accent.background(theme))
         // 高亮圆角由主题配置项「候选栏高亮圆角半径」控制（dp）。读构造时的值即可：候选项
         // 每次编码更新都会重建，改设置后下一次输入即生效。独立候选窗口不走这里。
         cornerRadius = ThemeManager.prefs.candidateBarHighlightRadius.getValue() *
@@ -207,7 +209,7 @@ class CandidateItemUi(
     private fun refreshIndexBadgeColor() {
         indexBadge.setTextColor(
             if (active) {
-                ColorUtils.setAlphaComponent(theme.genericActiveForegroundColor, 190)
+                ColorUtils.setAlphaComponent(accent.foreground(theme), 190)
             } else {
                 theme.candidateLabelColor
             }
@@ -271,7 +273,7 @@ class CandidateItemUi(
             this.active = active
             renderCandidate()
         }
-        text.setTextColor(if (this.active) theme.genericActiveForegroundColor else theme.candidateTextColor)
+        text.setTextColor(if (this.active) accent.foreground(theme) else theme.candidateTextColor)
         refreshIndexBadgeColor()
         text.background = null
         // 高亮画在内层 [content] 上（紧贴文字），按压反馈仍铺满 [root] 整格。
@@ -305,8 +307,8 @@ class CandidateItemUi(
     }
 
     private fun renderCandidate() {
-        val fg = if (active) theme.genericActiveForegroundColor else theme.candidateTextColor
-        val altFg = if (active) theme.genericActiveForegroundColor else theme.candidateCommentColor
+        val fg = if (active) accent.foreground(theme) else theme.candidateTextColor
+        val altFg = if (active) accent.foreground(theme) else theme.candidateCommentColor
         val commentTypeface = cachedCommentFont ?: FontProviders.resolveCommentTypeface(text.typeface)
         val commentSizePx = FontProviders.commentFontSizePx(ctx)
         renderedCommentSignature = commentTypeface to commentSizePx

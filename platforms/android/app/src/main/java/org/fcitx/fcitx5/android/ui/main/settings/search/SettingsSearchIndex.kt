@@ -188,6 +188,8 @@ object SettingsSearchIndex {
 
         /* 键盘 · 候选栏样式 */
         R.string.horizontal_candidate_style to "horizontal_candidate_style",
+        R.string.candidate_accent to "candidate_accent",
+        R.string.auxiliary_gradient to "auxiliary_gradient",
         R.string.auxiliary_candidate_bar to "auxiliary_alignment",
         R.string.horizontal_candidate_overflow_scroll to
             "horizontal_candidate_overflow_scroll",
@@ -818,6 +820,16 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.horizontal_candidate_style, P_INPUT,
             listOf("horizontal candidate", "候选栏样式", "候选宽度"),
+            route = keyboard(CANDIDATE)
+        ),
+        SettingsSearchEntry(
+            R.string.candidate_accent, P_INPUT,
+            listOf("candidate accent", "高亮配色", "胶囊颜色", "色彩高亮", "取色"),
+            route = keyboard(CANDIDATE)
+        ),
+        SettingsSearchEntry(
+            R.string.auxiliary_gradient, P_INPUT,
+            listOf("auxiliary gradient", "辅助候选区", "胶囊", "渐变"),
             route = keyboard(CANDIDATE)
         ),
         SettingsSearchEntry(
