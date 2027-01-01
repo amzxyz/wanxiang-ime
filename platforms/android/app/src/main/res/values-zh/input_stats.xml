@@ -22,7 +22,6 @@
     <string name="stats_enable_words_hint">词云会在本机保存完整汉字上屏内容的频次。开启后开始积累；可以单独关闭或清除全部统计。</string>
     <string name="stats_disabled">尚未开启统计</string>
     <string name="stats_empty">这个范围还没有记录</string>
-    <string name="stats_all_schemas">全部方案</string>
     <string name="stats_today">今日</string>
     <string name="stats_week">本周</string>
     <string name="stats_month">本月</string>

@@ -13,7 +13,9 @@ internal object KeyboardStatisticsLayout {
     fun label(definition: KeyDef): String? {
         if (definition is PlaceholderKey || definition.behaviors.isEmpty()) return null
         val raw = when (definition) {
-            is AlphabetKey -> definition.character
+            is AlphabetKey -> if (definition.sharedLetters.isNullOrEmpty()) definition.character
+                else (definition.appearance as? KeyDef.Appearance.Text)?.displayText?.takeIf(String::isNotBlank)
+                    ?: definition.character
             is SpaceKey, is MiniSpaceKey -> "Space"
             is BackspaceKey -> "Backspace"
             is ReturnKey -> "Enter"
@@ -22,7 +24,11 @@ internal object KeyboardStatisticsLayout {
             is LayoutSwitchKey, is ImageLayoutSwitchKey -> "Layout"
             is CommaKey -> ","
             is SymbolKey -> "."
-            is MacroKey -> definition.displayText?.takeIf(String::isNotBlank) ?: definition.label
+            // 共键 MacroKey 可能没有显式 label/displayText，键面文字由 sharedLetters
+            // 在 appearance 中生成；统计标签必须跟随实际显示文字，否则会被当作空标签过滤。
+            is MacroKey -> definition.displayText?.takeIf(String::isNotBlank)
+                ?: (definition.appearance as? KeyDef.Appearance.Text)?.displayText
+                ?: definition.label
             else -> (definition.appearance as? KeyDef.Appearance.Text)?.displayText
                 ?: definition.iconSlot ?: "Key"
         }

@@ -161,6 +161,15 @@ class KeyboardStatisticsTest {
         val secretPayload = "payload that must not appear in the heatmap"
         val macro = MacroKey(label = "Snippet", tap = MacroAction(listOf(MacroStep.Text(secretPayload))))
         assertEquals("Snippet", KeyboardStatisticsLayout.label(macro))
+        val shared = MacroKey(label = "", sharedLetters = listOf("w", "e"),
+            tap = MacroAction(listOf(MacroStep.Tap(listOf(KeyRef.Fcitx("w"))))))
+        assertNull("Shared captions are generated from sharedLetters", shared.displayText)
+        assertEquals("w e", (shared.appearance as KeyDef.Appearance.Text).displayText)
+        assertEquals("Shared keys must survive the empty raw caption", "w e", KeyboardStatisticsLayout.label(shared))
+        val sharedAlphabet = AlphabetKey("w", "", sharedLetters = listOf("w", "e"))
+        assertNull("Shared captions are generated from sharedLetters", sharedAlphabet.displayText)
+        assertEquals("w e", (sharedAlphabet.appearance as KeyDef.Appearance.Text).displayText)
+        assertEquals("Built-in shared keys must show both letters", "w e", KeyboardStatisticsLayout.label(sharedAlphabet))
     }
 
     private fun measure(view: View, width: Int, height: Int) {

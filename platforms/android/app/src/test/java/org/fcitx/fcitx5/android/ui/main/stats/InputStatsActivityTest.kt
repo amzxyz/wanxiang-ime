@@ -292,14 +292,21 @@ class InputStatsActivityTest {
                 awaitLoaded(activity)
                 layout(root, 320)
             }
+            assertFalse(views(root).filterIsInstance<Chip>().any { it.text.toString() == "全部方案" })
+            assertEquals("one", ReflectionHelpers.getField<String>(activity, "schema"))
+            val initial = ReflectionHelpers.getField<StatsSnapshot>(activity, "data")
+            assertEquals("one", initial.schemaId)
+            assertEquals("Each scheme must show its own totals", 2L, initial.totals.characters)
             click("方案二")
             assertEquals("two", ReflectionHelpers.getField<String>(activity, "schema"))
+            val second = ReflectionHelpers.getField<StatsSnapshot>(activity, "data")
+            assertEquals("two", second.schemaId)
+            assertEquals(2L, second.totals.characters)
             click(activity.getString(R.string.stats_week))
             assertEquals(1, ReflectionHelpers.getField<Int>(activity, "period"))
-            click(activity.getString(R.string.stats_all_schemas))
-            assertNull(ReflectionHelpers.getField<String?>(activity, "schema"))
-            val snapshot = ReflectionHelpers.getField<StatsSnapshot>(activity, "data")
-            assertEquals(4L, snapshot.totals.characters)
+            click("方案一")
+            assertEquals("one", ReflectionHelpers.getField<String>(activity, "schema"))
+            assertEquals(2L, ReflectionHelpers.getField<StatsSnapshot>(activity, "data").totals.characters)
         } finally { controller.get().finish(); controller.pause().stop().destroy() }
     }
 
@@ -334,7 +341,7 @@ class InputStatsActivityTest {
         } finally { controller.get().finish(); controller.pause().stop().destroy() }
     }
 
-    @Test fun restoringWithoutTheSelectedSchemaReturnsToAllAvailableData() {
+    @Test fun restoringWithoutTheSelectedSchemaSelectsAnAvailableScheme() {
         runBlocking {
             store.setEnabled(true)
             store.recordCommit("one", "方案一", "你好", 3)
@@ -352,13 +359,14 @@ class InputStatsActivityTest {
             runBlocking { store.importJson(StatsArchive.json.encodeToString(replacement)) }
             ReflectionHelpers.callInstanceMethod<Unit>(activity, "refresh")
             awaitLoaded(activity)
-            assertNull(ReflectionHelpers.getField<String?>(activity, "schema"))
+            assertEquals("two", ReflectionHelpers.getField<String>(activity, "schema"))
             val restored = ReflectionHelpers.getField<StatsSnapshot>(activity, "data")
-            assertNull(restored.schemaId)
+            assertEquals("two", restored.schemaId)
             assertEquals(9L, restored.totals.characters)
             assertTrue(views(root).filterIsInstance<Chip>().single {
-                it.text.toString() == activity.getString(R.string.stats_all_schemas)
+                it.text.toString() == "方案二"
             }.isChecked)
+            assertFalse(views(root).filterIsInstance<Chip>().any { it.text.toString() == "全部方案" })
 
             views(root).filterIsInstance<Chip>().single { it.text.toString() == "方案二" }.performClick()
             awaitLoaded(activity)
@@ -366,9 +374,8 @@ class InputStatsActivityTest {
             ReflectionHelpers.callInstanceMethod<Unit>(activity, "refresh")
             awaitLoaded(activity)
             assertNull(ReflectionHelpers.getField<String?>(activity, "schema"))
-            assertTrue(views(root).filterIsInstance<Chip>().single {
-                it.text.toString() == activity.getString(R.string.stats_all_schemas)
-            }.isChecked)
+            assertNull(ReflectionHelpers.getField<StatsSnapshot>(activity, "data").schemaId)
+            assertFalse(views(root).filterIsInstance<Chip>().any { it.text.toString() == "全部方案" })
         } finally { controller.get().finish(); controller.pause().stop().destroy() }
     }
 
