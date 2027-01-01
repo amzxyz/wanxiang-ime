@@ -147,7 +147,7 @@ struct Client {
         check(handle != nullptr, "网络初始化失败");
     }
     Response request(const string &method, const Names &path, bool folder, const string &body = {},
-                     const string &guard = {}) {
+                     const string &guard = {}, bool selfOnly = false) {
         string url = config.server();
         for (auto &p : path)
             url += "/" + EncodeSegment(p);
@@ -172,7 +172,7 @@ struct Client {
         curl_easy_setopt(c, CURLOPT_HEADERDATA, &result);
         curl_slist *headers = nullptr;
         if (method == "PROPFIND") {
-            headers = curl_slist_append(headers, "Depth: 1");
+            headers = curl_slist_append(headers, selfOnly ? "Depth: 0" : "Depth: 1");
             headers = curl_slist_append(headers, "Content-Type: application/xml; charset=utf-8");
         }
         if (method == "PUT")
@@ -191,10 +191,10 @@ struct Client {
         curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &result.code);
         return result;
     }
-    Entries list(const Names &path, bool create = false) {
+    Entries list(const Names &path, bool create = false, bool selfOnly = false) {
         const string query =
             R"(<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getetag/><D:getlastmodified/><D:getcontentlength/></D:prop></D:propfind>)";
-        auto reply = request("PROPFIND", path, true, query);
+        auto reply = request("PROPFIND", path, true, query, {}, selfOnly);
         if (create && reply.code == 404) {
             Names here;
             for (auto &name : path) {
@@ -482,7 +482,7 @@ extern "C" char *WXWebDAV(const char *user, const char *operation, const char *r
         }
         Client client(config, secret);
         if (op == "test") {
-            client.list(config.segments, true);
+            client.list(config.segments, false, true);
             return "{}";
         }
         check(syncing, "未知 WebDAV 操作");

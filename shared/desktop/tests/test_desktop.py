@@ -225,6 +225,9 @@ def sync(root):
         config = dict(host="127.0.0.1", port=server.server_port, scheme="http", folder="home/rime-sync",
                       account="demo", password="local-fixture", enabled=True, mode=1, minutes=15)
         run("test", dict(config, folder="/home"), True)
+        run("test", dict(config, folder="home/nonexistent"), True)
+        assert "/home/nonexistent/" not in Dav.folders
+        assert all(method == "PROPFIND" for method, _ in Dav.requests)
         run("test", config)
         assert run("load") == {}
         run("save", config)
