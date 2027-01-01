@@ -56,17 +56,19 @@ data class WebDavConfig(
     }
 
     /** Turns an absolute or path-only `href` from a PROPFIND response into a relative path. */
-    fun relativePathOf(href: String): String? {
+    fun relativePathOf(href: String, includeRoot: Boolean = false): String? {
         if (href.isBlank()) return null
         val rawPath = runCatching { URI(href).rawPath }.getOrNull()
             ?: href.substringBefore('?').substringBefore('#')
         if (!rawPath.startsWith('/')) return null
         // Servers choose which characters to escape, so `@` and `%40` name the same directory.
         // Decoded segments never contain a separator, which keeps the prefix check exact.
-        val path = decodePath(rawPath.removePrefix("/").trimEnd('/')) ?: return null
         val rawRoot = rootPath.trim('/')
+        if (includeRoot && rawRoot.isEmpty() && rawPath == "/") return ""
+        val path = decodePath(rawPath.removePrefix("/").trimEnd('/')) ?: return null
         if (rawRoot.isEmpty()) return path
         val root = decodePath(rawRoot) ?: return null
+        if (includeRoot && path == root) return ""
         return if (path.startsWith("$root/")) path.removePrefix("$root/") else null
     }
 

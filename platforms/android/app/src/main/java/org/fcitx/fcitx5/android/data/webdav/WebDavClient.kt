@@ -57,6 +57,8 @@ class WebDavClient(
         )
         client.newCall(request).execute().use { response ->
             if (response.code !in 200..299) throw failure("PROPFIND", url, response.code, response.message)
+            val entries = parseMultiStatus(response.body?.string().orEmpty(), includeRoot = true)
+            check(entries.any { it.path.isEmpty() && it.isDirectory }) { "未找到指定的 WebDAV 目录" }
         }
     }
 
@@ -69,7 +71,8 @@ class WebDavClient(
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return emptyList()
             if (response.code !in 200..299) throw failure("PROPFIND", url, response.code, response.message)
-            return parseMultiStatus(response.body?.string().orEmpty())
+            return parseMultiStatus(response.body?.string().orEmpty(), includeRoot = true)
+                .filter { it.path.isNotEmpty() }
         }
     }
 
@@ -94,7 +97,9 @@ class WebDavClient(
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return null
             if (response.code !in 200..299) throw failure("PROPFIND", url, response.code, response.message)
-            return parseMultiStatus(response.body?.string().orEmpty()).firstOrNull()
+            return parseMultiStatus(response.body?.string().orEmpty()).singleOrNull {
+                it.path == relativePath && !it.isDirectory
+            } ?: throw WebDavException(0, "WebDAV 返回的文件路径不匹配")
         }
     }
 
@@ -145,7 +150,12 @@ class WebDavClient(
         }
         val request = authorized(builder)
         client.newCall(request).execute().use { response ->
-            if (response.code !in 200..299) throw failure("GET", url, response.code, response.message)
+            if (response.code != 200) throw failure("GET", url, response.code, response.message)
+            val actualTag = response.header("ETag")
+            check(tag.isNullOrBlank() || actualTag.isNullOrBlank() || tag == actualTag) {
+                "远端快照版本已变化，请重新同步"
+            }
+            val expectedSize = observed?.size ?: -1L
             val body = response.body ?: throw WebDavException(response.code, "GET $url returned no body")
             // Keep the previous snapshot intact until the whole response has arrived and its
             // atomic replacement succeeds. The root is also checked by the engine before this
@@ -162,7 +172,8 @@ class WebDavClient(
                     }
                     hash.digest()
                 }
-                check(target.isFile && digest(body.byteStream()).contentEquals(digest(target.inputStream()))) {
+                check(target.isFile && (expectedSize < 0 || target.length() == expectedSize) &&
+                    digest(body.byteStream()).contentEquals(digest(target.inputStream()))) {
                     "远端已有同一同步 ID 的不同快照，请为每台设备设置不同的 ID"
                 }
                 beforePublish()
@@ -170,8 +181,10 @@ class WebDavClient(
             }
             FileUtil.writeAtomically(target, trustedRoot) { output ->
                 body.byteStream().use { input ->
-                    output.write(RimeUserDictionaryFiles.readSnapshotHeader(input))
-                    input.copyTo(output)
+                    val header = RimeUserDictionaryFiles.readSnapshotHeader(input)
+                    output.write(header)
+                    val bytes = header.size + input.copyTo(output)
+                    check(expectedSize < 0 || bytes == expectedSize) { "远端快照长度不符，请重新同步" }
                 }
                 beforePublish()
             }
@@ -208,8 +221,8 @@ class WebDavClient(
 
     // region PROPFIND parsing
 
-    private fun parseMultiStatus(xml: String): List<Entry> {
-        if (xml.isBlank()) return emptyList()
+    private fun parseMultiStatus(xml: String, includeRoot: Boolean = false): List<Entry> {
+        if (xml.isBlank()) throw WebDavException(0, "WebDAV 返回空响应")
         val document = runCatching {
             DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = true
@@ -220,33 +233,35 @@ class WebDavClient(
             }.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(StandardCharsets.UTF_8)))
         }.getOrElse { throw WebDavException(0, "Cannot parse PROPFIND response: ${it.message}") }
 
+        val root = document.documentElement
+        check(root.namespaceURI == DAV_NS && root.localName == "multistatus") { "无效的 WebDAV 目录响应" }
         val responses = document.getElementsByTagNameNS(DAV_NS, "response")
         val entries = mutableListOf<Entry>()
         for (index in 0 until responses.length) {
             val response = responses.item(index) as? Element ?: continue
             val href = childText(response, "href") ?: continue
-            val path = config.relativePathOf(href) ?: continue
+            val path = config.relativePathOf(href, includeRoot) ?: continue
             val props = successfulProps(response)
-            val isDirectory = (props?.getElementsByTagNameNS(DAV_NS, "collection")?.length ?: 0) > 0
-            val size = childText(props, "getcontentlength")?.toLongOrNull() ?: 0L
-            val lastModified = parseHttpDate(childText(props, "getlastmodified"))
-            val etag = childText(props, "getetag")
+            check(props.isNotEmpty()) { "无法读取 WebDAV 资源属性，请检查访问权限" }
+            fun property(name: String) = props.firstNotNullOfOrNull { childText(it, name) }
+            val isDirectory = props.any { it.getElementsByTagNameNS(DAV_NS, "collection").length > 0 }
+            val size = property("getcontentlength")?.toLongOrNull() ?: -1L
+            val lastModified = parseHttpDate(property("getlastmodified"))
+            val etag = property("getetag")?.trim()
             entries.add(Entry(path, isDirectory, size, lastModified, etag))
         }
         return entries
     }
 
-    /** The `prop` element of the first propstat that reports success. */
-    private fun successfulProps(response: Element): Element? {
+    private fun successfulProps(response: Element): List<Element> = buildList {
         val propstats = response.getElementsByTagNameNS(DAV_NS, "propstat")
         for (index in 0 until propstats.length) {
             val propstat = propstats.item(index) as? Element ?: continue
             val status = childText(propstat, "status").orEmpty()
-            if (status.isNotBlank() && !status.contains(" 200 ")) continue
-            val props = propstat.getElementsByTagNameNS(DAV_NS, "prop")
-            if (props.length > 0) return props.item(0) as? Element
+            if (status.trim().split(Regex("\\s+"), limit = 3).getOrNull(1) != "200") continue
+            val prop = propstat.getElementsByTagNameNS(DAV_NS, "prop").item(0)
+            if (prop is Element) add(prop)
         }
-        return null
     }
 
     private fun childText(parent: Node?, localName: String): String? {

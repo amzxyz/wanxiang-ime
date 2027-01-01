@@ -95,7 +95,7 @@ class WebDavClientTest {
     fun connectionTestUsesSelectedRemoteFolder() {
         MockWebServer().use { server ->
             server.start()
-            server.enqueue(MockResponse().setResponseCode(207))
+            server.enqueue(listing("/home/rime-sync/" to true))
             val config = WebDavConfig(server.url("/").toString(), "home/rime-sync", "", "")
             WebDavClient(config).checkConnection()
             val request = server.takeRequest()
@@ -150,6 +150,56 @@ class WebDavClientTest {
                     )
                 }
                 assertEquals("*", server.takeRequest().getHeader("If-None-Match"))
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun connectionRejectsLoginPageWrongDirectoryAndDeniedProperties() {
+        MockWebServer().use { server ->
+            server.start()
+            val client = WebDavClient(WebDavConfig(server.url("/").toString(), "sync", "", ""))
+            server.enqueue(MockResponse().setBody("<html/>"))
+            server.enqueue(listing("/other/" to true))
+            server.enqueue(listing("/sync/" to false))
+            server.enqueue(MockResponse().setResponseCode(207).setBody(
+                """<D:multistatus xmlns:D="DAV:"><D:response><D:href>/sync/</D:href>
+                    <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                    <D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat></D:response></D:multistatus>"""
+            ))
+            repeat(4) { assertTrue(runCatching { client.checkConnection() }.isFailure) }
+        }
+    }
+
+    @Test
+    fun splitPropertiesAndIncompleteDownloadsPreservePreviousSnapshot() {
+        MockWebServer().use { server ->
+            server.start()
+            val client = WebDavClient(WebDavConfig(server.url("/").toString(), "sync", "", ""))
+            val body = "#@/db_type\tuserdb\n#@/record_count\t1\n"
+            server.enqueue(MockResponse().setResponseCode(207).setBody(
+                """<D:multistatus xmlns:D="DAV:"><D:response><D:href>/sync/a</D:href>
+                    <D:propstat><D:prop><D:getetag>"v1"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+                    <D:propstat><D:prop><D:getcontentlength>100</D:getcontentlength></D:prop>
+                    <D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"""
+            ))
+            val entry = requireNotNull(client.stat("a"))
+            assertEquals(100L, entry.size)
+            assertEquals("\"v1\"", entry.etag)
+            val root = Files.createTempDirectory("webdav-test").toFile()
+            try {
+                val target = File(root, "a").apply { writeText("old") }
+                server.enqueue(MockResponse().setResponseCode(206).setBody(body))
+                server.enqueue(MockResponse().setBody(body))
+                server.enqueue(MockResponse().setHeader("ETag", "\"v2\"").setBody(body))
+                for (size in listOf(-1L, entry.size, -1L)) {
+                    val observed = RemoteSnapshot(size, 0L, entry.etag)
+                    assertTrue(runCatching { client.download("a", target, root, observed) }.isFailure)
+                    assertEquals("old", target.readText())
+                    assertEquals(listOf("a"), root.list()?.toList())
+                }
             } finally {
                 root.deleteRecursively()
             }
