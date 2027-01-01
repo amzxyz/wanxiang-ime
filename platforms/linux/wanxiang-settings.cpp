@@ -1,5 +1,7 @@
 #include "wanxiang-scheme-import.h"
 #include "wanxiang-data-pages.h"
+#include <QPointer>
+#include <QAbstractItemModel>
 #include <QTextStream>
 #include <QDateTime>
 
@@ -1378,17 +1380,71 @@ private:
             themes->setItemData(themes->count() - 1, path, Qt::UserRole + 1);
         }
         body->addWidget(themes);
+        // Classic UI controls the shared orientation independently of the palette.
         if (themes->count() == 0) {
             help->setText(tr("未找到万象经典界面主题，请检查安装包。"));
             themes->hide();
             return;
         }
+        auto *layout = new SettingCombo;
+        layout->addItems({tr("跟随经典界面"), tr("横排"), tr("竖排")});
+        auto *applyLayout = new QPushButton(tr("应用排列到经典界面"));
+        applyLayout->setEnabled(false);
+        auto *row = new QHBoxLayout;
+        row->addWidget(layout, 1);
+        row->addWidget(applyLayout);
+        body->addLayout(row);
+        const auto uri = QStringLiteral("fcitx://config/addon/classicui");
+        const auto orientation = QStringLiteral("Vertical Candidate List");
+        receive(addonConfigCall("GetConfig", {}, uri),
+                [combo = QPointer<QComboBox>(layout), orientation](const QDBusPendingCall &read) {
+            QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
+            if (!combo || reply.isError()) return;
+            const auto values = qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
+            if (!values.contains(orientation)) return;
+            const bool vertical = values.value(orientation).toBool();
+            combo->setItemText(0, vertical ? tr("跟随经典界面 · 竖排") : tr("跟随经典界面 · 横排"));
+            combo->setItemData(0, vertical);
+        });
+        connect(applyLayout, &QPushButton::clicked, this, [this, layout, uri, orientation] {
+            if (layout->currentIndex() == 0) return;
+            const bool vertical = layout->currentIndex() == 2;
+            QVariantMap patch{{orientation, vertical ? QStringLiteral("True") : QStringLiteral("False")}};
+            setBusy(true);
+            receive(addonConfigCall("SetConfig", {QVariant::fromValue(QDBusVariant(patch))}, uri),
+                    [this, uri, orientation, vertical, combo = QPointer<QComboBox>(layout)](const QDBusPendingCall &call) {
+                if (call.isError()) {
+                    setBusy(false);
+                    notice(tr("无法应用排列，请确认已启用经典界面。"), call.error().message());
+                    return;
+                }
+                receive(addonConfigCall("GetConfig", {}, uri), [this, combo, orientation, vertical](const QDBusPendingCall &read) {
+                    setBusy(false);
+                    QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(read);
+                    const auto values = reply.isError() ? QVariantMap{} :
+                        qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
+                    if (!values.contains(orientation) || values.value(orientation).toBool() != vertical) {
+                        notice(tr("未能确认经典界面候选排列。"));
+                        return;
+                    }
+                    if (combo) {
+                        combo->setItemText(0, vertical ? tr("跟随经典界面 · 竖排") : tr("跟随经典界面 · 横排"));
+                        combo->setItemData(0, vertical);
+                        combo->setCurrentIndex(0);
+                    }
+                    notice(tr("经典界面候选排列已应用"));
+                });
+            });
+        });
         auto *sample = new QLabel;
         sample->setTextFormat(Qt::RichText);
         sample->setAlignment(Qt::AlignCenter);
         sample->setMinimumHeight(76);
         body->addWidget(sample);
-        const auto preview = [themes, sample] {
+        const auto preview = [themes, sample, layout, applyLayout] {
+            applyLayout->setEnabled(layout->currentIndex() != 0);
+            const bool vertical = layout->currentIndex() == 2 ||
+                (layout->currentIndex() == 0 && layout->currentData().toBool());
             QSettings file(themes->currentData(Qt::UserRole + 1).toString(), QSettings::IniFormat);
             auto color = [&](const QString &key) {
                 return QColor(file.value("InputPanel/" + key).toString()).name();
@@ -1397,10 +1453,13 @@ private:
                 .arg(color("Background/Color"), color("NormalColor")));
             sample->setText(QStringLiteral("<span style='color:%1'>ub　›　设备　上班　✋</span>"
                 "<br><span style='background-color:%2;color:%3'>&nbsp;1 手&nbsp;</span>"
-                "　2 收　3 首　4 受　5 守").arg(color("CandidateLabelColor"),
-                    color("HighlightBackgroundColor"), color("HighlightCandidateColor")));
+                "%4<span>2 收</span>%4<span>3 首</span>%4<span>4 受</span>%4<span>5 守</span>").arg(color("CandidateLabelColor"),
+                    color("HighlightBackgroundColor"), color("HighlightCandidateColor"),
+                    vertical ? QStringLiteral("<br>") : QStringLiteral("　")));
         };
         connect(themes, &QComboBox::currentIndexChanged, sample, preview);
+        connect(layout, &QComboBox::currentIndexChanged, sample, preview);
+        connect(layout->model(), &QAbstractItemModel::dataChanged, sample, preview);
         preview();
         auto *actions = new QHBoxLayout;
         body->addLayout(actions);
