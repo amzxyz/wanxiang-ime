@@ -281,9 +281,9 @@ abstract class BaseKeyboard(
 
     var popupActionListener: PopupActionListener? = null
 
-    // 退格键"上滑清空"：长按进入连删后弹出提示条，手指滑进提示条区域即清空正文。
+    // 只允许同一次按压在原来的编辑状态下清空。删空编码后不能转而清空正文。
+    private var backspaceClearKey: View? = null
     private var backspaceClearPopup: PopupWindow? = null
-    private var backspaceClearTriggered = false
 
     private val selectionSwipeThreshold = dp(10f)
     private val inputSwipeThreshold = dp(36f)
@@ -681,7 +681,7 @@ abstract class BaseKeyboard(
     }
 
     protected open fun reloadLayout() {
-        dismissBackspaceClearPopup()
+        endBackspaceClearGesture()
         val startedAt = SystemClock.elapsedRealtime()
         // Keep the ripple layer attached across layout changes: detaching it clears active
         // ripples and was one cause of the transition appearing to disappear on rapid switches.
@@ -2120,45 +2120,46 @@ abstract class BaseKeyboard(
                 swipeEnabled = true
                 swipeRepeatEnabled = true
                 swipeThresholdX = selectionSwipeThreshold
+                swipeThresholdY = inputSwipeThreshold
+                finalizeSwipeOnRelease = true
                 var backspaceSwipeAxis: SwipeAxis? = null
                 onGestureListener = OnGestureListener { view, event ->
                     when (event.type) {
                         GestureType.Down -> {
-                            // 转发"退格键被按下"给退格边界保护：长按删空抬手后极短时间内
-                            // 又开始的新按压是抬手抖动/回弹，不应删掉正文（见
-                            // BackspaceBoundaryGuard.onBackspacePressStarted）。
+                            backspaceSwipeAxis = null
+                            val key = (view as KeyView).boundKeyDef as? BackspaceKey
+                            backspaceClearKey = view.takeIf {
+                                key?.layoutMacros?.swipeUp == null && key?.swipeUp == null && key?.swipe == null
+                            }
                             getService()?.backspaceBoundaryGuard?.onBackspacePressStarted()
                             false
                         }
                         GestureType.Move -> {
-                            val countX = event.countX
-                            val countY = event.countY
-                            if (backspaceSwipeAxis == null && (countX != 0 || countY != 0)) {
-                                backspaceSwipeAxis = if (kotlin.math.abs(countX) >= kotlin.math.abs(countY)) {
-                                    SwipeAxis.X
-                                } else {
-                                    SwipeAxis.Y
-                                }
+                            // 横向选字的阈值更小，按实际位移判方向，避免斜向上滑误选正文。
+                            view as KeyView
+                            val dx = (event.x - view.pressDownX).absoluteValue
+                            val dy = (event.y - view.pressDownY).absoluteValue
+                            if (backspaceSwipeAxis == null) {
+                                if (dx >= dy && event.countX != 0) backspaceSwipeAxis = SwipeAxis.X
+                                if (dy > dx && event.countY != 0) backspaceSwipeAxis = SwipeAxis.Y
                             }
-                            if (backspaceSwipeAxis == SwipeAxis.X && countX != 0) {
-                                onAction(KeyAction.MoveSelectionAction(countX))
+                            if (backspaceSwipeAxis == SwipeAxis.X && event.countX != 0) {
+                                onAction(KeyAction.MoveSelectionAction(event.countX))
                                 if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
                                 true
                             } else false
                         }
                         GestureType.Up -> {
-                            dismissBackspaceClearPopup()
-                            // 本次按住期间是否刚执行过清空。用完立即复位：移植版本只在
-                            // 下一次长按弹出提示条时才复位，标志会一直留着，导致此后
-                            // 普通点击退格的抬手也不再发 DeleteSelectionAction ——
-                            // 那正是退格保护序列（BackspaceBoundaryGuard）的结束信号。
-                            val clearedThisPress = backspaceClearTriggered
-                            backspaceClearTriggered = false
-                            val swipeAxis = backspaceSwipeAxis ?: if (
-                                kotlin.math.abs(event.totalY) > kotlin.math.abs(event.totalX)
-                            ) SwipeAxis.Y else SwipeAxis.X
+                            view as KeyView
+                            val dx = (event.x - view.pressDownX).absoluteValue
+                            val dy = event.y - view.pressDownY
+                            val vertical = backspaceSwipeAxis != SwipeAxis.X && dy.absoluteValue > dx &&
+                                !event.cancelled && !event.longPressTriggered && !event.consumed
+                            val clear = vertical && backspaceClearKey === view && dy < 0 &&
+                                (-dy >= inputSwipeThreshold || checkBackspaceClearPopupHit(view, event.x, event.y))
+                            endBackspaceClearGesture()
                             backspaceSwipeAxis = null
-                            val key = (view as KeyView).boundKeyDef
+                            val key = view.boundKeyDef
                             val backspace = key as? BackspaceKey
                             val swipeAction = key?.layoutMacros?.swipeFor(event.totalY) ?: selectSwipeAction(
                                 view,
@@ -2170,21 +2171,21 @@ abstract class BaseKeyboard(
                                     overrideDefaults = backspace?.swipeUp != null || backspace?.swipeDown != null
                                 )
                             )
-                            if (
-                                swipeAxis == SwipeAxis.Y &&
-                                kotlin.math.abs(event.totalY) > kotlin.math.abs(event.totalX) &&
-                                !event.cancelled && !event.longPressTriggered && !event.consumed &&
-                                swipeAction != null
-                            ) {
-                                onAction(swipeAction)
-                                true
-                            } else {
-                                // 清空已经执行过时不再补一次滑删：否则抬手会被当成
-                                // 一次普通滑动退格，多删一个字/一段选区。
-                                if (!clearedThisPress) {
-                                    onAction(KeyAction.DeleteSelectionAction(event.totalX, event.cancelled))
+                            when {
+                                vertical && swipeAction != null -> {
+                                    onAction(swipeAction)
+                                    true
                                 }
-                                false
+                                clear -> {
+                                    InputFeedbacks.hapticFeedback(view, true)
+                                    if (composing) onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
+                                    else executeClearAll()
+                                    true
+                                }
+                                else -> {
+                                    onAction(KeyAction.DeleteSelectionAction(event.totalX, event.cancelled))
+                                    false
+                                }
                             }
                         }
                     }
@@ -2236,7 +2237,7 @@ abstract class BaseKeyboard(
         this.composing = composing
         // 提示条的文案和动作都取决于弹出时是否在合成。长按删空编码后若留着 "Esc"，
         // 上滑会变成清空整个输入框，所以状态一变就收起，本次长按不再触发。
-        dismissBackspaceClearPopup()
+        endBackspaceClearGesture()
         // The attached rows are about to be mutated in place (compose-aware views get
         // recreated). Evict the cache entry holding them so a later reload can never
         // reuse rows that were modified under a different composition state.
@@ -2829,7 +2830,6 @@ abstract class BaseKeyboard(
         view.letterTapHandoverEnabled = false
         view.onRepeatListener = null
         view.onRepeatStartListener = null
-        view.onRepeatMoveListener = null
         view.doubleTapEnabled = false
         view.onDoubleTapListener = null
         view.swipeEnabled = baseline.swipeEnabled
@@ -2840,15 +2840,7 @@ abstract class BaseKeyboard(
 
         val isSpace = view.def.viewId == R.id.button_space || view.def.viewId == R.id.button_mini_space
         val isBackspace = view.def.viewId == R.id.button_backspace
-        val directionalSwipe = activeDef.layoutMacros?.anySwipe
         if (isSpace) refreshSpaceSwipeBinding(view)
-        if (isBackspace) {
-            val legacy = activeDef as? BackspaceKey
-            view.swipeThresholdY = if (directionalSwipe != null || legacy?.swipe != null ||
-                legacy?.swipeUp != null || legacy?.swipeDown != null
-            ) inputSwipeThreshold else disabledSwipeThreshold
-        }
-
         val interactive = behaviors.isNotEmpty() || !popup.isNullOrEmpty()
         view.isEnabled = interactive
         view.isClickable = interactive
@@ -2934,15 +2926,8 @@ abstract class BaseKeyboard(
         }
         if (sharedLetters.size == 2) bindSharedLetterSwipe(view, sharedLetters)
         if (isBackspace && view.repeatEnabled) {
-            view.onRepeatStartListener = { showBackspaceClearPopup(it) }
-            view.onRepeatMoveListener = { currentView, x, y ->
-                if (!backspaceClearTriggered && checkBackspaceClearPopupHit(currentView, x, y)) {
-                    backspaceClearTriggered = true
-                    InputFeedbacks.hapticFeedback(currentView, true)
-                    if (composing) onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
-                    else executeClearAll()
-                    dismissBackspaceClearPopup()
-                }
+            view.onRepeatStartListener = {
+                if (backspaceClearKey === it) showBackspaceClearPopup(it)
             }
         }
         val hasLongPressKeyboard = popup?.any { it is KeyDef.Popup.LongPressKeyboard } == true
@@ -3577,15 +3562,9 @@ abstract class BaseKeyboard(
         getService()?.inputView?.executeButtonAction(actionId)
     }
 
-    /**
-     * 弹出"上滑清空"提示条。
-     *
-     * 由退格键长按进入连删（[CustomGestureView.onRepeatStartListener]）时调用，
-     * 提示条显示在退格键正上方，手指滑进其区域即触发清空。
-     */
+    // 直接上滑无需等待提示条。长按连删时保留提示，统一在松手时判定。
     private fun showBackspaceClearPopup(anchorView: View) {
-        dismissBackspaceClearPopup()
-        backspaceClearTriggered = false
+        backspaceClearPopup?.dismiss()
         val popupWidth = anchorView.width * 2
         val popupHeight = dp(40)
         val textView = TextView(context).apply {
@@ -3612,7 +3591,8 @@ abstract class BaseKeyboard(
         backspaceClearPopup = popup
     }
 
-    private fun dismissBackspaceClearPopup() {
+    private fun endBackspaceClearGesture() {
+        backspaceClearKey = null
         backspaceClearPopup?.dismiss()
         backspaceClearPopup = null
     }
@@ -3649,10 +3629,13 @@ abstract class BaseKeyboard(
         val service = getService() ?: return
         val ic = service.currentInputConnection ?: return
         ic.beginBatchEdit()
-        ic.performContextMenuAction(android.R.id.selectAll)
-        ic.commitText("", 1)
-        ic.endBatchEdit()
-        service.backspaceBoundaryGuard.onCommit()
+        try {
+            if (ic.performContextMenuAction(android.R.id.selectAll) && ic.commitText("", 1)) {
+                service.backspaceBoundaryGuard.onCommit()
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
     }
 
     /**
@@ -4126,7 +4109,7 @@ abstract class BaseKeyboard(
     open fun onDetach() {
         // 键盘摘除（隐藏/切换）时释放提示条，否则 PopupWindow 会作为独立窗口留在
         // 屏幕上，且持有已脱树的锚点视图。
-        dismissBackspaceClearPopup()
+        endBackspaceClearGesture()
         releaseAllTouchTargets()
         // A detached keyboard can lose its action listener before the child gets ACTION_CANCEL.
         spaceKeys.forEach { if (it.trackedPress != null) it.cancelGestures() }
