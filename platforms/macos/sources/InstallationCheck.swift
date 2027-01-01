@@ -240,8 +240,31 @@ enum InstallationCheck {
     try require(model.options.isEmpty, "no settings fetched for collapsed cards")
     model.loadStatusChoices()
     let names = model.statusChoices.map(\.id)
-    try require(Set(names).count == names.count && names.contains("ascii_mode") && names.contains("full_shape") && !names.contains("emoji") &&
-                names.contains("tone_display"), "status picker reads boolean and grouped scheme switches")
+    var expected = Set(RimePreferences.commonStatusChoices.map(\.id))
+    for id in model.applied where model.deployed.contains(id) {
+      var schema = RimeConfig()
+      try require(rime.schema_open(id, &schema), "open deployed switches for \(id)")
+      defer { _ = rime.config_close(&schema) }
+      var switches = RimeConfigIterator()
+      guard rime.config_begin_list(&switches, &schema, "switches") else { continue }
+      defer { rime.config_end(&switches) }
+      while rime.config_next(&switches) {
+        guard let raw = switches.path else { continue }
+        let path = String(cString: raw)
+        func include(_ key: String) {
+          if let value = rime.config_get_cstring(&schema, key) {
+            let name = String(cString: value)
+            if FrontendSettings.validSwitchName(name) { expected.insert(name) }
+          }
+        }
+        include(path + "/name")
+        for index in 0..<rime.config_list_size(&schema, path + "/options") {
+          include(path + "/options/@\(index)")
+        }
+      }
+    }
+    try require(model.deployed.contains(chinese) && Set(names).count == names.count && Set(names) == expected,
+                "status picker matches boolean and grouped switches of deployed schemes")
     model.expand(chinese, true)
     model.expand(english, true)
     let englishKeys = Set((model.options[english] ?? []).map(\.id))

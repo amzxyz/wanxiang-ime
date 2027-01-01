@@ -426,7 +426,7 @@ private extension SquirrelTheme {
     var seenFontFamilies = Set<String>()
     let fontStrings = fontString.split(separator: ",")
     var fonts = [NSFont]()
-    for string in fontStrings {
+    for string in fontStrings where !string.contains(":") {
       if let matchedFontName = try? /^\s*(.+)-([^-]+)\s*$/.firstMatch(in: string) {
         let family = String(matchedFontName.output.1)
         let style = String(matchedFontName.output.2)

@@ -135,7 +135,7 @@ struct CandidateThemeDraft: Identifiable {
                  "    name: " + String(decoding: quoted, as: UTF8.self), "    color_format: abgr"]
     for field in ThemeColor.allCases {
       guard case .text(let hex)? = ThemeColor.encode(field.exportedColor(in: theme), in: .sRGB) else { return nil }
-      let key = field == .selectedLabel ? "hilited_label_color" : field.rawValue
+      let key = field.rawValue
       lines.append("    \(key): \(hex)")
     }
     return lines.joined(separator: "\n") + "\n"

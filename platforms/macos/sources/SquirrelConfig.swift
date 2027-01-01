@@ -61,7 +61,8 @@ final class SquirrelConfig {
   }
 
   var hoverType: String {
-    getString("platform/macos/style/hover_type") ??
+    if case .text(let type) = previewOverrides["style/hover_type"] { return type }
+    return getString("platform/macos/style/hover_type") ??
       (getBool("platform/macos/style/hover_highlight") == false ? "none" : nil) ??
       getString("style/hover_type") ?? (getBool("style/hover_highlight") == false ? "none" : "semi_hilite")
   }
