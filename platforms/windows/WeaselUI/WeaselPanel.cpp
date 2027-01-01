@@ -690,8 +690,19 @@ void WeaselPanel::_DrawPanel() {
         ink = m_style.candidate_text_color;
       if (!item.enabled)
         ink = (ink & 0xffffff) | 0x63000000;
-      else if (item.command == PanelCommand::Emoji && p.emoji)
-        ink = accent;
+      else if (item.command == PanelCommand::Emoji && p.emoji) {
+        // The selection mark may be white on a white toolbar. Use the
+        // selected candidate's foreground and background together.
+        if (COLORNOTTRANSPARENT(m_style.hilited_candidate_back_color)) {
+          const auto center = r.CenterPoint();
+          const float radius = MIN(r.Width(), r.Height()) * .49f;
+          m_pD2D->SetBrushColor(m_style.hilited_candidate_back_color);
+          dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(
+              static_cast<float>(center.x), static_cast<float>(center.y)),
+              radius, radius), m_pD2D->m_pBrush.Get());
+          ink = m_style.hilited_candidate_text_color;
+        }
+      }
       m_pD2D->SetBrushColor(ink);
       DrawPanelControl(dc, m_pD2D->m_pBrush.Get(), r, item.command, m_pD2D->m_dpiScaleLayout);
       continue;
