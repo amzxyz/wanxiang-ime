@@ -136,6 +136,15 @@ enum InstallationCheck {
           secondRow.highlighted == secondRow.columns, secondRow.items.count > secondRow.columns + 1 else {
       throw Failure(message: "navigate the second emoji row")
     }
+    try require(secondRow.previewRange == (secondRow.columns..<(2 * secondRow.columns)),
+                "full preview uses only the active row")
+    let grid = ExpandedCandidates(frame: .zero)
+    let strings = ["1 长候选", "2 字", "1 词", "2 测试", "1 尾"].map { NSAttributedString(string: $0) }
+    let size = grid.prepare(strings, columns: 2, highlighted: 2, theme: SquirrelTheme(), limit: 260)
+    try require(grid.cells.count == 5 && size.width <= 260 &&
+                grid.cells[0].width == grid.cells[2].width && grid.cells[1].minX == grid.cells[3].minX &&
+                grid.cells[2].minY - grid.cells[0].minY == grid.cells[4].minY - grid.cells[2].minY &&
+                !grid.cells[0].intersects(grid.cells[1]), "expanded column widths, pitch and hit regions")
     let wanted = secondRow.items[secondRow.columns + 1].text
     var commit = RimeCommit.rimeStructInit()
     try require(rime.process_key(session, XK_2, 0) && rime.get_commit(session, &commit),

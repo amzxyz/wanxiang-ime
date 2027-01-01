@@ -16,6 +16,13 @@ struct DesktopPanel {
   let emojiGroup: Int
   var showsLibrary: Bool { emoji && !emojiGroups.isEmpty }
 
+  var previewRange: Range<Int> {
+    guard expanded, !items.isEmpty else { return items.indices }
+    let row = min(items.count - 1, max(0, highlighted - first)) / columns
+    let start = row * columns
+    return start..<min(start + columns, items.count)
+  }
+
   static func configure(_ session: RimeSessionId, shortcuts: Bool) {
     #if WANXIANG_PANEL
     let api = rime_get_api_stdbool()!

@@ -698,7 +698,8 @@ private extension SquirrelInputController {
           panelText = String(cString: preview)
           panelSelection = NSRange(location: 0, length: panelText.utf16.count)
         } else if type == "preview_all", !candidates.isEmpty {
-          let items = candidates.indices.map { i -> String in
+          let range = desktopPanel?.previewRange ?? candidates.indices
+          let items = range.map { i -> String in
             let number = labels.indices.contains(i) ? labels[i] : String(i + 1)
             let note = comments[i].isEmpty ? "" : " " + comments[i]
             return (i == highlighted ? "•" : "") + number + ". " + candidates[i] + note

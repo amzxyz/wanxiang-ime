@@ -30,6 +30,7 @@ final class SquirrelPanel: NSPanel {
     strip.orderOut(nil)
   }
   private let commands = PanelAccessory(frame: .zero)
+  private let grid = ExpandedCandidates(frame: .zero)
   private let library = PanelAccessory(frame: .zero)
   var auxiliaryOffset: CGFloat = 0
   private var snapshot: DesktopPanel? { inputController?.desktopPanel }
@@ -81,6 +82,8 @@ final class SquirrelPanel: NSPanel {
     contentView.addSubview(view)
     contentView.addSubview(view.textView)
     contentView.addSubview(top)
+    grid.isHidden = true
+    contentView.addSubview(grid)
     library.isHidden = true
     contentView.addSubview(library)
     contentView.addSubview(commands)
@@ -91,7 +94,7 @@ final class SquirrelPanel: NSPanel {
     view.currentTheme.linear
   }
   var vertical: Bool {
-    snapshot?.showsLibrary == true ? false : view.currentTheme.vertical
+    snapshot?.expanded == true ? false : view.currentTheme.vertical
   }
   var inlinePreedit: Bool {
     view.currentTheme.inlinePreedit
@@ -104,13 +107,17 @@ final class SquirrelPanel: NSPanel {
 
   // The display order is independent of Rime's page-local indices.
   private func hitTestCandidate() -> (Int?, Int?, Bool?) {
+    if !grid.isHidden {
+      let point = grid.convert(convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+      return (grid.cells.firstIndex { $0.contains(point) }, nil, nil)
+    }
     let (row, preedit, paging) = view.click(at: mousePosition())
     return (row.map { SquirrelView.candidateIndex($0, count: candidates.count, reversed: reversed) }, preedit, paging)
   }
 
   private func scroll(up: Bool) {
     let previous = up != reversed
-    if snapshot?.showsLibrary != true && view.currentTheme.scrollBehavior == "candidate" {
+    if snapshot?.expanded != true && view.currentTheme.scrollBehavior == "candidate" {
       inputController?.moveHighlight(previous: previous)
     } else {
       _ = inputController?.page(up: previous)
@@ -175,8 +182,8 @@ final class SquirrelPanel: NSPanel {
         update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels, highlighted: index, page: page, lastPage: lastPage, update: false)
       }
     case .scrollWheel:
-      guard snapshot?.showsLibrary == true || view.currentTheme.pagingOnScroll else { break }
-      if snapshot?.showsLibrary == true && !event.hasPreciseScrollingDeltas && event.scrollingDeltaY != 0 {
+      guard snapshot?.expanded == true || view.currentTheme.pagingOnScroll else { break }
+      if snapshot?.expanded == true && !event.hasPreciseScrollingDeltas && event.scrollingDeltaY != 0 {
         scroll(up: event.scrollingDeltaY > 0)
         return
       }
@@ -375,10 +382,17 @@ private extension SquirrelPanel {
     let maxAllowedWidth = screenRect.width * 0.95
     let maxAllowedHeight = screenRect.height * 0.95
 
+    let gridOpen = frameData?.expanded == true && !libraryOpen && !candidates.isEmpty
+    if gridOpen, let data = frameData, let text = view.textContentStorage.attributedString {
+      let lines = view.candidateRanges.map { text.attributedSubstring(from: $0) }
+      naturalPanelSize = grid.prepare(lines, columns: data.columns, highlighted: cursorIndex,
+                                      theme: theme, limit: maxAllowedWidth - 104)
+    }
+
     let requiresFullScreen = (candidatesVisible && theme.fullscreen && naturalPanelSize.width > 0 && naturalPanelSize.height > 0)
       || naturalPanelSize.width > maxAllowedWidth || naturalPanelSize.height > maxAllowedHeight
 
-    if requiresFullScreen && !libraryOpen {
+    if requiresFullScreen && !libraryOpen && !gridOpen {
       // Expand line length before fullscreen scaling to avoid wasting screen space on narrow text.
       let area = contentRect.width * contentRect.height
       let screenRatio = maxAllowedWidth / maxAllowedHeight
@@ -560,8 +574,9 @@ private extension SquirrelPanel {
     top.isHidden = headerHeight == 0 || stripRect != nil
     commands.isHidden = toolbarWidth == 0
     library.isHidden = !libraryOpen
-    view.isHidden = libraryOpen
-    view.textView.isHidden = libraryOpen
+    grid.isHidden = !gridOpen
+    view.isHidden = libraryOpen || gridOpen
+    view.textView.isHidden = view.isHidden
     if let data = frameData {
       if stripRect == nil { subviewFrame.size.height -= headerHeight }
       subviewFrame.size.width -= toolbarWidth
@@ -581,6 +596,7 @@ private extension SquirrelPanel {
         library.library(data, theme: theme, gridWidth: subviewFrame.width, controller: inputController)
       }
     }
+    if gridOpen { grid.frame = subviewFrame }
     view.frame = subviewFrame
 
     var textFrame = subviewFrame
@@ -589,7 +605,7 @@ private extension SquirrelPanel {
     textFrame.size.width = max(0, textFrame.width)
     view.textView.frame = textFrame
 
-    if theme.translucency && !libraryOpen {
+    if theme.translucency && !libraryOpen && !gridOpen {
       var backFrame = subviewFrame
       backFrame.size.width += theme.pagingOffset
       back.frame = backFrame

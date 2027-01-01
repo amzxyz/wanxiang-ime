@@ -15,7 +15,7 @@ extension SquirrelView {
     let panel = inputController?.desktopPanel
     panelHighlight = panel != nil
     let linear = theme.linear || panel?.expanded == true
-    let vertical = theme.vertical
+    let vertical = theme.vertical && panel?.expanded != true
     let text = NSMutableAttributedString()
     let preeditRange: NSRange
     let highlightedPreeditRange: NSRange
@@ -150,5 +150,80 @@ private extension SquirrelView {
     let startPos = range.lowerBound.utf16Offset(in: string)
     let endPos = range.upperBound.utf16Offset(in: string)
     return NSRange(location: startPos, length: endPos - startPos)
+  }
+}
+
+// The expanded list uses the same formatted strings as the normal list.
+// Measure columns once and use the same rectangles for drawing and hit testing.
+final class ExpandedCandidates: NSView {
+  override var isFlipped: Bool { true }
+  private(set) var cells: [NSRect] = []
+  private var labels: [NSAttributedString] = []
+  private var selected = -1
+  private var palette = SquirrelTheme()
+
+  func prepare(_ strings: [NSAttributedString], columns: Int, highlighted: Int,
+               theme: SquirrelTheme, limit: CGFloat) -> NSSize {
+    selected = highlighted
+    palette = theme
+    cells.removeAll(keepingCapacity: true)
+    labels = strings.map { source in
+      let line = NSMutableAttributedString(attributedString: source)
+      let style = NSMutableParagraphStyle()
+      style.lineBreakMode = .byTruncatingTail
+      let range = NSRange(location: 0, length: line.length)
+      line.addAttribute(.paragraphStyle, value: style, range: range)
+      line.removeAttribute(.verticalGlyphForm, range: range)
+      return line
+    }
+    let count = min(max(1, columns), labels.count)
+    guard count > 0 else { return .zero }
+    let gap: CGFloat = 8
+    var widths = Array(repeating: CGFloat(38), count: count)
+    var pitch: CGFloat = 54
+    for (i, line) in labels.enumerated() {
+      let size = line.size()
+      widths[i % count] = max(widths[i % count], ceil(size.width) + 22)
+      pitch = max(pitch, ceil(size.height) + 16)
+    }
+    // Share remaining width between long columns without stretching short ones.
+    var room = max(CGFloat(count) * 38, limit - CGFloat(count + 1) * gap)
+    for (n, col) in widths.indices.sorted(by: { widths[$0] < widths[$1] }).enumerated() {
+      widths[col] = min(widths[col], floor(room / CGFloat(count - n)))
+      room -= widths[col]
+    }
+    var x = gap
+    let starts = widths.map { width -> CGFloat in
+      defer { x += width + gap }
+      return x
+    }
+    for i in labels.indices {
+      let col = i % count
+      cells.append(NSRect(x: starts[col], y: CGFloat(i / count) * pitch + gap / 2,
+                          width: widths[col], height: pitch - gap))
+    }
+    needsDisplay = true
+    return NSSize(width: x, height: CGFloat((labels.count + count - 1) / count) * pitch)
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    palette.backgroundColor.setFill()
+    bounds.fill()
+    for (i, cell) in cells.enumerated() where cell.intersects(dirtyRect) {
+      if let color = i == selected ? palette.highlightedBackColor : palette.candidateBackColor {
+        color.setFill()
+        let radius = palette.hilitedCornerRadius
+        NSBezierPath(roundedRect: cell, xRadius: radius, yRadius: radius).fill()
+      }
+      if i == selected {
+        (palette.accentCommentTextColor ?? .controlAccentColor).setFill()
+        NSBezierPath(roundedRect: NSRect(x: cell.minX + 3, y: cell.midY - 9, width: 3, height: 18),
+                     xRadius: 1.5, yRadius: 1.5).fill()
+      }
+      let line = labels[i]
+      let height = ceil(line.size().height)
+      line.draw(in: NSRect(x: cell.minX + 12, y: floor(cell.midY - height / 2),
+                           width: cell.width - 20, height: height))
+    }
   }
 }
