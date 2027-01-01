@@ -113,7 +113,7 @@ class WebDavClient(
         }
     }
 
-    fun upload(local: File, relativePath: String, precondition: UploadPrecondition) {
+    fun upload(local: File, relativePath: String, precondition: UploadPrecondition): Entry {
         val url = config.fileUrl(relativePath)
         val builder = Request.Builder().url(url)
         when {
@@ -127,9 +127,23 @@ class WebDavClient(
             else -> throw WebDavException(0, "Cannot safely update a remote file without a version")
         }
         val request = authorized(builder.put(local.asRequestBody(OCTET_STREAM)))
-        client.newCall(request).execute().use { response ->
-            if (response.code !in 200..299) throw failure("PUT", url, response.code, response.message)
+        val uploadedTag = client.newCall(request).execute().use { response ->
+            if (response.code !in setOf(200, 201, 204)) throw failure("PUT", url, response.code, response.message)
+            response.header("ETag")?.trim()
         }
+        val current = checkNotNull(stat(relativePath)) { "上传后未找到远端快照，请重新同步" }
+        check(current.size < 0 || current.size == local.length()) { "上传后远端快照长度不符，请重新同步" }
+        // PROPFIND may observe a different writer's version. Bind it to PUT or compare the bytes.
+        if (uploadedTag != null && uploadedTag.startsWith('"') && uploadedTag.endsWith('"') &&
+            uploadedTag.length >= 2 && !current.etag.isNullOrBlank()
+        ) {
+            check(uploadedTag == current.etag) { "上传后远端快照版本已变化，请重新同步" }
+        } else {
+            val observed = RemoteSnapshot(current.size, current.lastModified, current.etag)
+            download(relativePath, local, requireNotNull(local.parentFile), observed, verifyOnly = true,
+                mismatchMessage = "上传后远端快照内容不符，请重新同步")
+        }
+        return current
     }
 
     fun download(
@@ -138,10 +152,11 @@ class WebDavClient(
         trustedRoot: File,
         observed: RemoteSnapshot? = null,
         verifyOnly: Boolean = false,
+        mismatchMessage: String = "远端已有同一同步 ID 的不同快照，请为每台设备设置不同的 ID",
         beforePublish: () -> Unit = {}
     ) {
         val url = config.fileUrl(relativePath)
-        val builder = Request.Builder().url(url).get()
+        val builder = Request.Builder().url(url).get().header("Accept-Encoding", "identity")
         val tag = observed?.etag
         if (!tag.isNullOrBlank() && !tag.startsWith("W/")) {
             builder.header("If-Match", tag)
@@ -154,6 +169,10 @@ class WebDavClient(
             val actualTag = response.header("ETag")
             check(tag.isNullOrBlank() || actualTag.isNullOrBlank() || tag == actualTag) {
                 "远端快照版本已变化，请重新同步"
+            }
+            val modified = parseHttpDate(response.header("Last-Modified"))
+            if (observed != null && observed.lastModified > 0 && modified > 0) {
+                check(observed.lastModified == modified) { "远端快照修改时间已变化，请重新同步" }
             }
             val expectedSize = observed?.size ?: -1L
             val body = response.body ?: throw WebDavException(response.code, "GET $url returned no body")
@@ -174,7 +193,7 @@ class WebDavClient(
                 }
                 check(target.isFile && (expectedSize < 0 || target.length() == expectedSize) &&
                     digest(body.byteStream()).contentEquals(digest(target.inputStream()))) {
-                    "远端已有同一同步 ID 的不同快照，请为每台设备设置不同的 ID"
+                    mismatchMessage
                 }
                 beforePublish()
                 return

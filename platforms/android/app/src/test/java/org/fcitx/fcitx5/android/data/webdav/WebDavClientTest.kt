@@ -134,6 +134,32 @@ class WebDavClientTest {
     }
 
     @Test
+    fun uploadChecksPublishedVersionBeforeRecordingSuccess() {
+        MockWebServer().use { server ->
+            server.start()
+            val client = WebDavClient(WebDavConfig(server.url("/").toString(), "sync", "", ""))
+            val source = Files.createTempFile("webdav-upload", ".tsv").toFile()
+            try {
+                source.writeText("local")
+                fun upload() = client.upload(source, "device/a", UploadPrecondition(requireMissing = true))
+                server.enqueue(MockResponse().setResponseCode(201))
+                server.enqueue(MockResponse().setResponseCode(404))
+                assertTrue(runCatching { upload() }.isFailure)
+                for (content in listOf("other", "local")) {
+                    server.enqueue(MockResponse().setResponseCode(204))
+                    server.enqueue(listing("/sync/device/a" to false))
+                    server.enqueue(MockResponse().setBody(content))
+                    assertEquals(content == "local", runCatching { upload() }.isSuccess)
+                }
+                assertEquals("local", source.readText())
+                assertEquals(8, server.requestCount)
+            } finally {
+                source.delete()
+            }
+        }
+    }
+
+    @Test
     fun firstUploadRequiresRemotePathToRemainMissing() {
         MockWebServer().use { server ->
             server.start()

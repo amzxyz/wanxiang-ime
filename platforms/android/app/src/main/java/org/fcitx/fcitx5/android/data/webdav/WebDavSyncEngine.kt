@@ -89,15 +89,17 @@ class WebDavSyncEngine(
                                 expectedLastModified = observedRemote.lastModified
                             )
                         }
-                        client.upload(localFile, path, precondition)
-                        val stat = client.stat(path)
+                        val hash = checkNotNull(local[path]?.sha256) { "无法校验本地快照" }
+                        check(hash == sha256Of(localFile)) { "本地快照已变化，请重试" }
+                        val stat = client.upload(localFile, path, precondition)
+                        check(hash == sha256Of(localFile)) { "上传期间本地快照已变化，请重试" }
                         records[path] = SyncRecord(
                             localSize = localFile.length(),
                             localModified = localFile.lastModified(),
-                            remoteEtag = stat?.etag,
-                            remoteSize = stat?.size,
-                            remoteModified = stat?.lastModified ?: 0L,
-                            localSha256 = local[path]?.sha256 ?: sha256Of(localFile)
+                            remoteEtag = stat.etag,
+                            remoteSize = stat.size,
+                            remoteModified = stat.lastModified,
+                            localSha256 = hash
                         )
                         uploaded++
                     }
