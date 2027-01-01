@@ -1880,6 +1880,9 @@ static bool _UpdateUIStyleColor(RimeConfig* config,
     COLOR("hilited_comment_text_color", style.hilited_comment_text_color,
           style.hilited_label_text_color);
     COLOR("hilited_mark_color", style.hilited_mark_color, 0);
+    COLOR("auxiliary_back_color", style.auxiliary_back_color, 0);
+    COLOR("auxiliary_text_color", style.auxiliary_text_color, 0);
+    COLOR("auxiliary_mark_color", style.auxiliary_mark_color, 0);
 #undef COLOR
     return true;
   }

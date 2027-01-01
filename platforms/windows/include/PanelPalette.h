@@ -45,6 +45,11 @@ inline CapsulePalette CapsuleColors(const Style& style, bool visible = true) {
   const float boost = (std::max)(0.f, 1.f - delta / .28f);
   auto tint = mix(baseTint, source, dark ? .09f + .20f * boost
                                               : .03f + .12f * boost);
+  // Only the first stop is configurable. Keep the falloff tied to the
+  // window surface. A translucent tint is composited before measuring it.
+  const uint32_t back = style.auxiliary_back_color;
+  if (back >> 24)
+    tint = mix(b, color(back), (back >> 24) / 255.f);
   // A selection foreground (often white on blue) may disappear on a
   // pale strip. Check the actual strip instead of reusing it blindly.
   const auto luminance = [](D2D1_COLOR_F c) {
@@ -63,6 +68,22 @@ inline CapsulePalette CapsuleColors(const Style& style, bool visible = true) {
   };
   if (contrast(stripInk) < 4.5f && contrast(style.candidate_text_color) > contrast(stripInk))
     stripInk = style.candidate_text_color;
+  // Evaluate custom ink against both ends after applying its opacity.
+  // Never use the arrow override for the selected item's focus bar.
+  const auto readable = [&](uint32_t value, float minimum) {
+    if (!(value >> 24)) return false;
+    if ((value >> 24) == 255) return contrast(value) >= minimum;
+    const auto foreground = color(value);
+    const float alpha = (value >> 24) / 255.f;
+    const auto ratio = [&](D2D1_COLOR_F surface) {
+      const float a = luminance(surface);
+      const float z = luminance(mix(surface, foreground, alpha));
+      return ((std::max)(a, z) + .05f) / ((std::min)(a, z) + .05f);
+    };
+    return contrast(value) >= minimum && ratio(b) >= minimum && ratio(tint) >= minimum;
+  };
+  if (readable(style.auxiliary_text_color, 4.f))
+    stripInk = style.auxiliary_text_color;
   if (contrast(stripInk) < 4.f) {
     const uint32_t neutral = paper > .179f ? 0xff000000u : 0xffffffffu;
     if (contrast(neutral) > contrast(stripInk))
@@ -76,6 +97,8 @@ inline CapsulePalette CapsuleColors(const Style& style, bool visible = true) {
     arrowInk = (style.hilited_candidate_back_color & 0xff000000u) &&
                    contrast(style.hilited_candidate_back_color) >= 3.f
         ? (style.hilited_candidate_back_color | 0xff000000u) : stripInk;
+  if (readable(style.auxiliary_mark_color, 3.f))
+    arrowInk = style.auxiliary_mark_color;
   return {accent, stripInk, arrowInk, {
       {0.f, tint}, {.18f, mix(b, tint, .86f)},
       {.58f, mix(b, tint, .39f)}, {1.f, mix(b, tint, .06f)}}};

@@ -105,9 +105,14 @@ inline bool ParseColorValue(const std::string& text,
   return true;
 }
 
+inline bool IsCapsuleColor(const std::string& key) {
+  return key == "auxiliary_back_color" || key == "auxiliary_text_color" ||
+         key == "auxiliary_mark_color";
+}
+
 // The canonical list of user-editable color keys, in display order.
-inline const std::array<const char*, 22>& GetColorKeys() {
-  static const std::array<const char*, 22> keys = {
+inline const std::array<const char*, 25>& GetColorKeys() {
+  static const std::array<const char*, 25> keys = {
       "back_color",
       "shadow_color",
       "prevpage_color",
@@ -129,7 +134,10 @@ inline const std::array<const char*, 22>& GetColorKeys() {
       "hilited_label_color",
       "comment_text_color",
       "hilited_comment_text_color",
-      "hilited_mark_color"};
+      "hilited_mark_color",
+      "auxiliary_back_color",
+      "auxiliary_text_color",
+      "auxiliary_mark_color"};
   return keys;
 }
 
@@ -181,6 +189,12 @@ inline const int* GetStyleColorField(const UIStyle& style,
     return &style.hilited_comment_text_color;
   if (key == "hilited_mark_color")
     return &style.hilited_mark_color;
+  if (key == "auxiliary_back_color")
+    return &style.auxiliary_back_color;
+  if (key == "auxiliary_text_color")
+    return &style.auxiliary_text_color;
+  if (key == "auxiliary_mark_color")
+    return &style.auxiliary_mark_color;
   return nullptr;
 }
 

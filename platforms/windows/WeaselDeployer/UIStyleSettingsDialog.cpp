@@ -4,6 +4,7 @@
 #include "Configurator.h"
 #include <WeaselUtility.h>
 #include <WeaselStyleColor.h>
+#include <PanelPalette.h>
 #include <WanxiangAppearance.h>
 #include <WanxiangThemeDocument.h>
 #include <commdlg.h>
@@ -16,6 +17,9 @@ constexpr NamedColor kColors[] = {
     {"hilited_text_color", L"编码 · 高亮文字"}, {"hilited_back_color", L"编码 · 高亮背景"},
     {"hilited_shadow_color", L"编码 · 高亮阴影"},
     {"prevpage_color", L"编码 · 上一页"}, {"nextpage_color", L"编码 · 下一页"},
+    {"auxiliary_back_color", L"胶囊 · 底色"},
+    {"auxiliary_text_color", L"胶囊 · 文字"},
+    {"auxiliary_mark_color", L"胶囊 · 箭头"},
     {"hilited_mark_color", L"选中 · 标记"}, {"hilited_label_color", L"选中 · 序号"},
     {"hilited_candidate_text_color", L"选中 · 文字"}, {"hilited_comment_text_color", L"选中 · 注释"},
     {"hilited_candidate_back_color", L"选中 · 背景"}, {"hilited_candidate_border_color", L"选中 · 边框"},
@@ -29,6 +33,18 @@ std::wstring ColorLabel(const std::string& key) {
   return u8tow(key);
 }
 
+
+unsigned int PreviewColor(const weasel::UIStyle& style, const std::string& key) {
+  if (weasel::IsCapsuleColor(key)) {
+    const auto colors = weasel::panel::CapsuleColors(style);
+    if (key == "auxiliary_text_color") return colors.ink;
+    if (key == "auxiliary_mark_color") return colors.arrow;
+    const auto c = colors.stops[0].color;
+    return 0xff000000u | RGB(c.r * 255 + .5f, c.g * 255 + .5f, c.b * 255 + .5f);
+  }
+  const auto* field = weasel::GetStyleColorField(style, key);
+  return field ? *field : 0;
+}
 
 void PaintEditorRow(HDC dc, const RECT& rect, bool selected) {
   const COLORREF native_background = GetSysColor(COLOR_WINDOW);
@@ -201,7 +217,7 @@ LRESULT UIStyleSettingsDialog::OnDrawItem(UINT,
   const ColorSettingInfo& item = color_settings_[dis->itemID];
   std::wstring text = ColorLabel(item.key);
   if (!item.defined)
-    text += L" *";
+    text += L"（自动）";
 
   const int dpi = GetDeviceCaps(hdc, LOGPIXELSY);
   const int swatch = MulDiv(16, dpi, 96);
@@ -217,12 +233,7 @@ LRESULT UIStyleSettingsDialog::OnDrawItem(UINT,
   RECT swatch_rc = {rc.right - swatch - pad,
                     rc.top + (rc.bottom - rc.top - swatch) / 2, rc.right - pad,
                     rc.top + (rc.bottom - rc.top + swatch) / 2};
-  int color = 0;
-  if (preview_ui_) {
-    if (const int* resolved =
-            weasel::GetStyleColorField(preview_ui_->style(), item.key))
-      color = *resolved;
-  }
+  const int color = preview_ui_ ? PreviewColor(preview_ui_->style(), item.key) : 0;
   DrawColorSwatch(hdc, swatch_rc, color);
 
 
@@ -292,6 +303,9 @@ LRESULT UIStyleSettingsDialog::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
   weasel::TextAttribute preedit_attribute(0, 18, weasel::HIGHLIGHTED);
   preedit_attribute.range.cursor = 18;
   preview_context_.preedit.attributes.push_back(preedit_attribute);
+  preview_context_.panel.revision = 1;
+  preview_context_.panel.tips = L"简拼";
+  preview_context_.panel.auxiliary = {{L"万象", L"1", L"", 0}, {L"万向", L"2", L"", 1}};
   preview_context_.cinfo.currentPage = 0;
   preview_context_.cinfo.totalPages = 2;
   preview_context_.cinfo.is_last_page = false;
@@ -517,15 +531,27 @@ bool UIStyleSettingsDialog::CommitColor() {
   if (index < 0 || index >= (int)color_settings_.size()) return true;
   CString value;
   color_value_.GetWindowText(value);
-  unsigned int parsed;
-  if (!weasel::ParseColorValue(wtou8(std::wstring(value.GetString())),
+  auto& item = color_settings_[index];
+  const bool optional = weasel::IsCapsuleColor(item.key);
+  value.Trim();
+  unsigned int parsed = 0;
+  if (!(optional && value.IsEmpty()) &&
+      !weasel::ParseColorValue(wtou8(std::wstring(value.GetString())),
       rgb_ ? weasel::COLOR_ARGB : weasel::COLOR_ABGR, &parsed)) {
     MessageBox(L"请输入有效的十六进制颜色值，例如 0xFF336699。", L"颜色", MB_ICONWARNING);
     return false;
   }
-  auto& item = color_settings_[index];
+  if (optional && !(parsed >> 24)) {
+    // Override a saved value with zero in the draft. Export omits this key.
+    if (item.defined && !settings_->SetColorSetting(source_, item.key,
+                                                   weasel::theme::ColorHex(0))) return false;
+    item.value.clear();
+    item.defined = false;
+    return true;
+  }
   auto hex = weasel::theme::ColorHex(parsed);
   if (item.value != hex && !settings_->SetColorSetting(source_, item.key, hex)) return false;
+  item.defined = true;
   item.value = hex;
   return true;
 }
@@ -539,8 +565,11 @@ LRESULT UIStyleSettingsDialog::OnPickColor(WORD, WORD, HWND, BOOL&) {
   int index = color_list_.GetCurSel();
   if (index < 0 || index >= (int)color_settings_.size() || !CommitColor()) return 0;
   auto& item = color_settings_[index];
-  unsigned int old = 0;
-  weasel::ParseColorValue(item.value, weasel::COLOR_ABGR, &old);
+  unsigned int old = 0xff000000u;
+  if (item.defined)
+    weasel::ParseColorValue(item.value, weasel::COLOR_ABGR, &old);
+  else if (preview_ui_)
+    old = PreviewColor(preview_ui_->style(), item.key) | 0xff000000u;
   COLORREF colors[16] = {};
   CHOOSECOLORW choose = {sizeof(choose)};
   choose.hwndOwner = m_hWnd;
@@ -550,6 +579,7 @@ LRESULT UIStyleSettingsDialog::OnPickColor(WORD, WORD, HWND, BOOL&) {
   if (ChooseColorW(&choose)) {
     auto value = weasel::theme::ColorHex((old & 0xff000000) | choose.rgbResult);
     if (settings_->SetColorSetting(source_, item.key, value)) {
+      item.defined = true;
       item.value = value;
       UpdateColorValue(); UpdatePreview(); color_list_.Invalidate(FALSE);
     }
@@ -601,8 +631,17 @@ void UIStyleSettingsDialog::PopulateColorSettings() {
 void UIStyleSettingsDialog::UpdateColorValue() {
   int index = color_list_.GetCurSel();
   if (index >= 0 && index < (int)color_settings_.size()) {
+    const auto& item = color_settings_[index];
+    const bool optional = weasel::IsCapsuleColor(item.key);
+    color_value_.SendMessage(EM_SETCUEBANNER, TRUE,
+        reinterpret_cast<LPARAM>(optional ? L"留空自动取色" : L""));
+    if (!item.defined) {
+      color_value_.SetWindowText(L"");
+      set_color_.EnableWindow(TRUE);
+      return;
+    }
     unsigned int color = 0;
-    weasel::ParseColorValue(color_settings_[index].value, weasel::COLOR_ABGR, &color);
+    weasel::ParseColorValue(item.value, weasel::COLOR_ABGR, &color);
     if (rgb_) color = weasel::ARGB2ABGR(color);
     color_value_.SetWindowText(u8tow(weasel::theme::ColorHex(color)).c_str());
     set_color_.EnableWindow(TRUE);
@@ -620,6 +659,7 @@ void UIStyleSettingsDialog::UpdatePreview() {
     return;
   // The real frontend advertises inline-preedit support per session.
   style.client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
+  preview_context_.panel.align_end = style.auxiliary_end;
   preview_ui_->style() = style;
   preview_ui_->Update(preview_context_, preview_status_);
   preview_ui_->Refresh();

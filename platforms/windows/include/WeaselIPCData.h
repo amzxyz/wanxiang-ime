@@ -4,6 +4,7 @@
 #include <PanelWire.h>
 #include <vector>
 #include <boost/serialization/vector.hpp>
+#include <boost/serialization/version.hpp>
 #include <boost/serialization/string.hpp>
 
 namespace weasel {
@@ -298,6 +299,10 @@ struct UIStyle {
   int hilited_label_text_color;
   int hilited_comment_text_color;
   int hilited_mark_color;
+  // Zero alpha means inherit the automatically resolved capsule color.
+  int auxiliary_back_color = 0;
+  int auxiliary_text_color = 0;
+  int auxiliary_mark_color = 0;
   int prevpage_color;
   int nextpage_color;
   // per client
@@ -435,11 +440,16 @@ struct UIStyle {
         hilited_label_text_color != st.hilited_label_text_color ||
         hilited_comment_text_color != st.hilited_comment_text_color ||
         hilited_mark_color != st.hilited_mark_color ||
+        auxiliary_back_color != st.auxiliary_back_color ||
+        auxiliary_text_color != st.auxiliary_text_color ||
+        auxiliary_mark_color != st.auxiliary_mark_color ||
         prevpage_color != st.prevpage_color ||
         nextpage_color != st.nextpage_color || client_caps != st.client_caps);
   }
 };
 }  // namespace weasel
+BOOST_CLASS_VERSION(weasel::UIStyle, 1)
+
 namespace boost {
 namespace serialization {
 template <typename Archive>
@@ -517,6 +527,13 @@ void serialize(Archive& ar, weasel::UIStyle& s, const unsigned int version) {
   ar & s.client_caps;
   ar & s.baseline;
   ar & s.linespacing;
+  if (version >= 1) {
+    ar & s.auxiliary_back_color;
+    ar & s.auxiliary_text_color;
+    ar & s.auxiliary_mark_color;
+  } else {
+    s.auxiliary_back_color = s.auxiliary_text_color = s.auxiliary_mark_color = 0;
+  }
 }
 
 template <typename Archive>

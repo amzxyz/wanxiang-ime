@@ -4,12 +4,47 @@
 #include <cassert>
 #ifdef _WIN32
 #include <PanelRegion.h>
+#include <PanelPalette.h>
 #include <KeyEvent.h>
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "d2d1.lib")
 #endif
 
+#ifdef _WIN32
+static void TestCapsuleColors() {
+  struct Style {
+    unsigned back_color = 0xffffffffu, hilited_candidate_back_color = 0xff000000u;
+    unsigned hilited_mark_color = 0xffffffffu, hilited_candidate_text_color = 0xffffffffu;
+    unsigned candidate_text_color = 0xff000000u, text_color = 0xff000000u;
+    unsigned auxiliary_back_color = 0, auxiliary_text_color = 0, auxiliary_mark_color = 0;
+  } s;
+  using weasel::panel::CapsuleColors;
+  const auto original = CapsuleColors(s);
+  assert(original.ink == 0xff000000u && original.arrow == original.ink);
+  assert(static_cast<int>(original.stops[0].color.r * 255 + .5f) == 213);
+  s.auxiliary_back_color = 0xffe0f0d0u;
+  const auto tint = CapsuleColors(s);
+  assert(tint.stops[0].color.g > tint.stops[0].color.r);
+  assert(tint.stops[3].color.r > tint.stops[0].color.r);
+  assert(tint.ink == original.ink && tint.arrow == original.arrow);
+  s.auxiliary_text_color = 0xff302010u;
+  assert(CapsuleColors(s).ink == s.auxiliary_text_color);
+  s.auxiliary_mark_color = 0xff504020u;
+  const auto edited = CapsuleColors(s);
+  assert(edited.arrow == s.auxiliary_mark_color && edited.accent == original.accent);
+  assert(edited.ink == s.auxiliary_text_color);
+  s.auxiliary_text_color = s.auxiliary_mark_color = 0xffffffffu;
+  const auto guarded = CapsuleColors(s);
+  assert(guarded.ink == original.ink && guarded.arrow == original.arrow);
+  s.auxiliary_back_color = s.auxiliary_text_color = s.auxiliary_mark_color = 0;
+  assert(CapsuleColors(s).stops[0].color.r == original.stops[0].color.r);
+}
+#endif
+
 int main() {
+#ifdef _WIN32
+  TestCapsuleColors();
+#endif
   using namespace weasel;
   static_assert(panel::AuxiliaryPoints(18) == 12);
   static_assert(panel::AuxiliaryPoints(22) == 15);

@@ -140,8 +140,10 @@ bool UIStyleSettings::GetColorSettings(const std::string& color_scheme_id,
     return false;
   for (const char* key : weasel::GetColorKeys()) {
     const int* field = weasel::GetStyleColorField(style, key);
-    if (field)
-      result->push_back({key, weasel::theme::ColorHex(static_cast<unsigned int>(*field)), true});
+    if (!field) continue;
+    const bool automatic = weasel::IsCapsuleColor(key) && !(*field & 0xff000000u);
+    result->push_back({key, automatic ? std::string() : weasel::theme::ColorHex(*field),
+                       !automatic});
   }
   return true;
 }
@@ -845,7 +847,9 @@ std::string UIStyleSettings::ThemeCode(const std::string& id,
   if (custom) theme["wanxiang_custom"] = true;
   for (const auto* key : weasel::GetColorKeys()) {
     const auto* field = weasel::GetStyleColorField(style, key);
-    if (field) theme[key] = weasel::theme::ColorHex(static_cast<unsigned int>(*field));
+    // Never pin an automatically derived color when saving or duplicating.
+    if (field && (!weasel::IsCapsuleColor(key) || (*field & 0xff000000u)))
+      theme[key] = weasel::theme::ColorHex(static_cast<unsigned int>(*field));
   }
   YAML::Node local(YAML::NodeType::Map);
   // New colors must not capture inherited personal settings. Preserve only
