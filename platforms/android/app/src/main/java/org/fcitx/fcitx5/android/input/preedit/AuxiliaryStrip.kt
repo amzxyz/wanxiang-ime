@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.input.preedit
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import android.graphics.Paint
 import android.view.Gravity
@@ -23,7 +24,8 @@ internal class AuxiliaryStrip(
     ctx: Context,
     private val theme: Theme,
     private val candidateSizeSp: (() -> Float)?,
-    private val select: (AuxiliaryTarget) -> Unit
+    private val select: (AuxiliaryTarget) -> Unit,
+    private val keyboardRow: Boolean
 ) : LinearLayout(ctx) {
     private val scroller = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
     private val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -39,11 +41,15 @@ internal class AuxiliaryStrip(
         colors = prefs.candidateAccent.getValue().capsule(theme, surface)
         background = if (gradient) {
             val start = colors.start
-            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
+            val fill = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
                 start, ColorUtils.setAlphaComponent(start, android.graphics.Color.alpha(start) / 2),
                 ColorUtils.setAlphaComponent(start, 0)
             )).apply { cornerRadius = dp(100).toFloat() }
+            if (keyboardRow) InsetDrawable(fill, 0, dp(2), 0, dp(2)) else fill
         } else null
+        // InsetDrawable reports its insets as view padding. Keep the full-height
+        // labels and touch targets, including when the gradient is disabled.
+        setPadding(0, 0, 0, 0)
         // Rebind labels on the next panel update after a preference change.
         fontGeneration = -1
         invalidate()

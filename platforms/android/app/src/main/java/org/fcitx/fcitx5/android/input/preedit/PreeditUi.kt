@@ -122,7 +122,7 @@ open class PreeditUi(
     private val downView = createTextView()
 
     private val statusView = createTextView()
-    private val strip = AuxiliaryStrip(ctx, theme, candidateSizeSp, onAuxiliarySelected)
+    private val strip = AuxiliaryStrip(ctx, theme, candidateSizeSp, onAuxiliarySelected, keyboardRow)
     private val alignment by AppPrefs.getInstance().keyboard.auxiliaryAlignment
     // Only the code scrolls. Status/error text remains independently readable.
     private var revealCursor = -1
@@ -155,8 +155,9 @@ open class PreeditUi(
         init {
             gravity = Gravity.CENTER_VERTICAL
             if (keyboardRow) {
-                setPadding(dp(4), dp(3), dp(8), dp(3))
-                minimumHeight = dp(40)
+                // The capsule draws its own inset inside the full touch surface.
+                setPadding(dp(4), 0, dp(8), 0)
+                minimumHeight = dp(36)
             }
             addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)

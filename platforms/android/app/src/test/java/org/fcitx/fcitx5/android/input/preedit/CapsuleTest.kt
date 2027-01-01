@@ -22,6 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import splitties.dimensions.dp
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-mdpi", application = FcitxApplication::class,
@@ -44,6 +46,7 @@ class CapsuleTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun auxiliaryTargetsSurviveBothLayoutsWithFirstHighlightOff() {
         val prefs = AppPrefs.getInstance().keyboard
         assertFalse(prefs.highlightFirstCandidate.getValue())
@@ -59,7 +62,7 @@ class CapsuleTest {
         val editor = content.getChildAt(0) as ViewGroup
         val strip = content.getChildAt(1) as AuxiliaryStrip
         fun update(code: String, revision: Long) {
-            val words = List(12) { AuxiliaryCandidate("abbr", "上班", "", AuxiliaryTarget(1, revision, it)) }
+            val words = List(12) { AuxiliaryCandidate("abbr", if (it == 1) "✋" else "上班", "", AuxiliaryTarget(1, revision, it)) }
             ui.update(FcitxEvent.InputPanelEvent.Data(
                 FormattedText(arrayOf(code), intArrayOf(0), code.length), FormattedText.Empty,
                 FormattedText.Empty, emptyArray(), auxiliary = AuxiliaryPanel(emptyList(), words)
@@ -72,15 +75,34 @@ class CapsuleTest {
         assertEquals(View.GONE, editor.visibility)
         assertEquals(View.VISIBLE, strip.visibility)
         assertNotNull(strip.background)
+        // Check spacing separately from font metrics, including emoji fallback.
+        val touchHeight = root.dp(36)
+        assertEquals(touchHeight, content.minimumHeight)
+        assertEquals(0, content.paddingTop + content.paddingBottom)
+        assertEquals(0, strip.paddingTop + strip.paddingBottom)
+        val fill = (strip.background as android.graphics.drawable.InsetDrawable).drawable!!
+        strip.background.setBounds(0, 0, strip.width, strip.height)
+        assertEquals(strip.height - 2 * root.dp(2), fill.bounds.height())
+        assertEquals(maxOf(touchHeight, strip.height), root.height)
         val width = strip.width
         assertTrue(width > 300)
         update("ub".repeat(120), 2)
+        assertEquals(maxOf(touchHeight, editor.height, strip.height), root.height)
         assertTrue(strip.width in 1 until width)
         assertEquals(content.width - content.paddingRight, strip.right)
         assertTrue(editor.right <= strip.left)
         val row = (strip.getChildAt(1) as HorizontalScrollView).getChildAt(0) as ViewGroup
+        assertTrue(row.getChildAt(0).height >= touchHeight)
+        assertTrue(row.getChildAt(1).height >= touchHeight)
         row.getChildAt(0).performClick()
         assertEquals(AuxiliaryTarget(1, 2, 0), selected)
+        // Larger glyphs must still be able to grow the row.
+        val label = row.getChildAt(0) as android.widget.TextView
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, touchHeight * 2f)
+        root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(root.measuredHeight > touchHeight)
+        assertTrue(root.measuredHeight >= label.measuredHeight)
         ui.update(FcitxEvent.InputPanelEvent.Data())
         assertFalse(ui.hasCompositionRow)
         assertFalse(ui.visible)
