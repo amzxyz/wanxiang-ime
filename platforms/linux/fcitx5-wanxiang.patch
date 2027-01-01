@@ -680,7 +680,7 @@ index c762aa1..cc4bc45 100644
  }
 
 diff --git a/src/rimeengine.h b/src/rimeengine.h
-index 459e727..e0b34e1 100644
+index 459e727..7f7cf2d 100644
 --- a/src/rimeengine.h
 +++ b/src/rimeengine.h
 @@ -7,6 +7,7 @@
@@ -737,7 +737,7 @@ index 459e727..e0b34e1 100644
  enum class PreeditMode { No, ComposingText, CommitPreview };
 
  FCITX_CONFIG_ENUM_NAME_WITH_I18N(PreeditMode, N_("Do not show"),
-@@ -79,19 +96,26 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SwitchInputMethodBehavior, N_("Clear"),
+@@ -79,19 +96,31 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SwitchInputMethodBehavior, N_("Clear"),
 
  FCITX_CONFIGURATION(
      RimeEngineConfig,
@@ -746,6 +746,11 @@ index 459e727..e0b34e1 100644
 +    Option<bool> panelVertical{this, "panel_vertical", _("Vertical candidates"), false};
 +    OptionWithAnnotation<PanelTheme, PanelThemeI18NAnnotation>
 +        panelTheme{this, "panel_theme", _("Panel color"), PanelTheme::Morandi};
++    Option<std::string> panelFont{this, "panel_font", _("Candidate font family")};
++    Option<int, IntConstrain> panelFontSize{
++        this, "panel_font_size", _("Candidate font size (px)"),
++        ::wanxiang::panel::DefaultFontSize,
++        {::wanxiang::panel::MinFontSize, ::wanxiang::panel::MaxFontSize}};
 +    OptionWithAnnotation<AuxiliaryAlignment, AuxiliaryAlignmentI18NAnnotation>
 +        auxiliaryAlignment{this, "auxiliary_alignment", _("Auxiliary placement"),
 +                           AuxiliaryAlignment::Follow};
@@ -769,7 +774,7 @@ index 459e727..e0b34e1 100644
      OptionWithAnnotation<SwitchInputMethodBehavior,
                           SwitchInputMethodBehaviorI18NAnnotation>
          switchInputMethodBehavior{
-@@ -102,11 +126,7 @@ FCITX_CONFIGURATION(
+@@ -102,11 +131,7 @@ FCITX_CONFIGURATION(
          this, "UserDataDir", _("User data dir"),
          stringutils::concat(
              "xdg-open \"",
@@ -782,7 +787,7 @@ index 459e727..e0b34e1 100644
              "\"")};
      fcitx::Option<fcitx::KeyList> deploy{
          this, "Deploy", _("Deploy"),
-@@ -122,6 +142,7 @@ class RimeEngine final : public InputMethodEngineV2 {
+@@ -122,6 +147,7 @@ class RimeEngine final : public InputMethodEngineV2 {
  public:
      RimeEngine(Instance *instance);
      ~RimeEngine();
@@ -790,7 +795,7 @@ index 459e727..e0b34e1 100644
      Instance *instance() { return instance_; }
      void activate(const InputMethodEntry &entry,
                    InputContextEvent &event) override;
-@@ -137,7 +158,7 @@ public:
+@@ -137,7 +163,7 @@ public:
      const Configuration *getConfig() const override { return &config_; }
      void setConfig(const RawConfig &config) override {
          config_.load(config, true);
@@ -799,7 +804,7 @@ index 459e727..e0b34e1 100644
          updateConfig();
      }
      void setSubConfig(const std::string &path,
-@@ -171,6 +192,7 @@ public:
+@@ -171,6 +197,7 @@ public:
      bool isCapsLockOn(InputContext *ic) const;
 
  private:
@@ -807,7 +812,7 @@ index 459e727..e0b34e1 100644
      static void rimeNotificationHandler(void *context, RimeSessionId session,
                                          const char *messageTypee,
                                          const char *messageValue);
-@@ -208,8 +230,11 @@ private:
+@@ -208,8 +235,11 @@ private:
      SimpleAction separatorAction_;
      SimpleAction deployAction_;
      SimpleAction syncAction_;
@@ -819,7 +824,7 @@ index 459e727..e0b34e1 100644
      std::unordered_map<std::string, std::unordered_map<std::string, bool>>
          appOptions_;
 
-@@ -229,7 +254,9 @@ private:
+@@ -229,7 +259,9 @@ private:
      RimeSessionPool sessionPool_;
      std::thread::id mainThreadId_ = std::this_thread::get_id();
      RimeState *currentKeyEventState_ = nullptr;

@@ -12,11 +12,15 @@
 
 namespace wanxiang::panel {
 
+inline constexpr int MinFontSize = 14, DefaultFontSize = 20, MaxFontSize = 28;
+const std::string &defaultFontFamily();
+
 struct Style {
     int theme = 0;
-    int font = 20;
+    int font = DefaultFontSize;
     bool vertical = false;
     bool tail = false;
+    std::string family;
 };
 
 struct Word {
@@ -59,14 +63,20 @@ struct Target {
     Command command;
 };
 
+// Absolute desktop coordinates are device pixels, including on scaled X11.
+struct Bounds { int left, top, right, bottom; };
+
 // Geometry and pointer positions are logical pixels. Only the backing image
 // uses device pixels. Empty margins between the two surfaces pass through.
 struct Frame {
     std::shared_ptr<cairo_surface_t> image;
     int width = 0, height = 0;
+    int bandHeight = 0;
     Rect strip{}, body{};
     std::vector<Target> targets;
     std::optional<Command> hit(int x, int y) const;
+    Rect place(const Bounds &work, const Bounds &caret, std::optional<int> inlineStart,
+               bool atEnd) const;
 };
 
 Frame render(const Model &, int maxWidth, double scale, int inlineAdvance = 0);

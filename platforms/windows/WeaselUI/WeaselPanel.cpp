@@ -1387,16 +1387,6 @@ bool WeaselPanel::_DrawCandidates() {
              m_layout->GetCandidateCommentRect(i));
     drawn = true;
   }
-  if (m_ctx.panel.revision && highlighted >= 0 &&
-      COLORTRANSPARENT(m_style.hilited_mark_color)) {
-    const auto rc = _GetInflatedCandRect(highlighted);
-    const float left = static_cast<float>(rc.left + DPI_SCALE(2));
-    const float y = static_cast<float>(rc.CenterPoint().y);
-    const float half = static_cast<float>(MIN(rc.Height() / 3, DPI_SCALE(18)));
-    m_pD2D->SetBrushColor(m_style.hilited_candidate_text_color);
-    m_pD2D->dc->DrawLine(D2D1::Point2F(left, y - half), D2D1::Point2F(left, y + half),
-                         m_pD2D->m_pBrush.Get(), 2.f * m_pD2D->m_dpiScaleLayout);
-  }
   // draw highlight mark
   if (COLORNOTTRANSPARENT(m_style.hilited_mark_color) && highlighted >= 0) {
     CRect rc = _GetInflatedCandRect(highlighted);

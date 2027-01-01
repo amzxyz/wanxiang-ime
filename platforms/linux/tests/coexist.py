@@ -98,6 +98,17 @@ def backspace_boundary(context):
     print("Backspace stopped on empty preedit and resumed on a new press", flush=True)
 
 
+def panel_fonts(controller):
+    uri = "fcitx://config/addon/wanxiang-ime"
+    saved = controller.GetConfig(uri)[0]
+    for family, size in (("DejaVu Sans", "24"), (saved["panel_font"], saved["panel_font_size"])):
+        values = {"panel_font": family, "panel_font_size": size}
+        controller.SetConfig(uri, dbus.Dictionary(values, signature="sv", variant_level=1))
+        actual = controller.GetConfig(uri)[0]
+        assert all(actual[key] == value for key, value in values.items())
+        assert actual["panel_mode"] == saved["panel_mode"]
+
+
 def panel_selection(context, menus, commits, process):
     # Use physical left Alt events, including the release, through Fcitx.
     def key(symbol, modifiers=0, release=False):
@@ -443,6 +454,7 @@ def check(prefix, addon_dir, root, log, standalone, panel):
                      "org.fcitx.Fcitx.WanxiangIme1", "wanxiang", menus, commits)
         backspace_boundary(context)
         if panel:
+            panel_fonts(controller)
             panel_selection(context, menus, commits, process)
         runtime_settings(bus, context, menus, process)
 

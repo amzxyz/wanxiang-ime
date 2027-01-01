@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "panel-window.h"
-#include "PanelGeometry.h"
 
 #include <cairo-xcb.h>
 #include <fcitx/addonmanager.h>
@@ -15,8 +14,6 @@
 
 namespace wanxiang::panel {
 namespace {
-namespace geom = weasel::panel;
-struct Monitor { int left, top, right, bottom; };
 using Hook = std::unique_ptr<fcitx::HandlerTableEntryBase>;
 
 class Display {
@@ -25,7 +22,7 @@ class Display {
     xcb_visualtype_t *visual = nullptr;
     xcb_window_t window = 0;
     xcb_colormap_t colormap = 0;
-    std::vector<Monitor> monitors;
+    std::vector<Bounds> monitors;
     std::shared_ptr<cairo_surface_t> image;
     double scale = 1;
     Dispatch dispatch;
@@ -204,7 +201,7 @@ public:
     }
     Frame show(fcitx::InputContext &ic, const Model &m, const fcitx::Rect &start, bool atEnd) {
         const auto &r = ic.cursorRect();
-        Monitor work{0, 0, screen->width_in_pixels, screen->height_in_pixels};
+        Bounds work{0, 0, screen->width_in_pixels, screen->height_in_pixels};
         for (auto a : monitors)
             if (r.left() >= a.left && r.left() < a.right && r.top() >= a.top && r.top() < a.bottom)
                 work = a;
@@ -220,19 +217,8 @@ public:
         auto f = render(m, limit, scale, advance);
         if (!f.image && advance) f = render(m, limit, scale);
         if (!f.image) return {};
-        const int w = cairo_image_surface_get_width(f.image.get());
-        const int h = cairo_image_surface_get_height(f.image.get());
-        const int x = geom::ClampLeft(work, work, w, left);
-        // Some GTK entries report the entire field height as the cursor.
-        // Keep the compact strip level with the text in those tall fields.
-        const int below = sameLine ? std::min(r.bottom() + 2,
-            r.top() + r.height() / 2 + int(19 * scale)) : r.bottom() + 2;
-        int y = geom::PlaceVertically(work, work, h, below, r.top() - h - 2, false).top;
-        const int attached = below - int(std::ceil(f.body.y * scale));
-        if (advance > 0 && m.code.empty() && f.strip.w && f.body.h && r.height() >= f.strip.h * scale - 3 &&
-            geom::CanAttach(r.left() - left, left, 5, x, attached, h, int(f.strip.x * scale),
-                            work.top, work.bottom))
-            y = attached;
+        const auto [x, y, w, h] = f.place(work, {r.left(), r.top(), r.right(), r.bottom()},
+            sameLine ? std::optional(left) : std::nullopt, atEnd && m.code.empty());
         if (h > work.bottom - work.top || x < INT16_MIN || x > INT16_MAX ||
             y < INT16_MIN || y > INT16_MAX) return {};
         const uint32_t values[] = {uint32_t(x), uint32_t(y), uint32_t(w), uint32_t(h),
