@@ -145,7 +145,7 @@ class InputBindingStartupTest {
         assertEquals(listOf("begin", "options"), BindingNativeShadow.calls.map { it.phase })
     }
 
-    @Test fun runtimeSettingReadsBackOneGroupAndRejectsAnOldWorkspaceRevision() = runBlocking {
+    @Test fun runtimeSettingRefreshesVisibleGroupsAndRejectsAnOldWorkspaceRevision() = runBlocking {
         createBackend()
         val workspacePath = withContext(owner) {
             val config = ReflectionHelpers.getField<DirectRimeConfig>(backend, "config")
@@ -165,8 +165,15 @@ class InputBindingStartupTest {
         val updated = backend.saveRimeRuntimeSetting(setting.target, listOf("on"))
         assertEquals(listOf("on"), updated.selected)
         assertEquals(setting.target, updated.target)
-        assertEquals(updated, backend.readRimeRuntimeSettings("initial").single())
-        assertEquals(listOf("list:initial", "list:preferred", "write:initial/feature", "read:initial/feature"), native.settingCalls)
+        val visible = backend.readRimeRuntimeSettings("initial")
+        assertEquals(listOf("feature", "dependent"), visible.map { it.group })
+        assertEquals(updated, visible.first())
+        assertEquals(listOf("list:initial", "list:preferred", "write:initial/feature", "list:initial"), native.settingCalls)
+        backend.saveRimeRuntimeSetting(setting.target, listOf("off"))
+        assertEquals(setting, backend.readRimeRuntimeSettings("initial").single())
+        assertTrue(runCatching {
+            backend.saveRimeRuntimeSetting(visible.last().target, listOf("on"))
+        }.exceptionOrNull() is IllegalStateException)
 
         // A new deployment replaces the snapshot, invalidates targets, and reads each schema once.
         withContext(owner) {
@@ -174,12 +181,12 @@ class InputBindingStartupTest {
         }
         val redeployed = backend.readRimeRuntimeSettings("initial").single()
         assertTrue(redeployed.target.configurationRevision > updated.target.configurationRevision)
-        assertEquals(updated.selected, redeployed.selected)
-        assertEquals(2, native.settingCalls.count { it == "list:initial" })
+        assertEquals(setting.selected, redeployed.selected)
+        assertEquals(4, native.settingCalls.count { it == "list:initial" })
         assertTrue(runCatching {
             backend.saveRimeRuntimeSetting(setting.target, listOf("off"))
         }.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, native.settingCalls.count { it.startsWith("write:") })
+        assertEquals(2, native.settingCalls.count { it.startsWith("write:") })
     }
 
     @Test fun deploymentInputEndsOnlyWhenTheCurrentEditorHasAUsableBinding() = runBlocking {
@@ -391,7 +398,9 @@ internal class BindingNativeShadow : NativeTestDelegate {
 
     override fun runtimeSettings(schema: String): Array<Array<String>> {
         settingCalls += "list:$schema"
-        return arrayOf(arrayOf("feature", *featureValues()))
+        val parent = arrayOf("feature", *featureValues())
+        return if (feature == "on") arrayOf(parent, arrayOf("dependent", *featureValues()))
+            else arrayOf(parent)
     }
     override fun runtimeSetting(schema: String, group: String): Array<String> {
         settingCalls += "read:$schema/$group"

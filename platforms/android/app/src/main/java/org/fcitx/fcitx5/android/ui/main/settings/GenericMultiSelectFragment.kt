@@ -331,9 +331,12 @@ class GenericMultiSelectFragment : Fragment() {
         val target = setting.target
         val ctx = requireContext()
         viewLifecycleOwner.lifecycleScope.launch {
-            var updated: RimeRuntimeSetting? = null
+            var updated: List<RimeRuntimeSetting>? = null
             try {
-                updated = viewModel.fcitx.runOnReady { saveRimeRuntimeSetting(target, values) }
+                updated = viewModel.fcitx.runOnReady {
+                    saveRimeRuntimeSetting(target, values)
+                    readRimeRuntimeSettings(target.schemaId)
+                }
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
@@ -342,7 +345,7 @@ class GenericMultiSelectFragment : Fragment() {
                 // The write can succeed before reading its result fails.
                 try {
                     updated = viewModel.fcitx.runOnReady {
-                        readRimeRuntimeSettings(target.schemaId).firstOrNull { it.target == target }
+                        readRimeRuntimeSettings(target.schemaId).takeIf { list -> list.any { it.target == target } }
                     }
                 } catch (c: CancellationException) {
                     throw c

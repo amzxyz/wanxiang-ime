@@ -3937,6 +3937,7 @@ class SettingsCenter {
 
   void InvalidateDeploymentMetadata() {
     compiled_.clear();
+    runtime_refresh_.clear();
     runtime_.clear();
     resources_ = {};
     resource_loaded_ = false;
@@ -3945,6 +3946,7 @@ class SettingsCenter {
   }
 
   void RefreshRuntime() {
+    runtime_refresh_.clear();
     runtime_.clear();
     for (const auto& schema : compiled_)
       Runtime(schema.id);
@@ -4105,6 +4107,7 @@ class SettingsCenter {
       if (ok) {
         // Acknowledge only the submitted snapshot, never newer UI edits.
         for (const auto& change : changes) {
+          runtime_refresh_.insert(change.schema);
           auto& groups = runtime_.at(change.schema).groups;
           for (auto& group : groups) {
             if (group.id != change.group) continue;
@@ -4118,8 +4121,25 @@ class SettingsCenter {
           SaveRuntime(std::move(then));
           return;
         }
+        // Re-enumerate only after queued edits drain. A parent can change
+        // which groups are visible without changing the deployment.
+        bool layout_changed = false;
+        for (const auto& schema : runtime_refresh_) {
+          auto old = std::move(runtime_.at(schema));
+          runtime_.erase(schema);
+          const auto& current = Runtime(schema);
+          if (!current.loaded) {
+            runtime_.at(schema) = std::move(old);
+            continue;
+          }
+          if (old.groups.size() != current.groups.size() ||
+              !std::equal(old.groups.begin(), old.groups.end(), current.groups.begin(),
+                          [](const auto& a, const auto& b) { return a.id == b.id; }))
+            layout_changed = true;
+        }
+        runtime_refresh_.clear();
         SetStatus(L"输入设置已应用 · 即时生效", StatusKind::Success);
-        if (PageWidth() != built_width_) RebuildLayout();
+        if (layout_changed || PageWidth() != built_width_) RebuildLayout();
         else UpdateChrome();
         then();
       } else {
@@ -6300,6 +6320,7 @@ class SettingsCenter {
   bool cleanup_personal_overrides_ = false;
   std::array<std::string, 2> themes_selected_, themes_original_;
   std::map<std::string, RuntimePage> runtime_;
+  std::set<std::string> runtime_refresh_;
   std::set<std::string> expanded_schemas_;
   DictionaryView dictionary_view_ = DictionaryView::Resources;
   std::map<DictionaryView, int> dictionary_scroll_;

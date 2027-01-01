@@ -1170,22 +1170,16 @@ class DirectRimeBackend(context: Context) : InputEngine {
             key.revision == target.configurationRevision
         ) { "输入方案配置已改变" }
         val settings = snapshot.runtime[target.schemaId]?.getOrThrow().orEmpty()
-        val previous = settings.firstOrNull { it.target == target }
-            ?: error("输入方案设置已改变")
+        check(settings.any { it.target == target }) { "输入方案设置已改变" }
         check(Native.selectRuntimeSetting(target.schemaId, target.group, values.toTypedArray())) {
             "引擎拒绝设置变更"
         }
-        // Read back the runtime selection only; descriptors and labels belong to the deployment.
-        val actual = readRimeRuntimeSetting(target).selected.toSet()
-        val updated = previous.copy(values = previous.values.map { it.copy(selected = it.value in actual) })
-        snapshot.runtime[target.schemaId] =
-            Result.success(settings.map { if (it.target == target) updated else it })
+        // visible_if can add or remove siblings. Refresh only the changed schema.
+        val visible = loadRuntimeSettings(target.schemaId, key.user.path, key.revision)
+        snapshot.runtime[target.schemaId] = Result.success(visible)
         refreshPresentation()
-        updated
+        visible.first { it.target == target }
     }
-
-    private fun readRimeRuntimeSetting(target: RimeRuntimeSettingTarget): RimeRuntimeSetting =
-        decodeRuntimeSetting(target, Native.runtimeSetting(target.schemaId, target.group).asList())
 
     private fun decodeRuntimeSetting(target: RimeRuntimeSettingTarget, runtime: List<String>): RimeRuntimeSetting {
         check(runtime.size >= 6 && (runtime.size - 3) % 3 == 0) {

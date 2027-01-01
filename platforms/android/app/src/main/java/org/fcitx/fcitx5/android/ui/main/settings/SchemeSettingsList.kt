@@ -416,14 +416,16 @@ internal class SchemeSettingsList(
         }
     }
 
-    fun finishSetting(schema: String, group: String, updated: RimeRuntimeSetting?) {
+    fun finishSetting(schema: String, group: String, updated: List<RimeRuntimeSetting>?) {
         pending.remove(schema to group)
-        if (updated != null) {
-            val item = models.getValue(schema)
-            models[schema] = item.copy(runtimeSettings = item.runtimeSettings.map {
-                if (it.group == group) updated else it
-            })
+        val item = models.getValue(schema)
+        if (updated == null) {
+            rows[schema to group]?.update(null)
+        } else if (updated.map { it.target } != item.runtimeSettings.map { it.target }) {
+            finishLoading(schema, updated)
+        } else {
+            models[schema] = item.copy(runtimeSettings = updated)
+            updated.forEach { rows[schema to it.group]?.update(it) }
         }
-        rows[schema to group]?.update(updated)
     }
 }
