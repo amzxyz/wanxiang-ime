@@ -1779,6 +1779,10 @@ class ImageAltTextKeyView(
         if (iconSlot == null) return
         val iconInfo = IconThemeManager.resolveIconDrawableInfo(iconSlot)
         if (iconInfo == null) {
+            // 之前显示过主题图标才恢复内置图标，避免覆盖回车键当前的动作图标。
+            if (iconThemeTintWithTheme != null) {
+                (renderedAppearance as? KeyDef.Appearance.ImageAltText)?.let { img.imageResource = it.src }
+            }
             iconThemeTintWithTheme = null
             applyIconTint(theme)
             return
@@ -2463,6 +2467,10 @@ class ImageTextKeyView(
         if (iconSlot == null) return
         val iconInfo = IconThemeManager.resolveIconDrawableInfo(iconSlot)
         if (iconInfo == null) {
+            // 之前显示过主题图标才恢复内置图标，避免覆盖回车键当前的动作图标。
+            if (iconThemeTintWithTheme != null) {
+                (renderedAppearance as? KeyDef.Appearance.ImageText)?.let { img.imageResource = it.src }
+            }
             iconThemeTintWithTheme = null
             applyIconTint(theme)
             return
