@@ -7,7 +7,7 @@
 #include "SettingsRuntimeSummary.h"
 #include "UIStyleSettings.h"
 #include "UIStyleSettingsDialog.h"
-#include "InlineFontPreview.h"
+#include "ThemePanelPreview.h"
 #include "FontListDrag.h"
 #include "WebDavClient.h"
 #include <RimeWithWeasel.h>
@@ -2734,6 +2734,7 @@ class SettingsCenter {
   }
 
   void LoadThemes() {
+    gallery_.Reset();
     themes_.clear();
     themes_selected_ = {};
     themes_original_ = {};
@@ -2749,11 +2750,32 @@ class SettingsCenter {
     themes_original_ = themes_selected_;
     std::vector<ColorSchemeInfo> presets;
     if (!settings.GetPresetColorSchemes(&presets)) return;
+    // The gallery can be the first page opened, before any personal settings
+    // drafts exist. Use the same deployed overrides as the input server.
+    weasel::behavior::Values behavior;
+    weasel::font_settings::Values fonts;
+    try {
+      const auto bytes = weasel::theme::ReadThemeFile(
+          WeaselUserDataPath() / L"build" / L"weasel.yaml");
+      if (!bytes.empty()) {
+        const auto compiled = weasel::theme::Parse(bytes);
+        behavior = weasel::general::Read(compiled).overrides;
+        fonts = weasel::theme::ReadFontOverrides(compiled);
+      }
+    } catch (...) {
+      // Before first deployment the preset itself is the only preview source.
+    }
     for (auto& info : presets) {
       weasel::UIStyle style;
       settings.SelectColorScheme(info.color_scheme_id);
-      if (settings.LoadPreviewStyle(&style))
-        themes_.push_back({std::move(info), std::move(style)});
+      if (!settings.LoadPreviewStyle(&style)) continue;
+      const auto decode = [](const std::string& text) { return u8tow(text); };
+      weasel::font_settings::Apply(fonts, style, decode);
+      weasel::behavior::Apply(behavior, style, decode);
+      weasel::behavior::NormalizeLayout(style);
+      if (style.layout_type == weasel::UIStyle::LAYOUT_VERTICAL)
+        style.min_width = weasel::behavior::VerticalMinWidth(behavior, style.font_point);
+      themes_.push_back({std::move(info), std::move(style)});
     }
   }
   size_t SelectedTheme() const {
@@ -3633,16 +3655,21 @@ class SettingsCenter {
       y += 50;
       return;
     }
-    Label(L"候选窗口配色预览", kMargin, y, width, 24, false, true);
+    const size_t active = SelectedTheme();
+    const auto& sample = themes_[active < themes_.size() ? active : 0].style;
+    const bool vertical = weasel::theme_preview::Vertical(sample);
+    Label(vertical ? L"竖排预览" : L"横排预览", kMargin, y, width, 24, false, true);
     y += 28;
-    size_t active = SelectedTheme();
     if (active < themes_.size()) {
       HWND preview = Button(page_hwnd_, L"", ButtonKind::Preview, [] {}, Page::Theme, active);
       SetWindowLongPtrW(preview, GWL_STYLE, GetWindowLongPtrW(preview, GWL_STYLE) & ~WS_TABSTOP);
-      Add(preview, kMargin, y, width, 104);
-      y += 118;
+      const int height = vertical ? 288 : 120;
+      Add(preview, kMargin, y, width, height);
+      y += height + 14;
     }
-    const int cols = width >= 570 ? 3 : 2;
+    const int cols = vertical ? (width >= 660 ? 3 : width >= 424 ? 2 : 1)
+                              : (width >= 900 ? 3 : width >= 560 ? 2 : 1);
+    const int cardHeight = vertical ? 245 : 126;
     const int card_width = (width - (cols - 1) * 12) / cols;
     for (bool custom : {true, false}) {
       Label(custom ? L"自定义主题" : L"预设主题", kMargin, y, width, 24, false, true);
@@ -3653,13 +3680,13 @@ class SettingsCenter {
         const auto id = themes_[i].info.color_scheme_id;
         const auto name = u8tow(themes_[i].info.name);
         const int x = kMargin + static_cast<int>(position % cols) * (card_width + 12);
-        const int top = y + static_cast<int>(position / cols) * 106;
+        const int top = y + static_cast<int>(position / cols) * (cardHeight + 12);
         HWND card = Button(page_hwnd_, name, ButtonKind::ThemeCard, [this, id] {
           themes_selected_[dark_theme_ ? 1 : 0] = id;
           BuildPage();
         }, Page::Theme, i);
         SetWindowLongPtrW(card, GWL_STYLE, GetWindowLongPtrW(card, GWL_STYLE) | WS_CLIPSIBLINGS);
-        Add(card, x, top, card_width, 94);
+        Add(card, x, top, card_width, cardHeight);
         auto action = [&](Glyph glyph, const std::wstring& label, int offset,
                           std::function<void()> callback) {
           HWND child = Button(page_hwnd_, label, ButtonKind::ThemeAction,
@@ -3672,14 +3699,14 @@ class SettingsCenter {
         };
         action(Glyph::Edit, L"编辑 " + name, 7, [this, id] { OpenThemeEditor(id, false); });
         if (custom)
-          action(Glyph::Trash, L"删除 " + name, 62, [this, id] { RemoveTheme(id); });
+          action(Glyph::Trash, L"删除 " + name, cardHeight - 32, [this, id] { RemoveTheme(id); });
         ++position;
       }
       if (position == 0 && custom) {
         Label(L"新建或另存的主题在这里显示。", kMargin, y, width, 30);
         y += 38;
       }
-      y += static_cast<int>((position + cols - 1) / cols) * 106;
+      y += static_cast<int>((position + cols - 1) / cols) * (cardHeight + 12);
     }
   }
 
@@ -5622,31 +5649,17 @@ class SettingsCenter {
     const auto& theme = themes_[index];
     const bool selected = index == SelectedTheme();
     const auto& style = theme.style;
-    const COLORREF bg = Blend(style.back_color, kWhite);
-    const COLORREF text = Blend(style.candidate_text_color, bg);
-    const COLORREF hi = Blend(style.hilited_candidate_back_color, bg);
-    const COLORREF hi_text = Blend(style.hilited_candidate_text_color, hi);
     Fill(dc, rect, palette_.canvas);
     Rounded(dc, rect, palette_.surface, selected || focus ? palette_.accent : palette_.border, Px(12));
     RECT sample = rect;
     InflateRect(&sample, -Px(8), -Px(8));
     if (!preview) { sample.bottom -= Px(25); sample.right -= Px(30); }
-    Rounded(dc, sample, bg, bg, Px(8));
-    RECT line = sample;
-    line.left += Px(9);
-    line.right -= Px(9);
-    line.top += Px(4);
-    line.bottom = line.top + Px(22);
-    Text(dc, line, L"wan xiang pin yin", small_, Blend(style.text_color, bg));
-    const int first_width = preview ? Px(142) : (std::min)(Px(84), static_cast<int>((line.right - line.left) * 0.55));
-    line.top += Px(23); line.bottom = line.top + Px(26);
-    RECT first = line;
-    first.right = first.left + first_width;
-    Rounded(dc, first, hi, hi, Px(6));
-    first.left += Px(5);
-    Text(dc, first, preview ? L"1 万象拼音" : L"1 万象", font_, hi_text);
-    line.left += first_width + Px(7);
-    Text(dc, line, preview ? L"2 万象    3 拼音" : L"2 拼音", small_, text);
+    if (!gallery_.Draw(dc, sample, style, palette_.surface, palette_.ink, preview, Px(96))) {
+      const COLORREF bg = Blend(style.back_color, palette_.surface);
+      Rounded(dc, sample, bg, bg, Px(8));
+      Text(dc, sample, L"万象拼音", font_, Blend(style.candidate_text_color, bg),
+           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
     if (!preview) {
       RECT caption = rect;
       caption.left += Px(10); caption.right -= Px(theme.info.custom ? 36 : 10);
@@ -6230,6 +6243,7 @@ class SettingsCenter {
        app_custom_list_ = nullptr, app_custom_add_ = nullptr, app_custom_remove_ = nullptr;
   std::vector<std::string> app_custom_keys_;
   std::map<std::string, HWND> app_option_controls_;
+  weasel::theme_preview::Gallery gallery_;
   std::vector<ThemeChoice> themes_;
   weasel::font_settings::Values font_original_, font_draft_;
   weasel::UIStyle general_base_style_;

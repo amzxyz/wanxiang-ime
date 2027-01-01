@@ -12,6 +12,7 @@
 #include <resource.h>
 #include <InputModeIcon.h>
 #include <PanelGeometry.h>
+#include <PanelPalette.h>
 #include <PanelRegion.h>
 #include <WanxiangBehavior.h>
 #include <WeaselDpi.h>
@@ -519,71 +520,11 @@ void WeaselPanel::_DrawPanel() {
     return;
   ID2D1RenderTarget* dc = m_pD2D->dc.Get();
   const auto& p = m_ctx.panel;
-  const auto color = [](uint32_t value) {
-    return D2D1::ColorF(GetRValue(value) / 255.f, GetGValue(value) / 255.f,
-                        GetBValue(value) / 255.f, 1.f);
-  };
-  const auto b = color(m_style.back_color);
-  const auto h = color(m_style.hilited_candidate_back_color);
-  const uint32_t accent = COLORNOTTRANSPARENT(m_style.hilited_mark_color)
-      ? m_style.hilited_mark_color : m_style.hilited_candidate_text_color;
-  const auto mix = [](D2D1_COLOR_F a, D2D1_COLOR_F z, float v) {
-    return D2D1::ColorF(a.r + (z.r - a.r) * v, a.g + (z.g - a.g) * v,
-                        a.b + (z.b - a.b) * v, 1.f);
-  };
-  uint32_t stripInk = m_style.text_color, arrowInk = accent;
+  const auto palette = panel::CapsuleColors(m_style, !m_panelInfo.IsRectEmpty());
+  const auto accent = palette.accent;
+  const auto stripInk = palette.ink;
+  const auto arrowInk = palette.arrow;
   if (!m_panelInfo.IsRectEmpty()) {
-    // Preserve the theme's selection hue. Neutral selections get more of
-    // the mark colour, especially on charcoal backgrounds.
-    const bool dark = .299f * b.r + .587f * b.g + .114f * b.b < .5f;
-    const auto distance = [](D2D1_COLOR_F a, D2D1_COLOR_F z) {
-      return (std::max)({std::abs(a.r - z.r), std::abs(a.g - z.g),
-                         std::abs(a.b - z.b)});
-    };
-    const auto selected = mix(b, h, ((m_style.hilited_candidate_back_color >> 24) & 255) / 255.f);
-    const auto mark = color(accent);
-    const auto ink = color(m_style.candidate_text_color);
-    const auto source = distance(b, mark) >= .20f ? mark : ink;
-    const float delta = distance(b, selected);
-    const float weight = (std::min)(1.f, (dark ? .22f : .14f) / (delta + .001f));
-    const auto baseTint = mix(b, selected, weight);
-    const float boost = (std::max)(0.f, 1.f - delta / .28f);
-    auto tint = mix(baseTint, source, dark ? .09f + .20f * boost
-                                                : .03f + .12f * boost);
-    // A selection foreground (often white on blue) may disappear on a
-    // pale strip. Check the actual strip instead of reusing it blindly.
-    const auto luminance = [](D2D1_COLOR_F c) {
-      const auto linear = [](float v) {
-        return v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
-      };
-      return .2126f * linear(c.r) + .7152f * linear(c.g) + .0722f * linear(c.b);
-    };
-    const float paper = luminance(b);
-    float edge = luminance(tint);
-    const auto contrast = [&](uint32_t value) {
-      const float l = luminance(color(value));
-      const float low = (std::min)(paper, edge), high = (std::max)(paper, edge);
-      return l < low ? (low + .05f) / (l + .05f)
-           : l > high ? (l + .05f) / (high + .05f) : 1.f;
-    };
-    if (contrast(stripInk) < 4.5f && contrast(m_style.candidate_text_color) > contrast(stripInk))
-      stripInk = m_style.candidate_text_color;
-    if (contrast(stripInk) < 4.f) {
-      const uint32_t neutral = paper > .179f ? 0xff000000u : 0xffffffffu;
-      if (contrast(neutral) > contrast(stripInk))
-        stripInk = neutral;
-      for (int step = 0; step < 6 && contrast(stripInk) < 4.f; ++step) {
-        tint = mix(b, tint, .65f);
-        edge = luminance(tint);
-      }
-    }
-    if (contrast(arrowInk) < 3.f)
-      arrowInk = COLORNOTTRANSPARENT(m_style.hilited_candidate_back_color) &&
-                     contrast(m_style.hilited_candidate_back_color) >= 3.f
-          ? (m_style.hilited_candidate_back_color | 0xff000000u) : stripInk;
-    D2D1_GRADIENT_STOP stops[] = {
-        {0.f, tint}, {.18f, mix(b, tint, .86f)},
-        {.58f, mix(b, tint, .39f)}, {1.f, mix(b, tint, .06f)}};
     auto r = m_panelInfo;
     r.left += _DetachedShift();
     if (m_istorepos)
@@ -625,14 +566,14 @@ void WeaselPanel::_DrawPanel() {
     ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1LinearGradientBrush> brush;
     const float end = static_cast<float>(r.right);
-    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 4u, D2D1_GAMMA_2_2,
+    if (SUCCEEDED(dc->CreateGradientStopCollection(palette.stops, 4u, D2D1_GAMMA_2_2,
             D2D1_EXTEND_MODE_CLAMP, collection.GetAddressOf())) &&
         SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(r.left, 0), D2D1::Point2F(end, 0)), collection.Get(),
             brush.GetAddressOf()))) {
       fill(r, brush.Get());
     } else {
-      solid->SetColor(tint);
+      solid->SetColor(palette.stops[0].color);
       fill(r, solid);
     }
     if (attached && SUCCEEDED(hr)) {
