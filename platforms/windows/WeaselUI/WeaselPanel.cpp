@@ -421,9 +421,11 @@ void WeaselPanel::_LayoutPanel(int available) {
       m_style.layout_type == UIStyle::LAYOUT_VERTICAL &&
       m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
           m_layout->GetCandidateRect(0).top >= 4 * target;
-  const int actionWidth = m_verticalControls ? target :
+  const int rail = MAX(target, DPI_SCALE(36));
+  const int actionWidth = m_verticalControls ? rail :
       PanelActionWidth(available, target, DPI_SCALE(40));
-  const int tools = m_verticalControls ? target : 4 * actionWidth;
+  const int pad = m_verticalControls ? MAX(gap, DPI_SCALE(m_style.hilite_padding_x)) : 0;
+  const int tools = m_verticalControls ? rail + pad : 4 * actionWidth;
   int need = bg.right;
   for (int i = 0; i < m_candidateCount; ++i)
     need = MAX(need, m_layout->GetCandidateRect(i).right + inset + tools);
@@ -448,7 +450,7 @@ void WeaselPanel::_LayoutPanel(int available) {
   }
   if (!m_candidateCount)
     return;
-  int start = bg.right - inset - tools;
+  int start = bg.right - inset - tools + pad;
   const auto row = m_layout->GetCandidateRect(0);
   if (p.emoji && !p.emoji_groups.empty()) {
     // Wrap the category bar within the grid. Its hit rectangles are independent
@@ -478,16 +480,18 @@ void WeaselPanel::_LayoutPanel(int available) {
     bg.bottom += rows * labelHeight;
     size.cy += rows * labelHeight;
   }
-  const int height = m_verticalControls ? target : MIN(actionWidth, row.Height() + 2 * gap);
-  int y = m_verticalControls
-              ? (row.top + m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
-                 4 * target) / 2
-              : row.CenterPoint().y - height / 2;
+  // Centre the four controls as one column. Short lists shrink the pitch
+  // before switching to the horizontal strip. Keep icon size independent.
+  const int span = m_layout->GetCandidateRect(m_candidateCount - 1).bottom - row.top;
+  const int height = m_verticalControls ? MIN(rail, span / 4)
+                                        : MIN(actionWidth, row.Height() + 2 * gap);
+  int y = m_verticalControls ? row.top + (span - 4 * height) / 2
+                             : row.CenterPoint().y - height / 2;
   const auto command = [&](PanelCommand action, bool enabled) {
     m_panelItems.push_back({CRect(start, y, start + actionWidth, y + height),
                             {}, action, 0, enabled});
     if (m_verticalControls)
-      y += target;
+      y += height;
     else
       start += actionWidth;
   };
@@ -515,20 +519,59 @@ void WeaselPanel::_DrawPanel() {
     return D2D1::ColorF(a.r + (z.r - a.r) * v, a.g + (z.g - a.g) * v,
                         a.b + (z.b - a.b) * v, 1.f);
   };
+  uint32_t stripInk = m_style.text_color, arrowInk = accent;
   if (!m_panelInfo.IsRectEmpty()) {
-    // Bound the tint even when the theme uses a saturated selection color.
+    // Preserve the theme's selection hue. Neutral selections get more of
+    // the mark colour, especially on charcoal backgrounds.
     const bool dark = .299f * b.r + .587f * b.g + .114f * b.b < .5f;
-    const float contrast = MAX(.01f, std::abs(b.r - h.r), std::abs(b.g - h.g),
-                               std::abs(b.b - h.b));
-    const auto tint = mix(b, h, MIN(1.f, (dark ? .30f : .15f) / contrast));
-    D2D1_GRADIENT_STOP stops[] = {
-        {0.f, mix(b, tint, .60f)}, {.16f, mix(b, tint, .75f)},
-        {.43f, mix(b, tint, .75f)}, {1.f, mix(b, tint, .36f)}};
-    if (dark) {
-      stops[0].color = mix(tint, color(accent), .18f);
-      stops[1] = {.20f, tint};
-      stops[2] = {1.f, mix(b, tint, .10f)};
+    const auto distance = [](D2D1_COLOR_F a, D2D1_COLOR_F z) {
+      return (std::max)({std::abs(a.r - z.r), std::abs(a.g - z.g),
+                         std::abs(a.b - z.b)});
+    };
+    const auto selected = mix(b, h, ((m_style.hilited_candidate_back_color >> 24) & 255) / 255.f);
+    const auto mark = color(accent);
+    const auto ink = color(m_style.candidate_text_color);
+    const auto source = distance(b, mark) >= .20f ? mark : ink;
+    const float delta = distance(b, selected);
+    const float weight = (std::min)(1.f, (dark ? .22f : .14f) / (delta + .001f));
+    const auto baseTint = mix(b, selected, weight);
+    const float boost = (std::max)(0.f, 1.f - delta / .28f);
+    auto tint = mix(baseTint, source, dark ? .09f + .20f * boost
+                                                : .03f + .12f * boost);
+    // A selection foreground (often white on blue) may disappear on a
+    // pale strip. Check the actual strip instead of reusing it blindly.
+    const auto luminance = [](D2D1_COLOR_F c) {
+      const auto linear = [](float v) {
+        return v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
+      };
+      return .2126f * linear(c.r) + .7152f * linear(c.g) + .0722f * linear(c.b);
+    };
+    const float paper = luminance(b);
+    float edge = luminance(tint);
+    const auto contrast = [&](uint32_t value) {
+      const float l = luminance(color(value));
+      const float low = (std::min)(paper, edge), high = (std::max)(paper, edge);
+      return l < low ? (low + .05f) / (l + .05f)
+           : l > high ? (l + .05f) / (high + .05f) : 1.f;
+    };
+    if (contrast(stripInk) < 4.5f && contrast(m_style.candidate_text_color) > contrast(stripInk))
+      stripInk = m_style.candidate_text_color;
+    if (contrast(stripInk) < 4.f) {
+      const uint32_t neutral = paper > .179f ? 0xff000000u : 0xffffffffu;
+      if (contrast(neutral) > contrast(stripInk))
+        stripInk = neutral;
+      for (int step = 0; step < 6 && contrast(stripInk) < 4.f; ++step) {
+        tint = mix(b, tint, .65f);
+        edge = luminance(tint);
+      }
     }
+    if (contrast(arrowInk) < 3.f)
+      arrowInk = COLORNOTTRANSPARENT(m_style.hilited_candidate_back_color) &&
+                     contrast(m_style.hilited_candidate_back_color) >= 3.f
+          ? (m_style.hilited_candidate_back_color | 0xff000000u) : stripInk;
+    D2D1_GRADIENT_STOP stops[] = {
+        {0.f, tint}, {.18f, mix(b, tint, .86f)},
+        {.58f, mix(b, tint, .39f)}, {1.f, mix(b, tint, .06f)}};
     auto r = m_panelInfo;
     r.left += _DetachedShift();
     if (m_istorepos)
@@ -569,8 +612,8 @@ void WeaselPanel::_DrawPanel() {
     }
     ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1LinearGradientBrush> brush;
-    const float end = r.left + MIN(r.Width(), DPI_SCALE((dark ? 310 : 208)));
-    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, dark ? 3u : 4u, D2D1_GAMMA_2_2,
+    const float end = static_cast<float>(r.right);
+    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 4u, D2D1_GAMMA_2_2,
             D2D1_EXTEND_MODE_CLAMP, collection.GetAddressOf())) &&
         SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(r.left, 0), D2D1::Point2F(end, 0)), collection.Get(),
@@ -624,6 +667,13 @@ void WeaselPanel::_DrawPanel() {
       continue;
     }
     if (item.command != PanelCommand::Auxiliary) {
+      if (m_verticalControls && item.command == PanelCommand::Previous) {
+        const float x = r.left + .5f;
+        const float top = r.top + r.Height() * .24f;
+        const float bottom = r.bottom + r.Height() * 2.76f;
+        m_pD2D->SetBrushColor((m_style.candidate_text_color & 0xffffffu) | 0x26000000u);
+        dc->DrawLine({x, top}, {x, bottom}, m_pD2D->m_pBrush.Get());
+      }
       if (COLORTRANSPARENT(ink))
         ink = m_style.candidate_text_color;
       if (!item.enabled)
@@ -636,6 +686,7 @@ void WeaselPanel::_DrawPanel() {
     }
     if (!format)
       continue;
+    ink = stripInk;
     if (!item.enabled && item.text.empty()) {
       const float x = r.CenterPoint().x + .5f;
       const float pad = r.Height() * .25f;
@@ -650,7 +701,7 @@ void WeaselPanel::_DrawPanel() {
       const auto tip = D2D1::Point2F(mid.x + dx, static_cast<float>(mid.y));
       const float radius = .8f * m_pD2D->m_dpiScaleLayout;
       auto* brush = m_pD2D->m_pBrush.Get();
-      m_pD2D->SetBrushColor(accent);
+      m_pD2D->SetBrushColor(arrowInk);
       for (const float sign : {-1.f, 1.f}) {
         const auto end = D2D1::Point2F(mid.x - dx, mid.y + dy * sign);
         dc->DrawLine(end, tip, brush, 2 * radius);
