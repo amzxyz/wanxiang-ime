@@ -33,7 +33,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   private(set) var managingDictionary = false
   private var syncTimer: Timer?
   private var scheduledRun: (path: String, due: Int64)?
-  private enum SyncPhase { case idle, exporting, transferring, merging }
+  private enum SyncPhase { case idle, exporting, transferring, waitingToMerge, merging }
   private var syncPhase: SyncPhase = .idle
   private var syncMessage = ""
   private var transferComplete = false
@@ -101,7 +101,9 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   }
 
   @MainActor func finishMaintenance(success: Bool) {
-    guard initialized, !managingDictionary else { return }
+    // Only export and the accepted merge have an outstanding EVO operation.
+    guard initialized, !managingDictionary, syncPhase != .transferring,
+          syncPhase != .waitingToMerge else { return }
     rimeAPI.join_maintenance_thread()
     _ = rimeAPI.deploy_config_file("squirrel.yaml", "config_version")
     loadSettings()
@@ -117,7 +119,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
             self.syncMessage = counts.summary
             self.transferComplete = counts.failed == 0
             if counts.downloaded > 0 {
-              self.syncPhase = .merging
+              self.syncPhase = .waitingToMerge
               self.mergeWhenIdle()
             } else { self.finishSync(self.syncMessage, success: self.transferComplete) }
           case .failure(let error): self.finishSync(error.localizedDescription)
@@ -254,6 +256,8 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     do {
       if webdav {
         guard try DesktopData.options(path).enabled else { return false }
+        transferComplete = false
+        syncMessage = ""
         syncPhase = .exporting
       }
     } catch {
@@ -267,11 +271,12 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   }
 
   @MainActor private func mergeWhenIdle() {
-    guard initialized, syncPhase == .merging else { return }
+    guard initialized, syncPhase == .waitingToMerge else { return }
     if composing || rimeAPI.is_maintenance_mode() || (scheduledRun != nil && !idleForWebDAV) {
       DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.mergeWhenIdle() }
       return
     }
+    syncPhase = .merging
     releaseSessions()
     if !rimeAPI.sync_user_data() { finishSync("已下载快照，请稍后重新同步以合并。") }
   }
