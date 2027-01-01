@@ -16,7 +16,7 @@
 
 Fcitx5 5.1.22 起支持跟随 Caps Lock 更新托盘的英文大小写图标。针对更早版本构建的安装包使用普通英文图标。
 
-安装后在 Fcitx5 配置器里添加「万象拼音」。首次启用会部署随包方案，运行时设置在托盘的「万象设置」里打开。个人数据默认位于 `~/.local/share/fcitx5/wanxiang`，配置默认在 `~/.config/fcitx5/conf/wanxiang-ime.conf`。
+安装后在 Fcitx5 配置器里添加「万象拼音」。首次启用会部署随包方案，运行时设置在托盘的「万象设置」里打开。个人数据默认位于 `~/.local/share/fcitx5/wanxiang`，面板配置写入该目录的 [wanxiang_ime.custom.yaml](../../docs/desktop-settings.md)。Fcitx 插件的其他设置保存在 `~/.config/fcitx5/conf/wanxiang-ime.conf`。
 
 「通用设置」管理预编辑、中英文状态和切换输入法时的行为。调整后点「应用」批量保存。「恢复默认」把本页选项恢复到插件默认值，等待应用。
 

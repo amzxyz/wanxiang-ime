@@ -18,6 +18,7 @@
 方案可以用 `rime_api.get_distribution_code_name()` 区分前端。Android 上报 `wanxiang-ime-android`，Windows 上报 `wanxiang-ime-windows`，Linux 上报 `wanxiang-ime-linux`，macOS 上报 `wanxiang-ime-macos`。旧版分别上报 `wanxiang.pinyin.ime` 和 `wanxiang-ime`。新平台统一使用 `wanxiang-ime-<平台小写名>`，应用包名和用户目录保持独立。
 
 - [正式版下载](https://github.com/amzxyz/wanxiang-ime/releases)
+- [桌面主题、平台覆盖和旧配置迁移](docs/desktop-settings.md)
 - [开发测试版](https://github.com/amzxyz/wanxiang-ime/actions)
 - [万象拼音使用文档](https://amzxyz.github.io/)
 
