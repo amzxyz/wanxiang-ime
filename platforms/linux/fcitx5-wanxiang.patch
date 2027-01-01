@@ -698,7 +698,7 @@ index 459e727..5a5d694 100644
      RimeEngineConfig,
 +    OptionWithAnnotation<AuxiliaryAlignment, AuxiliaryAlignmentI18NAnnotation>
 +        auxiliaryAlignment{this, "auxiliary_alignment", _("Auxiliary placement"),
-+                           AuxiliaryAlignment::Follow};
++                           AuxiliaryAlignment::End};
 +    Option<bool> panelShortcuts{this, "panel_shortcuts",
 +                                _("Left Alt panel shortcuts"), true};
      OptionWithAnnotation<PreeditMode, PreeditModeI18NAnnotation> preeditMode{
@@ -912,7 +912,7 @@ index 1d18afe..9dbaa51 100644
          if (!compose) {
              event.filterAndAccept();
              return;
-@@ -221,9 +242,9 @@ void RimeState::keyEvent(KeyEvent &event) {
+@@ -221,9 +242,14 @@ void RimeState::keyEvent(KeyEvent &event) {
              clear();
          }
      } else {
@@ -920,12 +920,17 @@ index 1d18afe..9dbaa51 100644
 -            api->process_key(session, event.rawKey().sym(), intStates);
 -        if (result) {
 +        const bool repeat = event.rawKey().states().test(KeyState::Repeat);
-+        if (WXProcessDesktopKey(&backspaceGuard_, api, session,
++        if (
++#ifdef RIME_EVO_PANEL
++            (*engine_->config().panelShortcuts &&
++             WXRoutePanelArrow(api, session, event.rawKey().sym(), intStates, repeat)) ||
++#endif
++            WXProcessDesktopKey(&backspaceGuard_, api, session,
 +                                event.rawKey().sym(), intStates, repeat)) {
              event.filterAndAccept();
          }
      }
-@@ -266,6 +287,49 @@ void RimeState::selectCandidate(InputContext *inputContext, int idx,
+@@ -266,6 +292,49 @@ void RimeState::selectCandidate(InputContext *inputContext, int idx,
      updateUI(inputContext);
  }
 
@@ -975,7 +980,7 @@ index 1d18afe..9dbaa51 100644
  void RimeState::deleteCandidate(int idx, bool global) {
      auto *api = engine_->api();
      if (api->is_maintenance_mode()) {
-@@ -413,6 +477,46 @@ void RimeState::updateUI(InputContext *ic) {
+@@ -413,6 +482,46 @@ void RimeState::updateUI(InputContext *ic) {
 
          updatePreedit(ic, context);
 
@@ -1022,7 +1027,7 @@ index 1d18afe..9dbaa51 100644
          if (context.menu.num_candidates) {
              ic->inputPanel().setCandidateList(
                  std::make_unique<RimeCandidateList>(engine_, ic, context));
-@@ -432,7 +536,10 @@ void RimeState::updateUI(InputContext *ic) {
+@@ -432,7 +541,10 @@ void RimeState::updateUI(InputContext *ic) {
      ic->updateUserInterface(UserInterfaceComponent::InputPanel);
  }
 

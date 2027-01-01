@@ -530,6 +530,15 @@ private extension SquirrelInputController {
       }
     }
 
+    #if WANXIANG_PANEL
+    if let panel = NSApp.squirrelAppDelegate.panel, panel.panelShortcuts, !panel.vertical,
+       WXRoutePanelArrow(rime_get_api_stdbool(), session, Int32(rimeKeycode),
+                         Int32(rimeModifiers), isRepeat) {
+      backspaceGuard = WXBackspaceGuard()
+      clearChord()
+      return true
+    }
+    #endif
     let handled = WXProcessDesktopKey(&backspaceGuard, rime_get_api_stdbool(), session,
                                       Int32(rimeKeycode), Int32(rimeModifiers), isRepeat)
 

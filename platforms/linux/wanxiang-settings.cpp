@@ -1411,6 +1411,9 @@ private:
                 if (setting.choices.isEmpty()) {
                     continue;
                 }
+                if (id == QStringLiteral("auxiliary_alignment") &&
+                    setting.choices.size() == 2 && setting.choices.last().value == QStringLiteral("end"))
+                    setting.choices.swapItemsAt(0, 1);
 
                 if (!body) {
                     body = addCard(stack, title);
@@ -1428,8 +1431,8 @@ private:
         };
 
         addSettings(tr("预编辑"), {
-            {QStringLiteral("auxiliary_alignment"), tr("辅助候选栏")},
-            {QStringLiteral("panel_shortcuts"), tr("左 Alt 辅助选词与展开")},
+            {QStringLiteral("auxiliary_alignment"), tr("辅助候选位置")},
+            {QStringLiteral("panel_shortcuts"), tr("左 Alt 选词、展开与方向键切换")},
             {QStringLiteral("PreeditMode"), tr("输入框内的预编辑")},
             {QStringLiteral("PreeditCursorPositionAtBeginning"), tr("预编辑光标固定在开头")},
         });

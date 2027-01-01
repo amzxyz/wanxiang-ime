@@ -81,7 +81,7 @@ struct FrontendSettings: Equatable {
       "style/paging_on_scroll": .flag(true),
       "style/hover_type": .text("semi_hilite"),
       "style/scroll_behavior": .text("page"),
-      "style/auxiliary_alignment": .text("follow"),
+      "style/auxiliary_alignment": .text("end"),
       "style/panel_shortcuts": .flag(true),
       "style/inline_candidate_anchor": .text("preedit_start"),
       "style/fullscreen": .flag(false),

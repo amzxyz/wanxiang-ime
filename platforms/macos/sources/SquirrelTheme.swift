@@ -73,7 +73,7 @@ final class SquirrelTheme {
   private(set) var scrollBehavior = "page"
   var hoverHighlight: Bool { hoverType != "none" }
   var pagingOnScroll: Bool { scrollBehavior != "none" }
-  private(set) var auxiliaryAlignment = "follow"
+  private(set) var auxiliaryAlignment = "end"
   private(set) var panelShortcuts = true
   private(set) var inlineAnchor = "preedit_start"
   private(set) var fullscreen = false
