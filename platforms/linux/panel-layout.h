@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wanxiang::panel {
@@ -41,8 +42,9 @@ struct Style {
 };
 
 // Resolve the deployed theme once when preferences change, never per keystroke.
-Appearance loadAppearance(const std::string &directory, int index, bool preview = false);
-
+Appearance loadAppearance(const std::string &directory, int index);
+int themeIndex(std::string_view option);
+std::vector<Appearance> loadPreviewAppearances(const std::string &directory);
 
 struct Word {
     std::string text, label, comment;

@@ -104,10 +104,19 @@ set_target_properties(wanxiang-ime PROPERTIES
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_link_options(wanxiang-ime PRIVATE "LINKER:--exclude-libs,ALL")
 
+add_library(wanxiang-theme-gallery STATIC theme-gallery.cpp)
+target_link_libraries(wanxiang-theme-gallery PUBLIC wanxiang-panel-layout Qt6::Widgets)
+
+add_executable(wanxiang-theme-gallery-test theme-gallery-test.cpp)
+target_include_directories(wanxiang-theme-gallery-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(wanxiang-theme-gallery-test PRIVATE wanxiang-theme-gallery)
+add_test(NAME wanxiang-theme-gallery COMMAND wanxiang-theme-gallery-test)
+set_tests_properties(wanxiang-theme-gallery PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(wanxiang-settings wanxiang-settings.cpp wanxiang-secrets.cpp
     "${desktop}/webdav.cpp" "${desktop}/schedule.cpp" "${desktop}/model_download.cpp")
 target_include_directories(wanxiang-settings PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${desktop}" "${common_headers}")
-target_link_libraries(wanxiang-settings PRIVATE wanxiang-panel-layout PkgConfig::WX_CURL PkgConfig::WX_SECRET
+target_link_libraries(wanxiang-settings PRIVATE wanxiang-theme-gallery PkgConfig::WX_CURL PkgConfig::WX_SECRET
     LibXml2::LibXml2 yaml-cpp)
 target_compile_features(wanxiang-settings PRIVATE cxx_std_20)
 target_link_libraries(wanxiang-settings PRIVATE Qt6::Widgets Qt6::DBus Qt6::Svg Qt6::Concurrent)

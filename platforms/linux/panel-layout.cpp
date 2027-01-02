@@ -248,15 +248,20 @@ const std::string &defaultFontFamily() {
     return family;
 }
 
-Appearance loadAppearance(const std::string &directory, int index, bool preview) {
-    if (directory.empty() || index < 0 || size_t(index) >= std::size(themeIds)) return {};
+int themeIndex(std::string_view option) {
+    for (size_t i = 0; i < std::size(themeIds); ++i) {
+        std::string_view id(themeIds[i]);
+        if (id == option) return int(i);
+        // Fcitx uses the original short enum names for the six capsule presets.
+        if (id.starts_with("capsule_") && id.substr(8) == option) return int(i);
+    }
+    return -1;
+}
+
+static Appearance resolveAppearance(YAML::Node &doc, const std::string &id) {
     try {
-        auto doc = YAML::LoadFile(directory + "/build/wanxiang_ime.yaml");
         const auto platform = doc["platform"]["linux"]["style"];
         const auto common = doc["style"];
-        const auto selected = platform.IsMap() ? platform["color_scheme"].as<std::string>("") : "";
-        const auto id = preview ? themeIds[index] :
-            selected.empty() ? common["color_scheme"].as<std::string>(themeIds[index]) : selected;
         auto theme = doc["preset_color_schemes"][id];
         if (!theme.IsMap()) return {};
         const auto local = theme["style"];
@@ -307,6 +312,31 @@ Appearance loadAppearance(const std::string &directory, int index, bool preview)
         }
         return result;
     } catch (const YAML::Exception &) { return {}; }
+}
+
+Appearance loadAppearance(const std::string &directory, int index) {
+    if (directory.empty() || index < 0 || size_t(index) >= std::size(themeIds)) return {};
+    try {
+        auto doc = YAML::LoadFile(directory + "/build/wanxiang_ime.yaml");
+        const auto platform = doc["platform"]["linux"]["style"];
+        const auto selected = platform.IsMap() ? platform["color_scheme"].as<std::string>("") : "";
+        return resolveAppearance(doc, selected.empty()
+            ? doc["style"]["color_scheme"].as<std::string>(themeIds[index]) : selected);
+    } catch (const YAML::Exception &) { return {}; }
+}
+
+std::vector<Appearance> loadPreviewAppearances(const std::string &directory) {
+    std::vector<Appearance> result(std::size(themeIds));
+    if (!directory.empty()) {
+        try {
+            auto doc = YAML::LoadFile(directory + "/build/wanxiang_ime.yaml");
+            for (size_t i = 0; i < result.size(); ++i)
+                result[i] = resolveAppearance(doc, themeIds[i]);
+        } catch (const YAML::Exception &) {
+            // An undeployed directory uses the same built-in palettes as the panel.
+        }
+    }
+    return result;
 }
 
 Model Model::copy(const RimePanelSnapshot &s, Style style) {

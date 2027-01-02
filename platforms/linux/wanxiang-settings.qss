@@ -121,7 +121,7 @@ QTabBar#settingsTabs::tab {
     color: @muted@;
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 7px 16px;
+    padding: 7px 12px;
     margin-right: 5px;
     font-size: 14px;
 }
@@ -176,4 +176,11 @@ QCheckBox[schemaCheck="true"] {
     font-size: 15px;
     font-weight: 600;
     spacing: 8px;
+}
+
+QListWidget#themeGrid {
+    background: @canvas@;
+    border: none;
+    outline: 0;
+    font-size: 14px;
 }

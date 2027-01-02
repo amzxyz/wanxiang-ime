@@ -54,5 +54,5 @@ build_linux() {
         -DWANXIANG_DESKTOP_TOOL="$linux_dir/../../shared/tools/desktop_scheme.py" \
         -DWANXIANG_ICON="$linux_dir/../../shared/brand/wanxiang.svg"
     cmake --build "$build_dir" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-1}"
-    ctest --test-dir "$build_dir" -R '^wanxiang-panel-layout$' --no-tests=error --output-on-failure
+    ctest --test-dir "$build_dir" -R '^wanxiang-(panel-layout|theme-gallery)$' --no-tests=error --output-on-failure
 }

@@ -1,12 +1,7 @@
 #include "wanxiang-scheme-import.h"
 #include "wanxiang-data-pages.h"
 #include <QPointer>
-#include "panel-layout.h"
-// librime exports C boolean macros that collide with Qt meta-type names.
-#undef Bool
-#undef True
-#undef False
-#include <QImage>
+#include "theme-gallery.h"
 #include <QTextStream>
 #include <QDateTime>
 
@@ -392,6 +387,7 @@ class SettingsWindow final : public QWidget {
         tabs_->setAccessibleName(tr("设置页面"));
         tabs_->addTab(tr("输入方案"));
         tabs_->addTab(tr("通用设置"));
+        tabs_->addTab(tr("主题"));
         tabs_->addTab(tr("用户词管理"));
         tabs_->addTab(tr("词库管理"));
         layout->addWidget(tabs_);
@@ -448,6 +444,10 @@ class SettingsWindow final : public QWidget {
             startMaintenance(QStringLiteral("DeploySchemas"), {enabled_}, tr("部署"));
         });
         pages->addWidget(createGeneralPage());
+        themes_ = new wanxiang::settings::ThemeGallery([this](const QString &key) {
+            submitSettings({{QStringLiteral("panel_theme"), key}});
+        });
+        pages->addWidget(themes_);
         pages->addWidget(createDictionaryPage());
         auto resources = makeScroll(QStringLiteral("resources"));
         resources_ = new ResourcePage([this](QJsonObject request) {
@@ -537,7 +537,7 @@ protected:
 private slots:
     void maintenanceFinished(bool success) {
         if (operation_.isEmpty()) {
-            if (tabs_->currentIndex() != GeneralPage) {
+            if (tabs_->currentIndex() != GeneralPage && tabs_->currentIndex() != ThemePage) {
                 queueRefresh();
             }
             return;
@@ -575,7 +575,7 @@ private slots:
     }
 
 private:
-    enum Page { SchemePage, GeneralPage, DictionaryPage, ResourcesPage };
+    enum Page { SchemePage, GeneralPage, ThemePage, DictionaryPage, ResourcesPage };
 
     struct Control {
         SettingGroup setting;
@@ -842,7 +842,6 @@ private:
             dav_->setEnabled(valid);
             if (valid) {
                 const auto paths = reply.value();
-                desktopDirectory_ = paths[0].toStdString();
                 dav_->load(paths[0]);
                 syncPath_->setText(paths[1]);
                 syncId_->setText(paths[2]);
@@ -1058,6 +1057,7 @@ private:
         tabs_->setEnabled(!busy);
         reload_->setEnabled(!busy);
         updateSchemaButtons();
+        themes_->setEnabled(!busy);
         dictionaryPage_->setEnabled(!busy);
         resources_->setEnabled(!busy);
         for (auto *scroll : {scroll_, generalScroll_}) {
@@ -1133,8 +1133,12 @@ private:
                     notice(reply.isError() ? reply.error().message() : value["error"].toString());
                 setBusy(false);
             });
-        } else if (tabs_->currentIndex() == GeneralPage) {
-            readGeneralSettings();
+        } else if (tabs_->currentIndex() == GeneralPage || tabs_->currentIndex() == ThemePage) {
+            receive(engineCall(QStringLiteral("UserDataPaths")), [this](const QDBusPendingCall &call) {
+                const QDBusPendingReply<QStringList> paths(call);
+                desktopDirectory_ = paths.isError() ? std::string{} : paths.value().value(0).toStdString();
+                readGeneralSettings();
+            });
         } else if (optionsOnly && options_) {
             readCurrentSchema();
         } else {
@@ -1342,7 +1346,11 @@ private:
         receive(addonConfigCall(QStringLiteral("GetConfig")),
                 [this, expected](const QDBusPendingCall &call) {
             const QDBusPendingReply<QDBusVariant, QList<FcitxConfigSection>> reply(call);
-            if (reply.isError()) {
+            const bool gallery = tabs_->currentIndex() == ThemePage;
+            if (reply.isError() && gallery) {
+                themes_->load({}, {}, {}, {});
+                notice(tr("无法读取主题，请确认 Fcitx5 已启动，再点击刷新。"), reply.error().message());
+            } else if (reply.isError()) {
                 panelPreview_ = nullptr;
                 generalControls_.clear();
                 generalScroll_->setWidget(centeredMessage(
@@ -1351,9 +1359,19 @@ private:
                 notice(expected.isEmpty() ? QString{} : tr("设置已提交，暂时无法确认结果。"));
             } else {
                 const auto values = qdbus_cast<QVariantMap>(reply.argumentAt<0>().variant());
-                showGeneralSettings(reply.argumentAt<1>(), values);
+                if (gallery) {
+                    showThemes(reply.argumentAt<1>(), values);
+                } else {
+                    showGeneralSettings(reply.argumentAt<1>(), values);
+                }
                 if (expected.isEmpty()) {
-                    updateGeneralDraftStatus();
+                    if (gallery) {
+                        notice(values.value("panel_mode").toString() == "system"
+                                   ? tr("当前使用系统候选窗。切换到万象候选窗或精简模式后可见所选主题。")
+                                   : QString{});
+                    } else {
+                        updateGeneralDraftStatus();
+                    }
                 } else {
                     bool applied = true;
                     for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
@@ -1392,58 +1410,61 @@ private:
         return labels.value(value, fallback);
     }
 
-    void refreshPanelPreview() {
-        if (!panelPreview_) return;
-        wanxiang::panel::Style style;
-        bool compact = false, system = false;
-        for (const auto &entry : generalControls_) {
-            auto &c = entry.control;
-            const auto &id = c.setting.id;
-            const auto value = generalDraft_.value(id, entry.saved).toString();
-            if (id == "panel_mode") {
-                compact = value == "compact";
-                system = value == "system";
-            } else if (id == "panel_vertical") {
-                style.vertical = value == "true";
-            } else if (id == "show_paging") {
-                style.showPaging = value == "true";
-            } else if (id == "show_emoji_button") {
-                style.showEmojiButton = value == "true";
-            } else if (id == "panel_theme" && c.select) {
-                style.theme = c.select->currentIndex();
-            } else if (id == "panel_font") {
-                style.family = value.toStdString();
-                c.select->setToolTip(c.select->currentText());
-            } else if (id == "panel_font_size") {
-                style.font = value.toInt();
-            } else if (id == "auxiliary_alignment") {
-                style.tail = value == "end";
+    QList<SettingChoice> enumChoices(const FcitxConfigOption &option) const {
+        QList<SettingChoice> choices;
+        const auto items = qdbus_cast<QVariantMap>(option.attributes.value(QStringLiteral("Enum")));
+        const auto labels = qdbus_cast<QVariantMap>(option.attributes.value(QStringLiteral("EnumI18n")));
+        for (qsizetype row = 0; row < items.size(); ++row) {
+            const auto key = QString::number(row);
+            const auto value = items.value(key).toString();
+            if (!value.isEmpty()) {
+                choices.append({value,
+                    generalChoiceLabel(value, labels.value(key, value).toString())});
             }
         }
+        return choices;
+    }
+
+    void showThemes(const QList<FcitxConfigSection> &sections, const QVariantMap &values) {
+        QList<wanxiang::settings::ThemeOption> themes;
+        QString defaultKey;
+        for (const auto &section : sections) {
+            for (const auto &option : section.options) {
+                if (option.id != "panel_theme") continue;
+                defaultKey = option.defaultValue.variant().toString();
+                for (const auto &choice : enumChoices(option))
+                    themes.append({choice.value, choice.label});
+            }
+        }
+        themes_->load(themes, values, defaultKey, desktopDirectory_);
+    }
+
+    void refreshPanelPreview() {
+        if (!panelPreview_ || tabs_->currentIndex() != GeneralPage) return;
+        QVariantMap values{{"panel_theme", activeTheme_}};
+        for (const auto &entry : generalControls_) {
+            const auto &c = entry.control;
+            const auto &id = c.setting.id;
+            values[id] = generalDraft_.value(id, entry.saved);
+            if (id == "panel_font" && c.select) c.select->setToolTip(c.select->currentText());
+        }
+        const bool system = values.value("panel_mode").toString() == "system";
         for (const auto &entry : generalControls_) {
             const auto &id = entry.control.setting.id;
-            if (id == "panel_theme" || id == "panel_vertical" || id == "auxiliary_alignment" ||
+            if (id == "panel_vertical" || id == "auxiliary_alignment" ||
                 id == "show_paging" || id == "show_emoji_button" ||
                 id == "panel_font" || id == "panel_font_size")
                 entry.control.field->setEnabled(!system);
         }
         if (system) {
-            panelPreview_->setText(tr("外观和排列由 Fcitx5 或当前应用控制。"));
+            panelPreview_->setFixedHeight(48);
+            panelPreview_->showSystem();
             return;
         }
-        style.appearance = wanxiang::panel::loadAppearance(desktopDirectory_, style.theme, true);
-        auto sample = wanxiang::panel::preview(style);
-        if (compact) sample.aux.clear();
-        const double scale = panelPreview_->devicePixelRatioF();
-        auto frame = wanxiang::panel::render(sample, 510, scale);
-        if (!frame.image) { panelPreview_->clear(); return; }
-        auto *s = frame.image.get();
-        const QImage image(cairo_image_surface_get_data(s), cairo_image_surface_get_width(s),
-                           cairo_image_surface_get_height(s), cairo_image_surface_get_stride(s),
-                           QImage::Format_ARGB32_Premultiplied);
-        auto pixmap = QPixmap::fromImage(image.copy());
-        pixmap.setDevicePixelRatio(scale);
-        panelPreview_->setPixmap(pixmap);
+        auto preview = wanxiang::settings::Preview::fromConfig(values);
+        preview.style.appearance = savedAppearance_;
+        panelPreview_->setFixedHeight(preview.style.vertical ? 245 : 96);
+        panelPreview_->showPreview(preview);
     }
 
     void showGeneralSettings(const QList<FcitxConfigSection> &sections, const QVariantMap &values) {
@@ -1495,16 +1516,7 @@ private:
                     entry.saved = entry.saved.toLower();
                     entry.defaultValue = entry.defaultValue.toLower();
                 } else if (option->type == QStringLiteral("Enum")) {
-                    const auto items = qdbus_cast<QVariantMap>(option->attributes.value(QStringLiteral("Enum")));
-                    const auto labels = qdbus_cast<QVariantMap>(option->attributes.value(QStringLiteral("EnumI18n")));
-                    for (qsizetype row = 0; row < items.size(); ++row) {
-                        const auto key = QString::number(row);
-                        const auto value = items.value(key).toString();
-                        if (!value.isEmpty()) {
-                            setting.choices.append({value,
-                                generalChoiceLabel(value, labels.value(key, value).toString())});
-                        }
-                    }
+                    setting.choices = enumChoices(*option);
                 }
                 if (setting.choices.isEmpty()) {
                     continue;
@@ -1532,7 +1544,6 @@ private:
 
         auto *panel = addSettings(tr("候选窗"), {
             {QStringLiteral("panel_mode"), tr("显示模式")},
-            {QStringLiteral("panel_theme"), tr("配色")},
             {QStringLiteral("panel_font"), tr("候选字体")},
             {QStringLiteral("panel_font_size"), tr("主候选字号")},
             {QStringLiteral("panel_vertical"), tr("竖排候选")},
@@ -1542,11 +1553,19 @@ private:
             {QStringLiteral("panel_shortcuts"), tr("左 Alt 选词、展开与方向键切换")},
         });
         if (panel && options.contains("panel_mode")) {
-            panelPreview_ = new QLabel;
-            panelPreview_->setAccessibleName(tr("候选窗预览"));
-            panelPreview_->setAlignment(Qt::AlignCenter);
-            panelPreview_->setMargin(4);
+            activeTheme_ = values.value("panel_theme").toString();
+            const int index = wanxiang::panel::themeIndex(activeTheme_.toStdString());
+            savedAppearance_ = wanxiang::panel::loadAppearance(desktopDirectory_, std::max(0, index));
+            panelPreview_ = new wanxiang::settings::PanelSample;
             panel->insertWidget(0, panelPreview_);
+            if (options.contains("panel_theme")) {
+                auto *row = new QHBoxLayout;
+                auto *browse = new QPushButton(tr("浏览主题"));
+                connect(browse, &QPushButton::clicked, this, [this] { tabs_->setCurrentIndex(ThemePage); });
+                row->addWidget(new QLabel(generalChoiceLabel(activeTheme_, activeTheme_)), 1);
+                row->addWidget(browse);
+                panel->insertLayout(1, row);
+            }
             auto *note = new QLabel(tr("精简模式下，按右方向键或左 Alt 显示辅助候选。"
                                       "当前应用不支持万象候选窗时，自动使用系统候选窗。"));
             note->setWordWrap(true);
@@ -1614,12 +1633,16 @@ private:
             }
         }
 
+        submitSettings(changes);
+    }
+
+    void submitSettings(const QVariantMap &changes) {
         setBusy(true);
         notice(tr("正在应用…"));
         receive(addonConfigCall(QStringLiteral("SetConfig"), {QVariant::fromValue(QDBusVariant(changes))}),
                 [this, changes](const QDBusPendingCall &call) {
             if (call.isError()) {
-                notice(tr("通用设置未应用。"), call.error().message());
+                notice(tr("设置未应用。"), call.error().message());
                 setBusy(false);
                 return;
             }
@@ -1937,7 +1960,10 @@ private:
     SwitchColors switchColors_;
     QList<Control> controls_;
     QList<GeneralControl> generalControls_;
-    QPointer<QLabel> panelPreview_;
+    QPointer<wanxiang::settings::PanelSample> panelPreview_;
+    wanxiang::settings::ThemeGallery *themes_ = nullptr;
+    QString activeTheme_;
+    wanxiang::panel::Appearance savedAppearance_;
     QVariantMap generalDraft_;
     QString shownSchema_;
     bool busy_ = false;
