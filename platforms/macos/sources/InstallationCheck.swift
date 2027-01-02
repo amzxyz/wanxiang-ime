@@ -22,6 +22,7 @@ enum InstallationCheck {
       try require(rime.find_module(plugin) != nil, "bundled \(plugin) module")
     }
     try require(rime.deploy(), "bundled scheme deployment")
+    try checkLegacyMigration(user, rime)
     try require(rime.deploy_config_file("wanxiang_ime.yaml", "config_version"), "candidate style deployment")
 
     let manager = RimePreferences.schemas()
