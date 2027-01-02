@@ -22,7 +22,7 @@ inline YAML::Node style(const YAML::Node& input, bool mac) {
   YAML::Node fields(YAML::NodeType::Map);
   for (auto item : input) {
     auto key = item.first.as<std::string>();
-    if (key == "layout" && item.second.IsMap()) {
+    if ((key == "layout" || key == "layout/+") && item.second.IsMap()) {
       for (auto field : item.second)
         fields["layout/" + field.first.as<std::string>()] = field.second;
     } else fields[key] = item.second;
@@ -38,23 +38,33 @@ inline YAML::Node style(const YAML::Node& input, bool mac) {
   auto vertical = take("vertical_text");
   auto orientation = take("text_orientation");
   auto full = take("fullscreen");
-  if (horizontal || list || type || vertical || orientation || full) {
-    auto mode = fields["layout_type"].as<std::string>("horizontal");
+  if (!fields["layout_type"] && (horizontal || list || type || vertical || orientation || full)) {
+    std::string mode = "horizontal";
     if (horizontal) mode = horizontal.as<bool>() ? "horizontal" : "vertical";
     if (list) mode = list.as<std::string>() == "linear" ? "horizontal" : "vertical";
-    if (type) mode = type.as<std::string>();
-    if (vertical.as<bool>(false) || orientation.as<std::string>("") == "vertical")
-      mode = "vertical_text";
-    if (full.as<bool>(false) && mode.find("+fullscreen") == std::string::npos)
-      mode += "+fullscreen";
+    const bool text = vertical.as<bool>(false) || orientation.as<std::string>("") == "vertical";
+    const bool fullscreen = full.as<bool>(false);
+    if (text) mode = "vertical_text";
+    if (fullscreen) mode += "+fullscreen";
+    // Weasel applied layout/type last, except for fullscreen vertical text.
+    if (type && !(fullscreen && text)) {
+      const auto requested = type.as<std::string>("");
+      for (auto valid : {"horizontal", "vertical", "vertical_text", "horizontal+fullscreen",
+                         "vertical+fullscreen", "vertical_text+fullscreen"})
+        if (requested == valid) mode = requested;
+    }
     fields["layout_type"] = mode;
   }
-  auto rename = [&](const char* from, const char* to) {
+  auto rename = [&](const char* from, const char* to, bool primary = false) {
     auto value = take(from);
-    if (value && !fields[to]) fields[to] = value;
+    if (value && (primary || !fields[to])) fields[to] = value;
   };
-  rename("layout/border", "layout/border_width");
-  rename("layout/hilited_corner_radius", "layout/round_corner");
+  // Preserve the old window radius fallback before replacing the highlight radius.
+  if (!mac && fields["layout/round_corner"] && !fields["layout/corner_radius"])
+    fields["layout/corner_radius"] = YAML::Clone(fields["layout/round_corner"]);
+  // Old Weasel read border and hilited_corner_radius before their aliases.
+  rename("layout/border", "layout/border_width", !mac);
+  rename("layout/hilited_corner_radius", "layout/round_corner", !mac);
   if (auto padding = take("layout/hilite_padding")) {
     for (auto key : {"layout/hilite_padding_x", "layout/hilite_padding_y"})
       if (!fields[key]) fields[key] = padding;
@@ -73,13 +83,23 @@ inline YAML::Node style(const YAML::Node& input, bool mac) {
 }
 
 inline bool flatStyle(const std::string& key) {
+  // Only direct children of a Squirrel preset are legacy flat fields.
+  if (key.find('/') != std::string::npos) return false;
   for (auto name : {"candidate_list_layout", "candidate_format", "text_orientation",
+                    "fullscreen", "vertical_text_left_to_right", "vertical_text_with_wrap",
+                    "preedit_type", "vertical_auto_reverse", "align_type",
+                    "candidate_abbreviate_length", "layout_type", "show_emoji_button",
                     "inline_preedit", "inline_candidate", "border_width", "border_height",
                     "corner_radius", "hilited_corner_radius", "line_spacing", "spacing",
                     "base_offset", "shadow_size", "alpha", "translucency", "mutual_exclusive",
                     "surrounding_extra_expansion", "show_paging", "memorize_size"})
     if (key == name) return true;
-  return key.find("font_") != std::string::npos;
+  for (auto prefix : {"font_", "label_font_", "comment_font_", "preedit_font_"}) {
+    if (key.rfind(prefix, 0) != 0) continue;
+    const auto suffix = key.substr(std::string(prefix).size());
+    return suffix == "face" || suffix == "point" || suffix == "weight" || suffix == "italic";
+  }
+  return false;
 }
 
 inline YAML::Node normalizedStyle(const YAML::Node& edits, bool mac) {
@@ -120,7 +140,8 @@ inline YAML::Node migratePatch(YAML::Node root, const std::string& os) {
         for (auto item : value) legacy::theme(item.second, mac);
       } else {
         const auto pos = key.find('/', group.size() + 1);
-        if (pos == std::string::npos) legacy::theme(value, mac);
+        if (pos == std::string::npos || key.substr(pos + 1) == "+")
+          legacy::theme(value, mac);
         else if (mac && legacy::flatStyle(key.substr(pos + 1))) key.insert(pos + 1, "style/");
         group = key.substr(0, pos) + "/style";
       }
@@ -143,13 +164,24 @@ inline YAML::Node migratePatch(YAML::Node root, const std::string& os) {
     if (patch[key].IsDefined()) throw std::runtime_error("Duplicate customization");
     patch[key] = value;
   }
+  // Squirrel resolved the three layout switches individually. A personal
+  // fullscreen edit must not reset a stacked list supplied by style.
+  if (mac && groups["style"] && groups["personal_style"]) {
+    auto personal = groups["personal_style"];
+    if (personal["candidate_list_layout"] || personal["text_orientation"] || personal["fullscreen"]) {
+      for (auto key : {"candidate_list_layout", "text_orientation", "fullscreen"})
+        if (!personal[key] && groups["style"][key]) personal[key] = groups["style"][key];
+    }
+  }
   for (auto item : groups) {
     auto prefix = item.first.Scalar() + "/";
     if (prefix.rfind("preset_color_schemes/", 0) != 0) prefix = "platform/" + os + "/" + prefix;
     for (auto field : legacy::style(item.second, mac)) {
       auto key = prefix + field.first.Scalar();
-      if (key == "platform/macos/style/vertical_width_percent")
+      if (key == "platform/macos/style/vertical_width_percent") {
         key = "platform/macos/personal_style/vertical_width_percent";
+        if (patch[key].IsDefined()) continue;
+      }
       patch[key] = field.second;
     }
   }
