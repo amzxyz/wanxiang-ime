@@ -689,12 +689,16 @@ object ImeWebEditorBridgeServer {
                     val thumbnailSvg = body["thumbnailSvg"]?.jsonPrimitive?.contentOrNull
                     val iconsObj = body["icons"]?.jsonObject ?: kotlinx.serialization.json.JsonObject(emptyMap())
                     // Save new binary files from base64 data URIs in the payload
-                    val fileUploads = body["_uploads"]?.jsonObject
-                    if (fileUploads != null) {
+                    // Decode everything first so a bad image leaves no partial upload behind.
+                    val fileUploads = body["_uploads"]?.jsonObject.orEmpty().mapValues { (slotKey, fileValue) ->
+                        fileValue.jsonPrimitive.contentOrNull?.let(::parseBase64DataUri)
+                            ?: throw IllegalArgumentException("invalid image for slot: $slotKey")
+                    }
+                    val uploadedRefs = mutableMapOf<String, String>()
+                    if (fileUploads.isNotEmpty()) {
                         val pngDir = IconThemeManager.pngDirForTheme(name)
-                        fileUploads.forEach { (slotKey, fileValue) ->
-                            val base64 = fileValue.jsonPrimitive.contentOrNull ?: return@forEach
-                            val (mime, data) = parseBase64DataUri(base64) ?: return@forEach
+                        fileUploads.forEach { (slotKey, upload) ->
+                            val (mime, data) = upload
                             val ext = when {
                                 mime.contains("png") -> "png"
                                 mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
@@ -712,9 +716,13 @@ object ImeWebEditorBridgeServer {
                             val target = java.io.File(pngDir, fileName)
                             pngDir.mkdirs()
                             target.writeBytes(data)
+                            uploadedRefs[slotKey] =
+                                "${ButtonIconFile.PREFIX}${ButtonIconFile.DIR}/${pngDir.name}/$fileName"
                         }
                     }
-                    val icons = iconsObj.mapValues { (_, v) -> v.jsonPrimitive.contentOrNull ?: "" }
+                    // The editor still sends the data URI in the icon map. Icons only load from a
+                    // file reference, and saveTheme() deletes files that no theme refers to.
+                    val icons = (iconsObj.mapValues { (_, v) -> v.jsonPrimitive.contentOrNull ?: "" } + uploadedRefs)
                         .filterValues { it.isNotBlank() }
                     val theme = IconTheme(
                         name = name,
