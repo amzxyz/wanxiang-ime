@@ -185,7 +185,10 @@ enum RimePreferences {
         return readSetting(schema: schema, group: String(cString: key), session: session)
       }
     guard result.count == groups.size else { return nil }
-    let priority = ["input_types", "page_size", "aux_types", "fuzzy_types"]
+    let priority = [
+      "input_types", "page_size", "aux_input", "aux_types", "direct_aux_mode",
+      "enable_aux_yield", "fuzzy_types"
+    ]
     return result.enumerated().sorted { lhs, rhs in
       let left = priority.firstIndex(of: lhs.element.id) ?? priority.count
       let right = priority.firstIndex(of: rhs.element.id) ?? priority.count

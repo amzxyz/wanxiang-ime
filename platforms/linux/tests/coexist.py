@@ -198,7 +198,19 @@ def runtime_settings(bus, context, menus, process):
     assert original["enable_correction"][2] == 0
     assert original["page_size"][2] == 1
     assert original["fuzzy_types"][2] == 2
-    assert original["direct_aux_mode"][3]
+    apply("aux_input", ["off"])
+    assert not {"aux_types", "direct_aux_mode", "enable_aux_yield"} & read().keys()
+    apply("aux_input", ["aux_direct"])
+    direct = read()
+    assert direct["direct_aux_mode"][3]
+    assert selected(direct["direct_aux_mode"]) == ["word"]
+    assert "enable_aux_yield" in direct
+    apply("aux_input", ["aux_indirect"])
+    indirect = read()
+    assert "direct_aux_mode" not in indirect and "enable_aux_yield" in indirect
+    assert not {"aux_table", "aux_mode", "english_prism"} & indirect.keys()
+    assert selected(indirect["aux_types"]) == selected(direct["aux_types"])
+    apply("aux_input", ["aux_direct"])
 
     apply("enable_correction", ["true"])
     apply("enable_correction", selected(original["enable_correction"]))
@@ -219,7 +231,8 @@ def runtime_settings(bus, context, menus, process):
         assert error.get_dbus_name() == "org.fcitx.Fcitx.WanxiangIme1.Rejected"
     else:
         raise AssertionError("The fixed setting was accepted")
-    assert selected(read()["direct_aux_mode"]) == selected(original["direct_aux_mode"])
+    assert selected(read()["direct_aux_mode"]) == ["word"]
+    apply("aux_input", selected(original["aux_input"]))
     apply("page_size", selected(original["page_size"]))
     print("Runtime settings: boolean, single, multiple, fixed and live candidate count", flush=True)
 
@@ -372,7 +385,7 @@ def desktop_settings(bus, process, data, check_english, packaged):
         assert incoming.exists() and not local.exists() and original.read_bytes() == raw
         assert imported.exists() == (op != "delete")
         patch = custom.read_text()
-        assert "runtime_settings/direct_aux_mode/fixed: off" in patch
+        assert "runtime_settings/direct_aux_mode/fixed: word" in patch
         assert ("build/$aux_code/source" in patch) == (op == "import")
         assert (table.read_bytes() != baseline) == (op == "import")
     print("Auxiliary source: patch, table rebuild and original table restoration: OK", flush=True)
@@ -414,7 +427,7 @@ def check(prefix, addon_dir, root, log, standalone, panel):
     data_root = root / "data/fcitx5"
     wanxiang_data = data_root / "wanxiang"
     wanxiang_data.mkdir(parents=True)
-    patch = "patch:\n  runtime_settings/direct_aux_mode/fixed: off\n"
+    patch = "patch:\n  runtime_settings/direct_aux_mode/fixed: word\n"
     if panel:
         # Exercise the real auxiliary menu independently of the user's emoji and tips settings.
         (wanxiang_data / "ci_panel.tsv").write_text("a\tCI-A\na\tCI-B\n", encoding="utf-8")

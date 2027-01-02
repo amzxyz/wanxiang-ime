@@ -87,6 +87,14 @@ class SchemeSettingsListTest {
         assertEquals(listOf("custom"), listOf(setting).inSchemeDisplayOrder().map { it.group })
     }
 
+    @Test fun auxiliaryControlsFollowTheirSelectorWhenVisible() {
+        val keys = listOf("aux_input", "aux_types", "direct_aux_mode", "enable_aux_yield")
+        val controls = keys.reversed().map { setting.copy(target = setting.target.copy(group = it)) }
+        assertEquals(keys, controls.inSchemeDisplayOrder().map { it.group })
+        val hidden = controls.filterNot { it.group == "direct_aux_mode" }
+        assertEquals(keys - "direct_aux_mode", hidden.inSchemeDisplayOrder().map { it.group })
+    }
+
     @Test fun multipleSelectionPreservesDeclaredOrderAndAllowsEmptyList() {
         assertEquals(listOf("z", "a"), setting.selectedValues(booleanArrayOf(true, true, false)))
         assertEquals(listOf("a", "b"), setting.selectedValues(booleanArrayOf(false, true, true)))
