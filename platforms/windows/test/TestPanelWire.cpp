@@ -49,6 +49,16 @@ int main() {
   static_assert(panel::AuxiliaryPoints(18) == 12);
   static_assert(panel::AuxiliaryPoints(22) == 15);
   static_assert(panel::AuxiliaryPoints(6) <= 6);
+  const auto line = panel::CandidateLineHeight(13 * 4.f / 3.f);
+  assert(line == 21);
+  const auto horizontal = panel::PreviewRows(1, line, 15, 8, 5, true);
+  assert(horizontal.firstTop == 3 && horizontal.height == 37 && horizontal.highlightHeight == 31);
+  const auto column = panel::PreviewRows(5, line, 16, 10, 6, false);
+  assert(column.firstTop == 4 && column.pitch == 37);
+  assert(column.height - column.firstTop - 4 * column.pitch - column.highlightHeight == 4);
+  const auto tight = panel::PreviewRows(1, line, 0, 0, 5, false);
+  assert(tight.firstTop == 3 && tight.height == tight.highlightHeight + 3);
+  assert(panel::PreviewRows(1, line, 0, 0, 5, true).firstTop == 0);
   constexpr auto narrow = panel::CompactHeader(21, 23, 34, 5, false);
   static_assert(narrow.height == 34 && narrow.codeTop == 6 && narrow.capsuleTop == 5);
   for (int dpi : {96, 120, 144, 168, 192, 288}) {

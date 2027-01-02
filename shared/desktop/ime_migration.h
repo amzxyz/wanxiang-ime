@@ -51,7 +51,7 @@ inline YAML::Node style(const YAML::Node& input, bool mac) {
   }
   auto rename = [&](const char* from, const char* to) {
     auto value = take(from);
-    if (value) fields[to] = value;
+    if (value && !fields[to]) fields[to] = value;
   };
   rename("layout/border", "layout/border_width");
   rename("layout/hilited_corner_radius", "layout/round_corner");
@@ -82,6 +82,16 @@ inline bool flatStyle(const std::string& key) {
   return key.find("font_") != std::string::npos;
 }
 
+inline YAML::Node normalizedStyle(const YAML::Node& edits, bool mac) {
+  YAML::Node normalized(YAML::NodeType::Map);
+  for (auto field : style(edits, mac)) {
+    auto key = field.first.Scalar();
+    if (key.rfind("layout/", 0) == 0) normalized["layout"][key.substr(7)] = field.second;
+    else normalized[key] = field.second;
+  }
+  return normalized;
+}
+
 inline void theme(YAML::Node node, bool mac) {
   if (!node.IsMap()) return;
   YAML::Node edits(YAML::NodeType::Map);
@@ -91,13 +101,7 @@ inline void theme(YAML::Node node, bool mac) {
   if (node["style"].IsMap())
     for (auto field : node["style"]) edits[field.first.Scalar()] = field.second;
   if (!edits.size()) return;
-  YAML::Node normalized(YAML::NodeType::Map);
-  for (auto field : style(edits, mac)) {
-    auto key = field.first.Scalar();
-    if (key.rfind("layout/", 0) == 0) normalized["layout"][key.substr(7)] = field.second;
-    else normalized[key] = field.second;
-  }
-  node["style"] = normalized;
+  node["style"] = normalizedStyle(edits, mac);
 }
 }  // namespace legacy
 

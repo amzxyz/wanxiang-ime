@@ -1,4 +1,5 @@
 #include "Layout.h"
+#include <PanelGeometry.h>
 using namespace weasel;
 
 Layout::Layout(const UIStyle& style,
@@ -41,12 +42,8 @@ Layout::Layout(const UIStyle& style,
     _style.shadow_offset_x = (int)(_style.shadow_offset_x * scale);
     _style.shadow_offset_y = (int)(_style.shadow_offset_y * scale);
   }
-  real_margin_x = ((abs(_style.margin_x) > _style.hilite_padding_x)
-                       ? abs(_style.margin_x)
-                       : _style.hilite_padding_x);
-  real_margin_y = ((abs(_style.margin_y) > _style.hilite_padding_y)
-                       ? abs(_style.margin_y)
-                       : _style.hilite_padding_y);
+  real_margin_x = panel::CandidateMargin(_style.margin_x, _style.hilite_padding_x);
+  real_margin_y = panel::CandidateMargin(_style.margin_y, _style.hilite_padding_y);
   offsetX = offsetY = 0;
   if (_style.shadow_radius != 0) {
     offsetX = abs(_style.shadow_offset_x) + _style.shadow_radius * 2;

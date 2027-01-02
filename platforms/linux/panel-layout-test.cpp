@@ -83,6 +83,73 @@ void checkInlinePlacement() {
     }
 }
 
+void checkPanelPreedit() {
+    for (double scale : {1., 1.25, 2.}) {
+        auto m = preview({});
+        const auto normal = render(m, 840, scale);
+        checkFrame(normal);
+        const auto code = normal.code;
+        check(code.x >= 10 && code.y >= 4 && code.w > 0 && normal.strip.y >= 4 &&
+              code.x + code.w + 6 <= normal.strip.x, "preedit inside auxiliary capsule");
+        check(!normal.hit(code.x + code.w / 2, code.y + code.h / 2),
+              "preedit intercepted as an auxiliary choice");
+        m.style.tail = true;
+        auto tail = render(m, 840, scale);
+        checkFrame(tail);
+        check(tail.code.x == code.x && tail.strip.x > normal.strip.x &&
+              tail.strip.x + tail.strip.w < tail.body.w, "tail alignment moved the code");
+        m.aux.clear();
+        auto plain = render(m, 840, scale);
+        checkFrame(plain);
+        check(!plain.strip.w && plain.code.x == code.x && plain.height == normal.height,
+              "empty auxiliary capsule changed panel height");
+        m.code.assign(96, 'a');
+        m.tips = "无效日期";
+        m.caret = m.code.size();
+        auto longCode = render(m, 480, scale);
+        checkFrame(longCode);
+        check(longCode.code.x + longCode.code.w < longCode.strip.x && longCode.width <= 480,
+              "long code overlaps a tip");
+    }
+}
+
+void checkThemeDetails() {
+    auto m = preview({});
+    auto &appearance = m.style.appearance;
+    appearance.palette = Palette{0xffffff, 0, 0, 0, 0, 0, 0,
+                                 0xffeeeeee, 0xffee0011, 0, 0xff0022ff};
+    const auto pixel = [](const Frame &f, int x, int y) {
+        auto *surface = f.image.get();
+        cairo_surface_flush(surface);
+        auto *row = cairo_image_surface_get_data(surface) + y * cairo_image_surface_get_stride(surface);
+        return reinterpret_cast<const uint32_t *>(row)[x];
+    };
+    for (bool joined : {false, true}) {
+        if (!joined) { m.code.clear(); m.aux.clear(); }
+        else m = preview(m.style);
+        appearance.borderWidth = 1;
+        appearance.palette->mark = 0;
+        auto plain = render(m, 840, 1);
+        const int x = plain.body.w / 2, bottom = plain.body.y + plain.body.h - 1;
+        const auto first = std::find_if(plain.targets.begin(), plain.targets.end(), [](const auto &target) {
+            return target.command.action == RIME_PANEL_SELECT_MAIN;
+        });
+        check(first != plain.targets.end(), "missing first candidate");
+        const int y = first->rect.y + first->rect.h / 2;
+        check(pixel(plain, x, bottom) == 0xffee0011 && pixel(plain, x, bottom - 1) != 0xffee0011,
+              "one-pixel panel border");
+        check(pixel(plain, 5, y) == 0xff0022ff, "selected candidate outline");
+        check(pixel(plain, 9, y) == 0xffeeeeee, "unexpected selection mark");
+        appearance.palette->mark = 0xff008833;
+        auto marked = render(m, 840, 1);
+        check(pixel(marked, 9, y) == 0xff008833, "selection mark ignored");
+        appearance.borderWidth = 0;
+        auto borderless = render(m, 840, 1);
+        check(pixel(borderless, x, bottom) != 0xffee0011 && pixel(borderless, 5, y) != 0xff0022ff,
+              "border_width zero still draws an outline");
+    }
+}
+
 void checkFonts() {
     check(!defaultFontFamily().empty(), "empty automatic font");
     auto m = preview({});
@@ -120,6 +187,8 @@ void checkFonts() {
 
 int main() {
     checkFonts();
+    checkThemeDetails();
+    checkPanelPreedit();
     checkInlinePlacement();
     for (int theme = 0; theme < 6; ++theme) {
         for (int scale : {1, 2}) {

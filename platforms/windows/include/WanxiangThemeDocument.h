@@ -111,13 +111,20 @@ inline void CopyStyle(YAML::Node target, const YAML::Node& source) {
 inline void ReadStyle(YAML::Node result, const YAML::Node& source) {
   CopyStyle(result, Member(source, "style"));
   if (!source.IsMap()) return;
+  const auto layout = Member(source, "style/layout");
+  if (layout.IsDefined()) {
+    YAML::Node group(YAML::NodeType::Map);
+    group["layout"] = layout;
+    CopyStyle(result, group);
+  }
   for (const auto& item : source) {
     if (!item.first.IsScalar()) continue;
     const auto path = item.first.Scalar();
     if (path.rfind("style/layout/", 0) == 0 && path.size() > 13) {
       if (!Member(result, "layout").IsMap()) result["layout"] = YAML::Node(YAML::NodeType::Map);
       result["layout"][path.substr(13)] = YAML::Clone(item.second);
-    } else if (path.rfind("style/", 0) == 0 && path.find('/', 6) == std::string::npos) {
+    } else if (path != "style/layout" && path.rfind("style/", 0) == 0 &&
+               path.find('/', 6) == std::string::npos) {
       result[path.substr(6)] = YAML::Clone(item.second);
     }
   }
@@ -153,6 +160,19 @@ inline ImportedTheme Import(const std::string& bytes) {
         path.find('/', prefix.size()) == std::string::npos)
       add(path.substr(prefix.size()), item.second);
   }
+  // A Rime patch can define a preset one field at a time. Apply these
+  // after the whole-theme maps so their order in the YAML is irrelevant.
+  for (const auto& item : source) {
+    if (!item.first.IsScalar()) continue;
+    const auto path = item.first.Scalar();
+    if (path.rfind(prefix, 0) != 0) continue;
+    const auto slash = path.find('/', prefix.size());
+    if (slash == std::string::npos) continue;
+    const auto id = path.substr(prefix.size(), slash - prefix.size());
+    const auto field = path.substr(slash + 1);
+    if (!ValidId(id) || field.empty()) throw std::runtime_error("Invalid theme path");
+    candidates[id][field] = YAML::Clone(item.second);
+  }
   if (candidates.empty() && ContainsColors(source)) {
     result.theme = YAML::Clone(source);
     const auto id = Member(source, "id");
@@ -168,7 +188,8 @@ inline ImportedTheme Import(const std::string& bytes) {
         if (id != "style" && ContainsColors(item.second)) add(id, item.second);
       }
     }
-    if (candidates.size() != 1) throw std::runtime_error("Paste exactly one theme");
+    if (candidates.size() != 1 || !ContainsColors(candidates.begin()->second))
+      throw std::runtime_error("Paste exactly one theme");
     result.id = candidates.begin()->first;
     result.theme = YAML::Clone(candidates.begin()->second);
   }

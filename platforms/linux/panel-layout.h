@@ -16,13 +16,16 @@ inline constexpr int MinFontSize = 14, DefaultFontSize = 20, MaxFontSize = 28;
 const std::string &defaultFontFamily();
 
 struct Palette {
-    int bg, ink, muted, selected, activeInk, activeMuted, accent;
+    int bg, ink, muted, activeInk, activeMuted, label, activeLabel;
+    uint32_t selected, border, mark, activeBorder; // ARGB, including transparent strokes.
+    int accent() const { return mark >> 24 ? int(mark & 0xffffff) : ink; }
 };
 
 struct Appearance {
     std::optional<Palette> palette;
     int label = 0, comment = 0;
-    int radius = 11, highlightRadius = 7;
+    int radius = 11, highlightRadius = 7, borderWidth = 1;
+    std::string markText;
     int verticalWidthPercent = 100;
 };
 
@@ -88,7 +91,7 @@ struct Frame {
     std::shared_ptr<cairo_surface_t> image;
     int width = 0, height = 0;
     int bandHeight = 0;
-    Rect strip{}, body{};
+    Rect code{}, strip{}, body{};
     std::vector<Target> targets;
     std::optional<Command> hit(int x, int y) const;
     Rect place(const Bounds &work, const Bounds &caret, std::optional<int> inlineStart,

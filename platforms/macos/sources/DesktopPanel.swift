@@ -89,7 +89,7 @@ final class PanelSurface: NSView {
     layer?.masksToBounds = joined
     layer?.backgroundColor = joined && theme.backgroundColor.alphaComponent == 1 ? theme.backgroundColor.cgColor : nil
     layer?.borderColor = theme.borderColor?.cgColor
-    layer?.borderWidth = joined && theme.borderColor != nil ? 1 / max(1, window?.backingScaleFactor ?? 1) : 0
+    layer?.borderWidth = joined && theme.borderColor != nil ? theme.borderLineWidth : 0
   }
 }
 
@@ -437,7 +437,7 @@ final class PanelAccessory: NSView {
         b.attributedTitle = selected
         focusPill = b.frame.insetBy(dx: 1, dy: attached ? 2 : 6)
         focusFill = theme.highlightedBackColor ?? .selectedTextBackgroundColor
-        focusMark = theme.selectionMark
+        focusMark = theme.selectionAccent
       } else {
         b.attributedTitle = title
       }

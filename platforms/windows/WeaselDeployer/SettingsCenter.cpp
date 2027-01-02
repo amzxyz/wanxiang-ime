@@ -3687,13 +3687,13 @@ class SettingsCenter {
       y += 38;
       HWND preview = Button(page_hwnd_, L"", ButtonKind::Preview, [] {}, Page::Theme, active);
       SetWindowLongPtrW(preview, GWL_STYLE, GetWindowLongPtrW(preview, GWL_STYLE) & ~WS_TABSTOP);
-      const int height = preview_vertical_ ? 288 : 120;
+      const int height = preview_vertical_ ? 260 : 96;
       Add(preview, kMargin, y, width, height);
       y += height + 14;
     }
     const int cols = vertical ? (width >= 660 ? 3 : width >= 424 ? 2 : 1)
                               : (width >= 900 ? 3 : width >= 560 ? 2 : 1);
-    const int cardHeight = vertical ? 245 : 126;
+    const int cardHeight = vertical ? 232 : 116;
     const int card_width = (width - (cols - 1) * 12) / cols;
     for (bool custom : {true, false}) {
       Label(custom ? L"自定义主题" : L"预设主题", kMargin, y, width, 24, false, true);

@@ -216,7 +216,15 @@ final class ExpandedCandidates: NSView {
         let radius = palette.hilitedCornerRadius
         NSBezierPath(roundedRect: cell, xRadius: radius, yRadius: radius).fill()
       }
-      if i == selected {
+      if i == selected, let edge = palette.highlightedBorderColor, palette.borderLineWidth > 0 {
+        let inset = palette.borderLineWidth / 2
+        let radius = max(0, palette.hilitedCornerRadius - inset)
+        let outline = NSBezierPath(roundedRect: cell.insetBy(dx: inset, dy: inset), xRadius: radius, yRadius: radius)
+        outline.lineWidth = palette.borderLineWidth
+        edge.setStroke()
+        outline.stroke()
+      }
+      if i == selected && palette.selectionMark.alphaComponent > 0 {
         palette.selectionMark.setFill()
         NSBezierPath(roundedRect: NSRect(x: cell.minX + 3, y: cell.midY - 9, width: 3, height: 18),
                      xRadius: 1.5, yRadius: 1.5).fill()

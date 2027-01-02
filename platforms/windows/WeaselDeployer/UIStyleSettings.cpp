@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <WanxiangThemePersistence.h>
 #include "../../../shared/desktop/ime_config.h"
+#include "../../../shared/desktop/ime_migration.h"
 
 UIStyleSettings::UIStyleSettings() {
   api_ = (RimeLeversApi*)rime_get_api()->find_module("levers")->get_api();
@@ -675,7 +676,9 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
   if (!info || !error) return false;
   try {
     using weasel::theme::Member;
-    const auto imported = weasel::theme::Import(code);
+    auto imported = weasel::theme::Import(code);
+    // Use the same layout aliases as migration from weasel.custom.yaml.
+    imported.style = wanxiang::ime::legacy::normalizedStyle(imported.style, false);
     ColorSchemeInfo metadata;
     metadata.color_scheme_id = imported.id;
     auto metadata_value = [&](const char* key) {

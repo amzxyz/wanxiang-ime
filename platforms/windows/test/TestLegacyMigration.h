@@ -14,7 +14,8 @@ inline void TestLegacyMigration(const std::filesystem::path& root) {
   style/horizontal: true
   style/layout/type: vertical
   style/fullscreen: true
-  style/layout/border: 0
+  style/layout/border: 1
+  style/layout/border_width: 0
   style/layout/hilite_padding: 4
   style/layout/hilite_padding_y: 7
   preset_color_schemes/local:

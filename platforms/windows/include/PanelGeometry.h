@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace weasel::panel {
@@ -9,6 +10,30 @@ namespace weasel::panel {
 // Device-independent point sizes. Both measurement and rendering use this face.
 constexpr int AuxiliaryPoints(int main) {
   return (std::min)(main, (std::max)(8, (main * 2 + 1) / 3));
+}
+
+// The horizontal layout uses a stable line box regardless of fallback glyphs.
+inline int CandidateLineHeight(float em) {
+  return static_cast<int>(std::ceil(em * 1.2f));
+}
+
+// Margins run from the text line to the panel edge. The highlight expands
+// into that margin. Only a divider needs additional clearance.
+inline int CandidateMargin(int margin, int padding, int clearance = 0) {
+  return (std::max)(std::abs(margin), padding + clearance);
+}
+
+struct CandidateRows {
+  int firstTop, pitch, highlightHeight, height;
+};
+
+inline CandidateRows PreviewRows(int count, int line, int spacing,
+                                 int margin, int padding, bool embedded) {
+  const int top = CandidateMargin(margin, padding, embedded ? 0 : 3);
+  const int bottom = CandidateMargin(margin, padding);
+  const int pitch = line + (std::max)(spacing, padding * 2);
+  return {top - padding, pitch, line + 2 * padding,
+          top + line + (count - 1) * pitch + bottom};
 }
 
 // A non-inline composition and its capsule share one band. Measure both

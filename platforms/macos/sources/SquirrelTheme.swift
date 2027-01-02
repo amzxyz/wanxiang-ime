@@ -38,13 +38,18 @@ final class SquirrelTheme {
   var preeditBackgroundColor: NSColor?
   var candidateBackColor: NSColor?
   var borderColor: NSColor?
+  private(set) var borderLineWidth: CGFloat = 1
+  private(set) var highlightedBorderColor: NSColor?
   private(set) var selectionMark: NSColor = .controlAccentColor
+  var selectionAccent: NSColor {
+    selectionMark.alphaComponent > 0 ? selectionMark : (accentCommentTextColor ?? candidateTextColor)
+  }
   private(set) var capsuleBack: NSColor?
   private(set) var capsuleText: NSColor?
   private(set) var capsuleMark: NSColor?
   private(set) lazy var capsule = CapsulePalette(
     background: backgroundColor, selection: highlightedBackColor ?? backgroundColor,
-    text: textColor, candidate: candidateTextColor, accent: selectionMark,
+    text: textColor, candidate: candidateTextColor, accent: selectionAccent,
     backOverride: capsuleBack, textOverride: capsuleText, markOverride: capsuleMark)
 
   private var textColor: NSColor = .secondaryLabelColor
@@ -246,7 +251,7 @@ final class SquirrelTheme {
   } else {
     NSSize(width: borderWidth + cornerRadius, height: borderHeight + cornerRadius)
   }
-  private(set) lazy var borderLineWidth: CGFloat = min(borderHeight, borderWidth)
+  private(set) lazy var highlightInset: CGFloat = min(borderHeight, borderWidth)
   private(set) var candidateFormat: String {
     get {
       _candidateFormat
@@ -332,6 +337,9 @@ final class SquirrelTheme {
     surroundingExtraExpansion ?= read("style/surrounding_extra_expansion", config.getDouble)
     borderHeight ?= read("style/layout/margin_y", config.getDouble)
     borderWidth ?= read("style/layout/margin_x", config.getDouble)
+    if let width = read("style/layout/border_width", config.getDouble), width.isFinite {
+      borderLineWidth = min(32, max(0, width))
+    }
     linespace ?= read("style/line_spacing", config.getDouble)
     preeditLinespace ?= read("style/spacing", config.getDouble)
     baseOffset ?= read("style/base_offset", config.getDouble)
@@ -356,8 +364,8 @@ final class SquirrelTheme {
         highlightedBackColor = config.getColor("\(prefix)/hilited_candidate_back_color", inSpace: colorSpace) ?? highlightedPreeditColor
         preeditBackgroundColor = config.getColor("\(prefix)/preedit_back_color", inSpace: colorSpace)
         candidateBackColor = config.getColor("\(prefix)/candidate_back_color", inSpace: colorSpace)
-        selectionMark = config.getColor("\(prefix)/hilited_mark_color", inSpace: colorSpace)
-          ?? config.getColor("\(prefix)/accent_text_color", inSpace: colorSpace) ?? .controlAccentColor
+        selectionMark = config.getColor("\(prefix)/hilited_mark_color", inSpace: colorSpace) ?? .clear
+        highlightedBorderColor = config.getColor("\(prefix)/hilited_candidate_border_color", inSpace: colorSpace)
         capsuleBack = config.getColor("\(prefix)/auxiliary_back_color", inSpace: colorSpace)
         capsuleText = config.getColor("\(prefix)/auxiliary_text_color", inSpace: colorSpace)
         capsuleMark = config.getColor("\(prefix)/auxiliary_mark_color", inSpace: colorSpace)

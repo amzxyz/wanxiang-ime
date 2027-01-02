@@ -753,7 +753,7 @@ CandidateLineMetrics D2D::GetCandidateLineMetrics(const PtTextFormat& format) {
     return {};
   // Keep ordinary single-line rows independent of the particular glyphs
   // and fallback fonts encountered. The font size already includes DPI.
-  const int height = static_cast<int>(std::ceil(format->GetFontSize() * 1.2f));
+  const int height = panel::CandidateLineHeight(format->GetFontSize());
   const int baseline = static_cast<int>(std::lround(height * 0.8f));
   return {baseline, height - baseline};
 }

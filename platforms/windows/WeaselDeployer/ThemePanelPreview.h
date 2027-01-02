@@ -1,6 +1,7 @@
 #pragma once
 #include "InlineFontPreview.h"
 #include <PanelPalette.h>
+#include <PanelGeometry.h>
 #include <PanelControlGlyph.h>
 #include <WanxiangBehavior.h>
 
@@ -41,24 +42,65 @@ class Gallery {
     const float em = (std::clamp)(s.font_point, 8, 200) * 4.f / 3.f;
     const float label = (std::clamp)(s.label_font_point, 0, 200) * 4.f / 3.f;
     const float comment = (std::clamp)(s.comment_font_point, 0, 200) * 4.f / 3.f;
-    const float aux = (std::clamp)(em * .78f, 14.f, 21.f);
-    const float pad = (std::clamp)(static_cast<float>(s.margin_x), 6.f, 40.f);
-    const float gap = (std::clamp)(static_cast<float>(s.candidate_spacing), 4.f, 48.f);
-    const float textHeight = (std::max)({em, label, comment}) * 1.4f;
-    const float row = textHeight + (vertical ? gap : 16.f);
-    const float header = embedded ? (std::max)(28.f, aux * 1.6f)
-                                  : (std::max)(23.f, aux * 1.4f + 4.f);
-    const float capTop = embedded ? 0.f : (std::max)(5.f, (34.f - header) * .5f);
-    const float code = 2.4f * aux;
+    const auto format = [&](const std::wstring& face, float size) {
+      const auto& family = face.empty() ? s.font_face : face;
+      auto& fmt = fonts_[{family, size}];
+      if (!fmt) {
+        fmt = font_preview::Format(write_.Get(), family, size);
+        if (fmt) fmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+      }
+      return fmt.Get();
+    };
+    const auto measure = [&](const std::wstring& value, const std::wstring& face, float size) {
+      DWRITE_TEXT_METRICS metrics{};
+      ComPtr<IDWriteTextLayout> layout;
+      if (size > 0) {
+        auto* fmt = format(face, size);
+        if (fmt && SUCCEEDED(write_->CreateTextLayout(value.c_str(), static_cast<UINT32>(value.size()),
+            fmt, 16384.f, 16384.f, layout.GetAddressOf())))
+          layout->GetMetrics(&metrics);
+      }
+      return metrics;
+    };
+    const float aux = panel::AuxiliaryPoints((std::clamp)(s.font_point, 8, 200)) * 4.f / 3.f;
+    const int px = (std::max)(0, s.hilite_padding_x);
+    const int py = (std::max)(0, s.hilite_padding_y);
+    const float pad = static_cast<float>(panel::CandidateMargin(s.margin_x, px));
+    const float gap = static_cast<float>((std::max)(s.candidate_spacing, 2 * px));
+    // Match the popup's stable single-line horizontal box. A vertical list
+    // uses the natural DirectWrite metrics (or the configured line height).
+    const float largest = (std::max)({em, label, comment});
+    int lineHeight = panel::CandidateLineHeight(largest);
+    if (vertical) {
+      const float natural = s.linespacing && s.baseline ? largest * s.linespacing / 100.f
+          : (std::max)({measure(L"手", s.font_face, em).height,
+                        measure(L"1", s.label_font_face, label).height,
+                        measure(L"shǒu", s.comment_font_face, comment).height});
+      if (natural > 0) lineHeight = static_cast<int>(std::ceil(natural));
+    }
+    const auto rows = panel::PreviewRows(vertical ? count : 1, lineHeight,
+        s.candidate_spacing, s.margin_y, py, embedded);
+    const float row = static_cast<float>(rows.highlightHeight);
+    const int capHeight = (std::max)(embedded ? 28 : 23,
+        panel::CandidateLineHeight(aux) + (embedded ? 6 : 4));
+    const auto band = panel::CompactHeader(panel::CandidateLineHeight(em), capHeight, 34, 5, false);
+    const float header = static_cast<float>(capHeight);
+    const float capTop = embedded ? 0.f : static_cast<float>(band.capsuleTop);
+    const float code = 2.4f * em;
+    const bool marked = (s.hilited_mark_color & 0xff000000u) != 0;
+    const float markWidth = marked && !s.mark_text.empty()
+        ? std::ceil(measure(s.mark_text, s.font_face, em).widthIncludingTrailingWhitespace) : 0.f;
     const float capsule = 8.6f * aux;
     const float tools = vertical ? 42.f : (large ? 140.f : 108.f);
     const float readingWidth = large || vertical ? comment * 3.f : 0.f;
-    const float cell = label * 1.25f + em + readingWidth + gap + 9.f;
-    const float list = vertical ? (std::max)(static_cast<float>(s.min_width), cell + pad * 2)
-                                : count * cell + pad * 2;
-    const float w = (std::max)(code + capsule + 5.f, list + tools);
-    const float y = header + (embedded ? 4.f : 2 * capTop + 1.f);
-    const float h = y + (vertical ? count : 1) * row + 6.f;
+    const float number = label * 1.4f;
+    const float space = static_cast<float>(s.hilite_spacing);
+    const float cell = number + em + 4.f + readingWidth + (readingWidth ? 2 : 1) * space;
+    const float list = (vertical ? cell : count * cell + (count - 1) * gap)
+                       + pad * 2 + markWidth;
+    const float w = (std::max)({code + capsule + 5.f, list + tools, static_cast<float>(s.min_width)});
+    const float y = embedded ? header + 4.f : static_cast<float>(band.height);
+    const float h = y + rows.height;
     const float width = static_cast<float>(rect.right - rect.left);
     const float height = static_cast<float>(rect.bottom - rect.top);
     const float scale = (std::min)({width / w, height / h, dpi / 96.f * (large ? 1.08f : 1.f)});
@@ -82,22 +124,25 @@ class Gallery {
     const auto text = [&](const std::wstring& value, float x, float top, float dx, float dy,
                           const std::wstring& face, float size, uint32_t c) {
       if (size <= 0 || dx <= 0 || value.empty()) return;
-      const auto& family = face.empty() ? s.font_face : face;
-      auto& fmt = fonts_[{family, size}];
-      if (!fmt) {
-        fmt = font_preview::Format(write_.Get(), family, size);
-        if (fmt) fmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-      }
-      if (fmt) rt->DrawText(value.c_str(), static_cast<UINT32>(value.size()), fmt.Get(),
+      auto* fmt = format(face, size);
+      if (fmt) rt->DrawText(value.c_str(), static_cast<UINT32>(value.size()), fmt,
           D2D1::RectF(x, top, x + dx, top + dy), paint(c),
           static_cast<D2D1_DRAW_TEXT_OPTIONS>(D2D1_DRAW_TEXT_OPTIONS_CLIP |
                                              D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT));
     };
-    const float radius = (std::max)(0.f, static_cast<float>(s.round_corner_ex));
-    const auto body = D2D1::RoundedRect(D2D1::RectF(.5f, embedded ? y : .5f, w-.5f, h-.5f),
-                                        radius, radius);
-    rt->FillRoundedRectangle(body, paint(s.back_color));
-    if (s.border > 0) rt->DrawRoundedRectangle(body, paint(s.border_color));
+    const auto box = [&](D2D1_RECT_F rect, float radius, uint32_t fill, uint32_t border) {
+      rt->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), paint(fill));
+      if (s.border <= 0 || !(border >> 24)) return;
+      const float stroke = (std::min)({static_cast<float>(s.border),
+          (rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2});
+      if (stroke <= 0) return;
+      const float inset = stroke / 2;
+      rect.left += inset; rect.top += inset; rect.right -= inset; rect.bottom -= inset;
+      radius = (std::max)(0.f, radius - inset);
+      rt->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), paint(border), stroke);
+    };
+    box(D2D1::RectF(0, embedded ? y : 0.f, w, h), static_cast<float>(s.round_corner_ex),
+        s.back_color, s.border_color);
     const auto colors = panel::CapsuleColors(s);
     const float start = s.auxiliary_end ? w - capsule - (embedded ? 0.f : 5.f) : code;
     const float capRadius = header / 2;
@@ -116,7 +161,7 @@ class Gallery {
       rt->FillRoundedRectangle(cap, brush.Get());
     }
     const uint32_t codeInk = embedded ? (0xff000000u | ink) : s.text_color;
-    text(L"ub", 0, capTop, code, header, s.font_face, aux, codeInk);
+    text(L"ub", 0, 0, code, embedded ? header : y, s.font_face, em, codeInk);
     if (embedded) line(code*.21f, header-3, code*.79f, header-3, codeInk);
     else line(10, y - 1, w - 10, y - 1, (s.candidate_text_color & 0xffffffu) | 0x20000000u);
     const float mid = capTop + header / 2;
@@ -131,34 +176,33 @@ class Gallery {
          L"Segoe UI Emoji", aux, colors.ink);
     const wchar_t* words[] = {L"手", L"收", L"首", L"受", L"守"};
     const wchar_t* readings[] = {L"shǒu", L"shōu", L"shǒu", L"shòu", L"shǒu"};
-    const float step = vertical ? w - tools : (w - tools) / count;
-    const float px = (std::clamp)(static_cast<float>(s.hilite_padding_x), 0.f, pad);
-    const float py = (std::clamp)(static_cast<float>(s.hilite_padding_y), 0.f, (row-textHeight)*.5f);
+    const float step = vertical ? w - tools - 2 * pad
+        : (w - tools - 2 * pad - markWidth + gap) / count;
     for (int i = 0; i < count; ++i) {
-      const float x = vertical ? 0 : i * step;
-      const float top = y + 3 + (vertical ? i * row : 0);
-      const float left = x + (vertical ? pad - px : 2.f);
-      const float right = x + step - (vertical ? pad - px : 2.f);
-      const float inset = (row-textHeight)*.5f - py;
-      const float corner = static_cast<float>(s.round_corner);
-      const auto box = D2D1::RoundedRect(D2D1::RectF(left, top+inset, right, top+row-inset),
-                                         corner, corner);
-      rt->FillRoundedRectangle(box, paint(i ? s.candidate_back_color : s.hilited_candidate_back_color));
-      if (!i && (s.hilited_mark_color & 0xff000000u)) {
-        if (s.mark_text.empty())
-          line(left+4, top+row*.21f, left+4, top+row*.79f, s.hilited_mark_color, 3.f);
-        else
-          text(s.mark_text, left, top, 10, row, s.font_face, aux, s.hilited_mark_color);
+      const float x = pad + (vertical ? 0.f : i * step + (i ? markWidth : 0.f));
+      const float top = y + rows.firstTop + (vertical ? i * rows.pitch : 0);
+      const float left = x - px;
+      const float right = x + step + px - (vertical ? 0.f : gap - (i ? 0.f : markWidth));
+      box(D2D1::RectF(left, top, right, top + row), static_cast<float>(s.round_corner),
+          i ? s.candidate_back_color : s.hilited_candidate_back_color,
+          i ? s.candidate_border_color : s.hilited_candidate_border_color);
+      if (!i && marked) {
+        if (s.mark_text.empty()) {
+          const float bar = (std::min)(row * .618f, static_cast<float>(lineHeight));
+          rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top + (row-bar)/2,
+              left + 3, top + (row+bar)/2), 1.5f, 1.5f), paint(s.hilited_mark_color));
+        } else {
+          text(s.mark_text, x, top, markWidth, row, s.font_face, em, s.hilited_mark_color);
+        }
       }
-      const float origin = left + 8;
-      const float number = label * 1.25f;
+      const float origin = x + (!i || vertical ? markWidth : 0.f);
       text(behavior::FormatLabel(s.label_text_format, std::to_wstring(i+1)),
            origin, top, number, row, s.label_font_face, label,
            i ? s.label_text_color : s.hilited_label_text_color);
-      text(words[i], origin + number, top, em+4, row, s.font_face, em,
+      text(words[i], origin + number + space, top, em+4, row, s.font_face, em,
            i ? s.candidate_text_color : s.hilited_candidate_text_color);
       if (large || vertical)
-        text(readings[i], right - readingWidth - 4, top, readingWidth, row,
+        text(readings[i], right - readingWidth - px, top, readingWidth, row,
              s.comment_font_face, comment, i ? s.comment_text_color : s.hilited_comment_text_color);
     }
     const float toolStep = vertical ? (std::min)(36.f, (h-y)/4) : tools/4;

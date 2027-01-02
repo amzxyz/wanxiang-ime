@@ -405,8 +405,8 @@ void WeaselPanel::_LayoutPanel(int available) {
     // Keep the original candidate padding below the shared baseline.
     // Replace the old preedit spacing, which can be taller than the band.
     const int shift = compact
-        ? bg.top + m_headerHeight + MAX(m_layout->real_margin_y,
-                                       DPI_SCALE(m_style.hilite_padding_y) + DPI_SCALE(3)) - original
+        ? bg.top + m_headerHeight + panel::CandidateMargin(
+              m_layout->real_margin_y, DPI_SCALE(m_style.hilite_padding_y), DPI_SCALE(3)) - original
         : shelf && m_candidateCount ? h + stripGap : MAX(0, rowBottom - original);
     if (shift) {
       for (int i = 0; i < m_candidateCount; ++i) {

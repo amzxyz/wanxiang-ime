@@ -24,6 +24,23 @@ void color(cairo_t *c, int rgb, double opacity = 1) {
                           (rgb & 255) / 255., opacity);
 }
 
+void argb(cairo_t *c, uint32_t value) {
+    color(c, value & 0xffffff, (value >> 24) / 255.);
+}
+
+void stroke(cairo_t *c, uint32_t value, int width) {
+    if (width > 0 && (value >> 24)) {
+        cairo_save(c);
+        if (width > 1) cairo_clip_preserve(c);
+        argb(c, value);
+        cairo_set_line_width(c, width == 1 ? 1 : 2 * width - 1);
+        cairo_stroke(c);
+        cairo_restore(c);
+    } else {
+        cairo_new_path(c);
+    }
+}
+
 void rounded(cairo_t *c, Rect a, double radius) {
     const double r = std::min({radius, (a.w - 1) / 2., (a.h - 1) / 2.});
     const double q = std::numbers::pi / 2;
@@ -59,7 +76,8 @@ void joinedOutline(cairo_t *c, const Frame &f, int radiusSetting) {
     cairo_close_path(c);
 }
 
-void background(cairo_t *c, const Frame &f, const Palette &p, int radius) {
+void background(cairo_t *c, const Frame &f, const Palette &p, const Appearance &style) {
+    const int radius = style.radius;
     const auto r = f.strip;
     const bool joined = r.h && f.body.h && f.body.y == r.h;
     if (joined) {
@@ -72,9 +90,7 @@ void background(cairo_t *c, const Frame &f, const Palette &p, int radius) {
         rounded(c, f.body, radius);
         color(c, p.bg);
         cairo_fill_preserve(c);
-        color(c, p.muted, .24);
-        cairo_set_line_width(c, 1);
-        cairo_stroke(c);
+        stroke(c, p.border, style.borderWidth);
     }
     if (!r.h) return;
     if (joined)
@@ -83,9 +99,14 @@ void background(cairo_t *c, const Frame &f, const Palette &p, int radius) {
         rounded(c, r, r.h / 2.);
     auto *gradient = cairo_pattern_create_linear(r.x, 0, r.x + r.w, 0);
     for (int stop : {0, 1}) {
-        const int rgb = stop ? p.bg : p.selected;
-        cairo_pattern_add_color_stop_rgb(gradient, stop, (rgb >> 16) / 255.,
-                                          (rgb >> 8 & 255) / 255., (rgb & 255) / 255.);
+        // Keep the unselected text readable even for a solid, dark selection.
+        const int rgb = stop ? p.bg : (p.selected & 0xffffff);
+        const auto channel = [&](int shift) {
+            const double base = (p.bg >> shift) & 255;
+            const double mix = ((p.selected >> 24) / 255.) * .22;
+            return (base + (((rgb >> shift) & 255) - base) * mix) / 255.;
+        };
+        cairo_pattern_add_color_stop_rgb(gradient, stop, channel(16), channel(8), channel(0));
     }
     cairo_set_source(c, gradient);
     cairo_pattern_destroy(gradient);
@@ -95,13 +116,13 @@ void background(cairo_t *c, const Frame &f, const Palette &p, int radius) {
         color(c, p.muted, .20);
         line(c, r.x + r.h / 2., r.h + .5, f.width - 10, r.h + .5, 1);
         joinedOutline(c, f, radius);
-        color(c, p.muted, .24);
+        stroke(c, p.border, style.borderWidth);
     } else {
         cairo_fill_preserve(c);
-        color(c, p.accent, .19);
+        color(c, p.accent(), .19);
+        cairo_set_line_width(c, 1);
+        cairo_stroke(c);
     }
-    cairo_set_line_width(c, 1);
-    cairo_stroke(c);
 }
 
 class Text {
@@ -240,23 +261,31 @@ Appearance loadAppearance(const std::string &directory, int index, bool preview)
         if (!theme.IsMap()) return {};
         const auto local = theme["style"];
         Appearance result;
-        auto colors = palettes[index];
         const auto format = theme["color_format"].as<std::string>("abgr");
-        auto read = [&](const char *key, int &rgb) {
+        const auto order = format == "argb" || format == "rgb" ? weasel::COLOR_ARGB :
+                           format == "rgba" ? weasel::COLOR_RGBA : weasel::COLOR_ABGR;
+        auto read = [&](const char *key, uint32_t fallback) {
             unsigned value = 0;
-            const auto order = format == "argb" || format == "rgb" ? weasel::COLOR_ARGB :
-                               format == "rgba" ? weasel::COLOR_RGBA : weasel::COLOR_ABGR;
-            if (weasel::ParseColorValue(theme[key].as<std::string>(""), order, &value))
-                rgb = weasel::ARGB2ABGR(value) & 0xffffff;
+            return weasel::ParseColorValue(theme[key].as<std::string>(""), order, &value)
+                ? weasel::ARGB2ABGR(value) : fallback;
         };
-        read("back_color", colors.bg);
-        read("text_color", colors.ink);
-        read("candidate_text_color", colors.ink);
-        read("comment_text_color", colors.muted);
-        read("hilited_candidate_back_color", colors.selected);
-        read("hilited_candidate_text_color", colors.activeInk);
-        read("hilited_comment_text_color", colors.activeMuted);
-        read("hilited_mark_color", colors.accent);
+        auto rgb = [&](const char *key, int fallback) {
+            return int(read(key, fallback) & 0xffffff);
+        };
+        // Resolve missing values from this theme, never from the last selected preset.
+        Palette colors{};
+        colors.bg = rgb("back_color", 0xffffff);
+        const int text = rgb("text_color", 0);
+        colors.ink = rgb("candidate_text_color", text);
+        colors.label = rgb("label_color", colors.ink);
+        colors.muted = rgb("comment_text_color", colors.label);
+        colors.selected = read("hilited_candidate_back_color", read("hilited_back_color", 0xff000000u | colors.bg));
+        colors.activeInk = rgb("hilited_candidate_text_color", rgb("hilited_text_color", text));
+        colors.activeLabel = rgb("hilited_label_color", colors.activeInk);
+        colors.activeMuted = rgb("hilited_comment_text_color", colors.activeLabel);
+        colors.mark = read("hilited_mark_color", 0);
+        colors.border = read("border_color", 0xff000000u | text);
+        colors.activeBorder = read("hilited_candidate_border_color", 0);
         result.palette = colors;
         for (const auto &style : {common, local, platform}) {
             if (!style.IsDefined() || !style.IsMap()) continue;
@@ -269,8 +298,10 @@ Appearance loadAppearance(const std::string &directory, int index, bool preview)
             if (percent >= 100 && percent <= 200) result.verticalWidthPercent = int(std::round(percent));
             size("label_font_point", result.label);
             size("comment_font_point", result.comment);
+            result.markText = style["mark_text"].as<std::string>(result.markText);
             const auto layout = style["layout"];
             if (!layout.IsDefined() || !layout.IsMap()) continue;
+            result.borderWidth = std::clamp(layout["border_width"].as<int>(result.borderWidth), 0, 32);
             result.radius = std::clamp(layout["corner_radius"].as<int>(result.radius), 0, 32);
             result.highlightRadius = std::clamp(layout["round_corner"].as<int>(result.highlightRadius), 0, 32);
         }
@@ -335,7 +366,7 @@ Rect Frame::place(const Bounds &work, const Bounds &caret, std::optional<int> in
         const int half = int(std::ceil(bandHeight * sy / 2));
         below = std::clamp(below, center + half, center + std::max(half, int(19 * sy)));
     }
-    if (inlineStart && atEnd && strip.w) {
+    if (inlineStart && atEnd && !code.w && strip.w) {
         // A standalone tip has no candidate row to align underneath it.
         const int y = body.h ? below - int(std::ceil(body.y * sy)) : center - h / 2;
         if (geom::CanAttach(caret.left - left, left, int(std::ceil(5 * sx)), x, y,
@@ -382,8 +413,9 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     const bool footer = n && (vertical || m.emoji || rows > 1 || maxWidth < buttons + cols * 45);
     const int gutter = footer ? 0 : buttons;
     const int side = m.forget ? 1 : m.aux.size();
-    const bool haveStrip = side || !m.tips.empty() || !m.code.empty();
-    if ((!n && !haveStrip) || rows > 64 || cols > 64 ||
+    const bool haveStrip = side || !m.tips.empty();
+    const bool ownCode = !m.code.empty();
+    if ((!n && !haveStrip && !ownCode) || rows > 64 || cols > 64 ||
         cols * 26 + gutter + 10 > maxWidth) return f;
 
     auto *scratch = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
@@ -394,11 +426,14 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     cairo_surface_destroy(scratch);
     const auto column = [&](int i) { return vertical ? i / slots : i % slots; };
     const auto rowAt = [&](int i) { return vertical ? i % slots : i / slots; };
+    const int markWidth = (p.mark >> 24) && !appearance.markText.empty() && !m.emoji
+        ? text.measure(appearance.markText, font) + 3 : 0;
     std::vector<int> widths(cols, m.emoji ? row : 0);
     for (int i = 0; i < n; ++i) {
         auto &a = m.main[i];
         if (m.emoji) continue;
         const int length = text.measure(a.text, font) + 22 +
+            (a.index == m.highlight ? markWidth : 0) +
             (a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6) +
             (a.comment.empty() ? 0 : text.measure(a.comment, commentSize) + 6);
         auto &w = widths[column(i)];
@@ -431,29 +466,40 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             auxWidths.push_back(text.measure(a.text, small) + 22 +
                 (a.label.empty() ? 0 : text.measure(a.label, small) + 5));
     }
-    // Pinned inline input belongs to the application. Only use its line
-    // when both ends are known and the whole capsule fits to the right.
-    const bool inlineCode = m.code.empty() && inlineAdvance > 0;
-    int codeWidth = m.code.empty() ? 0 : std::min(maxWidth / (side ? 2 : 1) - 16,
-                                                   text.measure(m.code, small + 2) + 8);
-    const int inset = inlineCode ? inlineAdvance + 12 : 0;
+    // The application owns inline preedit. For panel preedit reserve a
+    // separate text box, aligned to the first label on plain panel paper.
+    constexpr int codeLeft = 15, codeGap = 9, rightGap = 10;
+    const bool inlineCode = !ownCode && inlineAdvance > 0;
     const int arrow = side ? 25 : 0;
-    const int available = maxWidth - inset - codeWidth - arrow - 10;
+    const int codeWidth = ownCode ? std::min(text.measure(m.code, font) + 3,
+        haveStrip ? maxWidth / 2 - codeLeft : maxWidth - codeLeft - rightGap) : 0;
+    const int inset = ownCode ? codeLeft + codeWidth + codeGap : inlineCode ? inlineAdvance + 12 : 0;
+    const int available = maxWidth - inset - arrow - 10 - (ownCode ? rightGap : 0);
     if (haveStrip && (available < int(auxWidths.size()) * 22 ||
         (inlineCode && sum(auxWidths) > available))) return f;
     fit(auxWidths, available);
-    const int bar = codeWidth + arrow + sum(auxWidths) + 10;
-    // Keep an overhanging strip independent rather than widening the main
-    // candidate row when the application reports a long inline composition.
-    const bool join = haveStrip && n && bar + inset <= bodyW && bar >= band;
-    const int header = haveStrip ? band + (n && !join ? 2 : 0) : 0;
-    if (haveStrip) {
-        const int shift = weasel::panel::TailShift(m.style.tail && codeWidth == 0,
-                                                   bodyW, bar + inset);
-        const int span = join ? bodyW - inset - shift : bar;
-        f.strip = {inset + shift, 0, span, band};
+    const int bar = haveStrip ? arrow + sum(auxWidths) + 10 : 0;
+    int header = 0;
+    if (ownCode) {
+        const auto layout = weasel::panel::CompactHeader(font + 4, band, 34, 5, false);
+        header = layout.height;
+        f.code = {codeLeft, layout.codeTop, codeWidth, font + 4};
+        bodyW = std::max(bodyW, codeLeft + codeWidth + (haveStrip ? codeGap + bar : 0) + rightGap);
+        if (haveStrip) {
+            const int shift = weasel::panel::TailShift(m.style.tail, bodyW - rightGap, inset + bar);
+            f.strip = {inset + shift, layout.capsuleTop, bar, band};
+        }
+        f.body = {0, 0, bodyW, header + bodyH};
+    } else {
+        // An overhanging inline strip must not widen the candidate row.
+        const bool join = haveStrip && n && bar + inset <= bodyW && bar >= band;
+        header = haveStrip ? band + (n && !join ? 2 : 0) : 0;
+        if (haveStrip) {
+            const int shift = weasel::panel::TailShift(m.style.tail, bodyW, bar + inset);
+            f.strip = {inset + shift, 0, join ? bodyW - inset - shift : bar, band};
+        }
+        f.body = {0, header, bodyW, bodyH};
     }
-    f.body = {0, header, bodyW, bodyH};
     f.width = std::max(bodyW, f.strip.x + f.strip.w);
     f.height = header + bodyH;
     const int pixels = std::ceil(f.width * scale), lines = std::ceil(f.height * scale);
@@ -466,26 +512,28 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     cairo_set_tolerance(c, .025);
     cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
 
-    background(c, f, p, m.style.appearance.radius);
+    background(c, f, p, appearance);
+    if (ownCode) {
+        text.draw(c, f.code, m.code, font, p.ink, false, m.caret);
+        if (n) {
+            color(c, p.muted, .20);
+            line(c, 10, header - .5, bodyW - 10, header - .5, 1);
+        }
+    }
     if (haveStrip) {
         auto r = f.strip;
         int x = r.x + 5;
-        if (codeWidth) {
-            text.draw(c, {x + 3, 0, codeWidth - 3, band}, m.code, small + 2, p.ink, false, m.caret);
-            x += codeWidth;
-            if (m.style.tail) x += std::max(0, bodyW - bar);
-        }
         if (side) {
-            Rect a{x, 0, arrow, band};
+            Rect a{x, r.y, arrow, band};
             const auto action = m.focused ? RIME_PANEL_FOCUS_MAIN : RIME_PANEL_FOCUS_AUX;
-            icon(c, action, a, p.accent, true, false);
+            icon(c, action, a, p.accent(), true, false);
             if (!m.forget && n) f.targets.push_back({a, {action}});
             x += arrow;
         }
         for (size_t i = 0; i < auxWidths.size(); ++i) {
-            Rect a{x, 0, auxWidths[i], band};
+            Rect a{x, r.y, auxWidths[i], band};
             if (m.forget) {
-                text.draw(c, a, "忘记此候选", small, p.accent, true);
+                text.draw(c, a, "忘记此候选", small, p.accent(), true);
                 f.targets.push_back({a, {RIME_PANEL_SELECT_MAIN, *m.forget, true}});
             } else if (i == 0 && !m.tips.empty()) {
                 text.draw(c, a, m.tips, small, p.muted, true);
@@ -507,10 +555,13 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             const bool active = !m.focused && a.index == m.highlight;
             if (active) {
                 rounded(c, {x, y, w, row}, m.style.appearance.highlightRadius);
-                color(c, p.selected);
-                cairo_fill(c);
-                color(c, p.accent);
-                line(c, x + 4, y + 7, x + 4, y + row - 7, 3);
+                argb(c, p.selected);
+                cairo_fill_preserve(c);
+                stroke(c, p.activeBorder, appearance.borderWidth);
+                if ((p.mark >> 24) && !markWidth) {
+                    argb(c, p.mark);
+                    line(c, x + 4, y + 7, x + 4, y + row - 7, 3);
+                }
             }
             if (a.selectable)
                 f.targets.push_back({{x, y, w, row}, {RIME_PANEL_SELECT_MAIN, a.index}});
@@ -521,8 +572,12 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             const int muted = active ? p.activeMuted : p.muted;
             const int label = a.label.empty() ? 0 : text.measure(a.label, labelSize) + 6;
             int left = x + 10;
-            if (label && label + 17 + font <= w) {
-                text.draw(c, {left, y, label, row}, a.label, labelSize, muted);
+            if (active && markWidth && markWidth + 17 + font <= w) {
+                text.draw(c, {left, y, markWidth, row}, appearance.markText, font, p.mark & 0xffffff);
+                left += markWidth;
+            }
+            if (label && left + label + font + 7 <= x + w) {
+                text.draw(c, {left, y, label, row}, a.label, labelSize, active ? p.activeLabel : p.label);
                 left += label;
             }
             const int room = x + w - left - 7;
@@ -540,9 +595,9 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
         int gx = 6;
         for (size_t i = 0; i < groupWidths.size(); ++i) {
             Rect g{gx, y, groupWidths[i], h};
-            text.draw(c, g, m.groups[i], small, i == m.group ? p.accent : p.muted, true);
+            text.draw(c, g, m.groups[i], small, i == m.group ? p.accent() : p.muted, true);
             if (i == m.group) {
-                color(c, p.accent);
+                color(c, p.accent());
                 line(c, gx + 5, y + h - 1, gx + g.w - 5, y + h - 1, 2);
             }
             f.targets.push_back({g, {RIME_PANEL_EMOJI_GROUP, i}});
@@ -550,7 +605,7 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
         }
         auto button = [&](RimePanelAction action, bool enabled) {
             Rect a{x, y, 31, h};
-            icon(c, action, a, action == RIME_PANEL_EMOJI && m.emoji ? p.accent : p.ink,
+            icon(c, action, a, action == RIME_PANEL_EMOJI && m.emoji ? p.accent() : p.ink,
                  enabled, m.emoji);
             if (enabled) f.targets.push_back({a, {action}});
             x += a.w;

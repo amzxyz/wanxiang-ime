@@ -1,4 +1,5 @@
 #include <WanxiangThemeDocument.h>
+#include "../../../shared/desktop/ime_migration.h"
 #include <cassert>
 #include <iostream>
 
@@ -127,10 +128,32 @@ patch:
   assert(flat.style["layout"]["corner_radius"].as<int>() == 4);
   assert(flat.style["layout"]["margin_x"].as<int>() == 11);
   assert(!theme::Member(flat.style, "app_options").IsDefined());
+  const auto old = theme::Import(R"(
+patch:
+  preset_color_schemes/paper/back_color: 0xFFFFFF
+  preset_color_schemes/paper/border_color: 0x30000000
+  preset_color_schemes/paper/hilited_mark_color: 0x00000000
+  preset_color_schemes/paper/style/layout/hilite_padding_y: 3
+  style/mark_text: ">"
+  style/horizontal: true
+  style/layout: {border: 1, hilited_corner_radius: 4, hilite_padding: 6}
+  style/layout/margin_y: 7
+)");
+  assert(old.id == "paper" && old.theme["border_color"].Scalar() == "0x30000000");
+  assert(old.theme["hilited_mark_color"].Scalar() == "0x00000000");
+  const auto style = wanxiang::ime::legacy::normalizedStyle(old.style, false);
+  assert(style["layout_type"].Scalar() == "horizontal" && style["mark_text"].Scalar() == ">");
+  assert(style["layout"]["border_width"].as<int>() == 1);
+  assert(style["layout"]["round_corner"].as<int>() == 4);
+  assert(style["layout"]["margin_y"].as<int>() == 7);
+  assert(style["layout"]["hilite_padding_x"].as<int>() == 6);
+  assert(style["layout"]["hilite_padding_y"].as<int>() == 3);
   const auto bare = theme::Import("name: Bare\nback_color: 0x00000000\n");
   assert(bare.id.empty() && bare.theme["name"].as<std::string>() == "Bare");
   for (const std::string invalid : {
         "patch: invalid", "style: {font_point: 18}",
+        "preset_color_schemes/demo/name: Name",
+        "preset_color_schemes/a/text_color: 0x000000\npreset_color_schemes/b/back_color: 0xffffff",
         "preset_color_schemes: {a: {back_color: 0xFFFFFF}, b: {back_color: 0x000000}}",
         "id: bad/id\nback_color: 0xFFFFFF",
         "x: {back_color: 0xFFFFFF, style: invalid}"}) {

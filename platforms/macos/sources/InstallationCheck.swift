@@ -416,6 +416,18 @@ enum InstallationCheck {
                 ids.count >= 51 && Set(ids).count == ids.count &&
                 ["win11_light", "win11_dark", "dark_temple", "clean_white", "native"].allSatisfy { ids.contains($0) },
                 "Windows themes and Mac presets coexist")
+    try require(!ids.contains("tintin") && ["wanxiang_night", "wanxiang_amber", "wanxiang_bamboo",
+                "wanxiang_dusk", "wanxiang_paper", "wanxiang_celadon"].allSatisfy { ids.contains($0) },
+                "shared Wanxiang presets")
+    for id in ["wechat", "youtube", "wanxiang_bamboo", "capsule_pine"] {
+      let config = SquirrelConfig(base: defaults, overrides: ["style/color_scheme": .text(id)])
+      let theme = SquirrelTheme()
+      theme.load(config: config, dark: false)
+      try require(theme.borderLineWidth == 1 && (theme.borderColor?.alphaComponent ?? 0) > 0,
+                  "border is independent of the panel margin " + id)
+      try require((theme.selectionMark.alphaComponent > 0) == (id == "capsule_pine") &&
+                  theme.selectionAccent.alphaComponent > 0, "independent selection and focus " + id)
+    }
     for direction in ["horizontal", "vertical", "vertical_text"] {
       for full in [false, true] {
         let layout = direction + (full ? "+fullscreen" : "")
