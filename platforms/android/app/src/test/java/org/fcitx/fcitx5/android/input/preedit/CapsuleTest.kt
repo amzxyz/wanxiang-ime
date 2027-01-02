@@ -51,7 +51,7 @@ class CapsuleTest {
     @Test fun auxiliaryTargetsSurviveBothLayoutsWithFirstHighlightOff() {
         val prefs = AppPrefs.getInstance().keyboard
         assertFalse(prefs.highlightFirstCandidate.getValue())
-        assertEquals(AuxiliaryAlignment.End, prefs.auxiliaryAlignment.getValue())
+        assertEquals(AuxiliaryAlignment.Follow, prefs.auxiliaryAlignment.getValue())
         var selected: AuxiliaryTarget? = null
         val theme = ThemePreset.MaterialLight
         val ui = PreeditUi(RuntimeEnvironment.getApplication(), theme, keyboardRow = true,
@@ -78,19 +78,19 @@ class CapsuleTest {
         assertNotNull(strip.background)
         // Check spacing separately from font metrics, including emoji fallback.
         val touchHeight = root.dp(32)
-        assertEquals(touchHeight, content.minimumHeight)
+        assertTrue(strip.height >= touchHeight)
         assertEquals(0, content.paddingTop + content.paddingBottom)
         assertEquals(0, strip.paddingTop + strip.paddingBottom)
         val fill = (strip.background as android.graphics.drawable.InsetDrawable).drawable!!
         strip.background.setBounds(0, 0, strip.width, strip.height)
-        assertEquals(strip.height - 2 * root.dp(2), fill.bounds.height())
+        assertEquals(strip.height - root.dp(8), fill.bounds.height())
         assertEquals(maxOf(touchHeight, strip.height), root.height)
         val width = strip.width
-        assertTrue(width > 300)
+        assertTrue(width > 0 && width <= root.width - root.dp(64))
         update("ub".repeat(120), 2)
         assertEquals(maxOf(touchHeight, editor.height, strip.height), root.height)
         assertTrue(strip.width in 1 until width)
-        assertEquals(content.width - content.paddingRight, strip.right)
+        assertTrue(strip.right <= root.width - root.dp(64))
         assertTrue(editor.right <= strip.left)
         val row = (strip.getChildAt(1) as HorizontalScrollView).getChildAt(0) as ViewGroup
         assertTrue(row.getChildAt(0).height >= touchHeight)
@@ -111,6 +111,7 @@ class CapsuleTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun overlaysOnlyAppearForVisibleCodeOrTipsAndLeaveTheGapTouchable() {
         val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight, keyboardRow = true)
+        ui.configureDecoration(ThemePreset.MaterialLight.backgroundColor)
         val root = ui.root as ViewGroup
         val content = (root.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
         val strip = content.getChildAt(1) as AuxiliaryStrip
@@ -130,28 +131,42 @@ class CapsuleTest {
         assertEquals(0, height(idle))
         assertEquals(0, height(typing))
         assertFalse(ui.visible)
-        assertEquals(root.dp(32), height(tip))
+        assertTrue(height(tip) >= root.dp(32))
         assertEquals(View.VISIBLE, strip.visibility)
         assertNull((root.getChildAt(0) as ViewGroup).background)
         val regions = android.graphics.Region()
         ui.addTouchableRegions(regions)
         assertTrue(regions.contains(strip.right - 1, strip.height / 2))
-        assertFalse(regions.contains(10, strip.height / 2))
+        assertEquals(0, strip.left)
+        assertFalse(regions.contains(root.width - 1, strip.height / 2))
         height(words)
         assertTrue(row.getChildAt(0).isClickable)
         assertEquals(0, height(typing))
         assertEquals(View.GONE, strip.visibility)
         assertEquals(0, row.childCount)
         val code = typing.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))
-        assertTrue(height(code) > 0)
-        assertTrue(ui.actualContentWidth < root.width)
-        assertNotNull(root.getChildAt(0).background)
-        height(code.copy(auxiliary = tip.auxiliary))
+        val codeHeight = height(code)
         val editor = content.getChildAt(0)
-        assertTrue(editor.right < strip.left)
+        assertTrue(codeHeight in 1 until root.dp(32))
+        assertEquals(editor.height, codeHeight)
+        fun editorPixels(): IntArray {
+            val bitmap = android.graphics.Bitmap.createBitmap(root.width, root.height,
+                android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bitmap))
+            val pixels = IntArray(editor.width * editor.height)
+            bitmap.getPixels(pixels, 0, editor.width, editor.left, root.height - editor.height,
+                editor.width, editor.height)
+            return pixels
+        }
+        val plain = editorPixels()
+        height(code.copy(auxiliary = tip.auxiliary))
+        assertEquals(codeHeight, editor.height)
+        assertEquals(root.height, editor.bottom)
+        assertArrayEquals(plain, editorPixels())
+        assertEquals(root.dp(4), strip.left - editor.right)
         regions.setEmpty()
         ui.addTouchableRegions(regions)
-        assertTrue(regions.contains(editor.left + 1, 10))
+        assertTrue(regions.contains(editor.left + 1, editor.top + editor.height / 2))
         assertFalse(regions.contains((editor.right + strip.left) / 2, 10))
         assertTrue(regions.contains(strip.left + 1, 10))
         assertEquals(0, height(idle))

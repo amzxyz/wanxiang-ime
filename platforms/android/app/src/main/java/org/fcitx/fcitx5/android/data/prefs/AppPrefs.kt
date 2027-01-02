@@ -403,7 +403,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val auxiliaryAlignment = enumList(
             R.string.auxiliary_candidate_bar,
             "auxiliary_alignment",
-            AuxiliaryAlignment.End
+            AuxiliaryAlignment.Follow
         )
         val candidateAccent = enumList(
             R.string.candidate_accent, "candidate_accent", CandidateAccent.ThemeColor

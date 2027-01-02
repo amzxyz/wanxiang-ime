@@ -38,6 +38,9 @@ internal class AuxiliaryStrip(
     private val gradient by prefs.auxiliaryGradient
     private var colors = prefs.candidateAccent.getValue().capsule(theme, theme.backgroundColor)
 
+    // Lower the painted capsule and its baseline without shrinking the touch targets.
+    val visualInset = if (keyboardRow) dp(8) else 0
+
     fun configureColors(surface: Int) {
         colors = prefs.candidateAccent.getValue().capsule(theme, surface)
         background = if (gradient) {
@@ -46,7 +49,7 @@ internal class AuxiliaryStrip(
                 start, ColorUtils.setAlphaComponent(start, android.graphics.Color.alpha(start) / 2),
                 ColorUtils.setAlphaComponent(start, 0)
             )).apply { cornerRadius = dp(100).toFloat() }
-            if (keyboardRow) InsetDrawable(fill, 0, dp(2), 0, dp(2)) else fill
+            if (keyboardRow) InsetDrawable(fill, 0, visualInset, 0, 0) else fill
         } else null
         // InsetDrawable reports its insets as view padding. Keep the full-height
         // labels and touch targets, including when the gradient is disabled.
@@ -71,7 +74,7 @@ internal class AuxiliaryStrip(
             override fun onDraw(canvas: Canvas) {
                 ink.color = colors.arrow
                 val x = width / 2f
-                val y = height / 2f
+                val y = (height + visualInset) / 2f
                 val dx = dp(5) / 2f
                 val dy = dp(9) / 2f
                 canvas.drawLine(x - dx, y - dy, x + dx, y, ink)
@@ -79,7 +82,7 @@ internal class AuxiliaryStrip(
             }
         }
         marker.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(marker, dp(22), dp(20))
+        addView(marker, dp(22), dp(20) + visualInset)
         scroller.addView(row, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         addView(scroller, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
@@ -137,6 +140,6 @@ internal class AuxiliaryStrip(
         gravity = Gravity.CENTER
         minimumWidth = dp(36)
         minimumHeight = if (keyboardRow) this@AuxiliaryStrip.minimumHeight else dp(36)
-        setPadding(dp(9), 0, dp(9), 0)
+        setPadding(dp(9), visualInset, dp(9), 0)
     }
 }

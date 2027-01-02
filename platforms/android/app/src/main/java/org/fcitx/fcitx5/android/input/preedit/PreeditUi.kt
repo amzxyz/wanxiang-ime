@@ -111,20 +111,13 @@ open class PreeditUi(
         applyConfiguredFont(upView)
         applyConfiguredFont(downView)
         applyConfiguredFont(statusView)
-        codeHeight = codeLineHeight()
         // 度量变了，光标条重建；两个视图都要重新测高。
         cursorSpanCache = null
         upView.requestLayout()
         downView.requestLayout()
     }
 
-    private fun codeLineHeight(): Int {
-        val metrics = upView.paint.fontMetricsInt
-        return metrics.bottom - metrics.top + upView.paddingTop + upView.paddingBottom
-    }
-
     private val upView = createTextView()
-    private var codeHeight = codeLineHeight()
 
     private val downView = createTextView()
 
@@ -160,32 +153,31 @@ open class PreeditUi(
     // Keep the interactive strip reachable even when the composition is long.
     private val content = object : LinearLayout(ctx) {
         init {
-            gravity = Gravity.CENTER_VERTICAL
-            if (keyboardRow) {
-                // The capsule draws its own inset inside the full touch surface.
-                setPadding(dp(4), 0, dp(8), 0)
-            }
+            gravity = if (keyboardRow) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
             addView(editor, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             addView(strip, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         }
 
         var compactEnd = false
-        var separate = false
         private val surface = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun dispatchDraw(canvas: Canvas) {
-            if (separate) {
-                // Draw behind each child, leaving the app visible between them.
+            if (keyboardRow && strip.visibility == VISIBLE) {
                 surface.color = decorationColor
-                val radius = dp(12).toFloat()
-                for (i in 0 until childCount) {
-                    val child = getChildAt(i)
-                    if (child.visibility != VISIBLE) continue
-                    canvas.drawRoundRect(child.left.toFloat(), 0f, child.right.toFloat(),
-                        height.toFloat(), radius, radius, surface)
-                }
+                val radius = (strip.height - strip.visualInset) / 2f
+                canvas.drawRoundRect(strip.left.toFloat(), (strip.top + strip.visualInset).toFloat(),
+                    strip.right.toFloat(), strip.bottom.toFloat(), radius, radius, surface)
             }
             super.dispatchDraw(canvas)
+        }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            // Leave space at the end of the app's input field for actions such as Send.
+            val available = if (keyboardRow && !compactEnd && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                val width = MeasureSpec.getSize(widthSpec)
+                MeasureSpec.makeMeasureSpec(width - minOf(dp(64), width / 5), MeasureSpec.AT_MOST)
+            } else widthSpec
+            super.onMeasure(available, heightSpec)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -222,6 +214,7 @@ open class PreeditUi(
     private class ContentWrapper(
         context: Context,
         private val content: View,
+        private val keyboardEditor: View?,
         private val cardTopRadiusProvider: () -> Float,
         private val preeditRadiusProvider: () -> Float
     ) : FrameLayout(context) {
@@ -256,14 +249,32 @@ open class PreeditUi(
             addView(content)
         }
 
+        private var editorShape: PreeditShapeDrawable? = null
+
+        override fun dispatchDraw(canvas: Canvas) {
+            val editor = keyboardEditor
+            if (editor != null && editor.visibility == VISIBLE) {
+                // The code keeps its original theme contour and natural line height,
+                // even when the neighbouring strip has a taller touch target.
+                editorShape?.apply {
+                    setBounds(content.left + editor.left - ceil(bodyOffset()).toInt(),
+                        content.top + editor.top, content.left + editor.right + ceil(rightBodyOffset()).toInt(),
+                        content.top + editor.bottom)
+                    draw(canvas)
+                }
+            }
+            super.dispatchDraw(canvas)
+        }
+
         fun configureDecoration(@ColorInt color: Int) {
-            background = PreeditShapeDrawable(
+            val shape = PreeditShapeDrawable(
                 color = color,
                 insetProvider = ::leftCardInset,
                 rightInsetProvider = ::rightCardInset,
                 cardTopRadiusProvider = cardTopRadiusProvider,
                 preeditRadiusProvider = preeditRadiusProvider
             )
+            if (keyboardEditor == null) background = shape else editorShape = shape
             invalidate()
         }
 
@@ -292,7 +303,7 @@ open class PreeditUi(
         }
     }
 
-    private val wrapper = ContentWrapper(ctx, content, cardTopRadiusProvider, preeditRadiusProvider)
+    private val wrapper = ContentWrapper(ctx, content, editor.takeIf { keyboardRow }, cardTopRadiusProvider, preeditRadiusProvider)
 
     override val root: View = FrameLayout(ctx).apply {
         clipChildren = false
@@ -346,12 +357,12 @@ open class PreeditUi(
         if (!visible || root.visibility != View.VISIBLE) return
         val pos = IntArray(2)
         content.getLocationInWindow(pos)
-        if (content.separate) {
+        if (keyboardRow) {
             for (i in 0 until content.childCount) {
                 val child = content.getChildAt(i)
                 if (child.visibility != View.VISIBLE) continue
-                region.op(pos[0] + child.left, pos[1], pos[0] + child.right,
-                    pos[1] + content.height, Region.Op.UNION)
+                region.op(pos[0] + child.left, pos[1] + child.top, pos[0] + child.right,
+                    pos[1] + child.bottom, Region.Op.UNION)
             }
         } else {
             wrapper.getLocationInWindow(pos)
@@ -365,7 +376,7 @@ open class PreeditUi(
     fun configureDecoration(@ColorInt color: Int) {
         decorationColor = color
         strip.configureColors(color)
-        if (!content.separate) wrapper.configureDecoration(color)
+        wrapper.configureDecoration(color)
     }
 
     private fun updateTextView(view: PreeditTextView, str: CharSequence, visible: Boolean) {
@@ -392,16 +403,14 @@ open class PreeditUi(
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
         strip.bind(inputPanel.auxiliary)
-        val compact = strip.visibility == View.VISIBLE &&
-            (alignment == AuxiliaryAlignment.End || (keyboardRow && upString.isEmpty() && !hasStatus))
-        val separate = keyboardRow && strip.visibility == View.VISIBLE
-        if (keyboardRow) {
-            val height = if (separate || upString.isNotEmpty()) maxOf(codeHeight, strip.minimumHeight) else 0
-            if (content.minimumHeight != height) content.minimumHeight = height
-            if (content.separate != separate) {
-                content.separate = separate
-                if (separate) wrapper.background = null else wrapper.configureDecoration(decorationColor)
-                content.invalidate()
+        val compact = strip.visibility == View.VISIBLE && alignment == AuxiliaryAlignment.End
+        if (keyboardRow && strip.visibility == View.VISIBLE) {
+            val gap = if (upString.isNotEmpty() || hasStatus || inputPanel.auxDown.isNotEmpty())
+                ctx.dp(4) + ceil(preeditRadiusProvider()).toInt() else 0
+            val params = strip.layoutParams as LinearLayout.LayoutParams
+            if (params.marginStart != gap) {
+                params.marginStart = gap
+                strip.layoutParams = params
             }
         }
         val desiredWidth = if (compact) ViewGroup.LayoutParams.MATCH_PARENT
