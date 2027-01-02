@@ -25,6 +25,7 @@ class GlobalAsciiState {
 using Values = std::map<std::string, std::string>;
 inline constexpr const char* kPath = "wanxiang_behavior_override";
 inline constexpr const char* kBooleanKeys[] = {
+    "show_paging", "show_emoji_button",
     "panel_shortcuts", "inline_preedit", "ascii_tip_follow_cursor", "paging_on_scroll",
     "enhanced_position", "display_tray_icon", "click_to_capture",
     "vertical_auto_reverse", "vertical_text_left_to_right",
@@ -143,6 +144,8 @@ inline void Apply(const Values& values, Style& style, Decode decode) {
     if (it != values.end() && Valid(it->first, it->second))
       target = it->second == "true";
   };
+  boolean("show_paging", style.show_paging);
+  boolean("show_emoji_button", style.show_emoji_button);
   boolean("panel_shortcuts", style.panel_shortcuts);
   const auto align_aux = values.find("auxiliary_alignment");
   if (align_aux != values.end() && Valid(align_aux->first, align_aux->second))
@@ -197,6 +200,8 @@ inline void Apply(const Values& values, Style& style, Decode decode) {
 template<class Style, class Encode>
 inline std::string Get(const Style& style, const std::string& key, Encode encode) {
   const auto flag = [](bool value) { return value ? "true" : "false"; };
+  if (key == "show_paging") return flag(style.show_paging);
+  if (key == "show_emoji_button") return flag(style.show_emoji_button);
   if (key == "panel_shortcuts") return flag(style.panel_shortcuts);
   if (key == "auxiliary_alignment") return style.auxiliary_end ? "end" : "follow";
   if (key == "inline_preedit") return flag(style.inline_preedit);

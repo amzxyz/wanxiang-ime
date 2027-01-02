@@ -322,7 +322,7 @@ void WeaselPanel::_LayoutPanel(int available) {
     const int origin = m_candidateCount ? bg.left : contentLeft;
     const int after = MAX(contentLeft, origin + p.inline_offset + DPI_SCALE(8));
     // Only the arrow and one compact item have to fit after the code.
-    // The four toolbar buttons occupy the candidate row below.
+    // The toolbar buttons occupy the candidate row below.
     if (after + 2 * target <= contentLeft + limit) {
       x = after;
       m_inlineIndent = MAX(1, x - contentLeft);
@@ -421,17 +421,18 @@ void WeaselPanel::_LayoutPanel(int available) {
     }
   }
   if (!p.revision) return;  // no panel actions or extra toolbar width
+  const auto buttons = m_style.panel_buttons(p);
   // A tall list needs only one column for the controls. A short list
   // keeps the horizontal strip instead of adding empty rows.
   m_verticalControls = m_candidateCount > 1 && !p.expanded &&
       m_style.layout_type == UIStyle::LAYOUT_VERTICAL &&
       m_layout->GetCandidateRect(m_candidateCount - 1).bottom -
-          m_layout->GetCandidateRect(0).top >= 4 * target;
+          m_layout->GetCandidateRect(0).top >= buttons.count * target;
   const int rail = MAX(target, DPI_SCALE(36));
   const int actionWidth = m_verticalControls ? rail :
       PanelActionWidth(available, target, DPI_SCALE(40));
   const int pad = m_verticalControls ? MAX(gap, DPI_SCALE(m_style.hilite_padding_x)) : 0;
-  const int tools = m_verticalControls ? rail + pad : 4 * actionWidth;
+  const int tools = m_verticalControls ? rail + pad : buttons.count * actionWidth;
   int need = bg.right;
   for (int i = 0; i < m_candidateCount; ++i)
     need = MAX(need, m_layout->GetCandidateRect(i).right + inset + tools);
@@ -501,26 +502,26 @@ void WeaselPanel::_LayoutPanel(int available) {
     bg.bottom += rows * labelHeight;
     size.cy += rows * labelHeight;
   }
-  // Centre the four controls as one column. Short lists shrink the pitch
+  // Centre the visible controls as one column. Short lists shrink the pitch
   // before switching to the horizontal strip. Keep icon size independent.
   const int span = m_layout->GetCandidateRect(m_candidateCount - 1).bottom - row.top;
-  const int height = m_verticalControls ? MIN(rail, span / 4)
+  const int height = m_verticalControls ? MIN(rail, span / buttons.count)
                                         : MIN(actionWidth, row.Height() + 2 * gap);
-  int y = m_verticalControls ? row.top + (span - 4 * height) / 2
+  int y = m_verticalControls ? row.top + (span - buttons.count * height) / 2
                              : row.CenterPoint().y - height / 2;
-  const auto command = [&](PanelCommand action, bool enabled) {
+  for (int i = 0; i < buttons.count; ++i) {
+    const auto action = buttons.actions[i];
+    const bool enabled =
+        action == PanelCommand::Previous ? p.first > 0 || p.emoji_group > 0 :
+        action == PanelCommand::Next ? !m_ctx.cinfo.is_last_page :
+        action == PanelCommand::Expand ? p.can_expand : true;
     m_panelItems.push_back({CRect(start, y, start + actionWidth, y + height),
                             {}, action, 0, enabled});
     if (m_verticalControls)
       y += height;
     else
       start += actionWidth;
-  };
-  command(PanelCommand::Previous, p.first > 0 || p.emoji_group > 0);
-  command(PanelCommand::Next, !m_ctx.cinfo.is_last_page);
-  command(PanelCommand::Emoji, true);
-  command(p.expanded ? PanelCommand::Collapse : PanelCommand::Expand,
-          p.expanded || p.can_expand);
+  }
 }
 
 void WeaselPanel::_DrawPanel() {
@@ -617,6 +618,7 @@ void WeaselPanel::_DrawPanel() {
     _TextOut(r, text, text.length(), ink, format);
     dc->PopAxisAlignedClip();
   };
+  const auto buttons = m_style.panel_buttons(p);
   for (const auto& item : m_panelItems) {
     auto r = _PanelRect(item);
     auto ink = static_cast<uint32_t>(m_style.text_color);
@@ -635,10 +637,10 @@ void WeaselPanel::_DrawPanel() {
       continue;
     }
     if (item.command != PanelCommand::Auxiliary) {
-      if (m_verticalControls && item.command == PanelCommand::Previous) {
+      if (m_verticalControls && item.command == buttons.actions[0]) {
         const float x = r.left + .5f;
         const float top = r.top + r.Height() * .24f;
-        const float bottom = r.bottom + r.Height() * 2.76f;
+        const float bottom = r.top + r.Height() * (buttons.count - .24f);
         m_pD2D->SetBrushColor((m_style.candidate_text_color & 0xffffffu) | 0x26000000u);
         dc->DrawLine({x, top}, {x, bottom}, m_pD2D->m_pBrush.Get());
       }
@@ -920,12 +922,13 @@ void WeaselPanel::Refresh() {
     }
     if (m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL &&
         !m_ctx.panel.expanded && m_candidateCount) {
-      // Reserve the four actions before HorizontalLayout wraps the rows.
+      // Reserve the visible actions before HorizontalLayout wraps the rows.
       auto& style = m_layout->_style;
       const int target = MAX(18, DPI_SCALE(24));
       const int inset = MAX(2, DPI_SCALE(5), std::abs(style.margin_x));
       const int tools = m_ctx.panel.revision
-          ? 4 * PanelActionWidth(available, target, DPI_SCALE(40)) : 0;
+          ? m_style.panel_buttons(m_ctx.panel).count *
+                PanelActionWidth(available, target, DPI_SCALE(40)) : 0;
       const int width = available - 2 * m_layout->offsetX - tools -
                         MAX(0, inset - m_layout->real_margin_x);
       if (width >= 2 * target + 2 * m_layout->real_margin_x) {
@@ -1233,7 +1236,7 @@ bool WeaselPanel::_DrawPreedit(const Text& text, bool isPreedit) {
 
       _TextOut(rcText, t.c_str(), t.length(), m_style.text_color, pTextFormat);
     }
-    if (!m_ctx.panel.revision && m_candidateCount && !m_style.inline_preedit &&
+    if (!m_ctx.panel.revision && m_style.show_paging && m_candidateCount && !m_style.inline_preedit &&
         COLORNOTTRANSPARENT(m_style.prevpage_color) &&
         COLORNOTTRANSPARENT(m_style.nextpage_color)) {
       const std::wstring pre = L"<";
@@ -1915,7 +1918,7 @@ LRESULT WeaselPanel::OnLeftClickDown(UINT uMsg, WPARAM wParam, LPARAM lParam) {
   }
   // page buttons, and click to select
   {
-    if (!m_style.inline_preedit && m_candidateCount != 0 &&
+    if (!m_ctx.panel.revision && m_style.show_paging && m_candidateCount && !m_style.inline_preedit &&
         COLORNOTTRANSPARENT(m_style.prevpage_color) &&
         COLORNOTTRANSPARENT(m_style.nextpage_color)) {
       // click prepage

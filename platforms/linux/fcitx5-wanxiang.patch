@@ -790,7 +790,7 @@ index 459e727..ccce5ab 100644
  enum class PreeditMode { No, ComposingText, CommitPreview };
 
  FCITX_CONFIG_ENUM_NAME_WITH_I18N(PreeditMode, N_("Do not show"),
-@@ -79,19 +94,31 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SwitchInputMethodBehavior, N_("Clear"),
+@@ -79,19 +94,35 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(SwitchInputMethodBehavior, N_("Clear"),
 
  FCITX_CONFIGURATION(
      RimeEngineConfig,
@@ -807,6 +807,10 @@ index 459e727..ccce5ab 100644
 +    OptionWithAnnotation<AuxiliaryAlignment, AuxiliaryAlignmentI18NAnnotation>
 +        auxiliaryAlignment{this, "auxiliary_alignment", _("Auxiliary placement"),
 +                           AuxiliaryAlignment::Follow};
++    Option<bool> showPaging{this, "show_paging",
++                            _("Show paging buttons"), false};
++    Option<bool> showEmojiButton{this, "show_emoji_button",
++                                 _("Show emoji button"), true};
 +    Option<bool> panelShortcuts{this, "panel_shortcuts",
 +                                _("Left Alt panel shortcuts"), true};
      OptionWithAnnotation<PreeditMode, PreeditModeI18NAnnotation> preeditMode{
@@ -827,7 +831,7 @@ index 459e727..ccce5ab 100644
      OptionWithAnnotation<SwitchInputMethodBehavior,
                           SwitchInputMethodBehaviorI18NAnnotation>
          switchInputMethodBehavior{
-@@ -102,11 +129,7 @@ FCITX_CONFIGURATION(
+@@ -102,11 +133,7 @@ FCITX_CONFIGURATION(
          this, "UserDataDir", _("User data dir"),
          stringutils::concat(
              "xdg-open \"",
@@ -840,7 +844,7 @@ index 459e727..ccce5ab 100644
              "\"")};
      fcitx::Option<fcitx::KeyList> deploy{
          this, "Deploy", _("Deploy"),
-@@ -122,6 +145,7 @@ class RimeEngine final : public InputMethodEngineV2 {
+@@ -122,6 +149,7 @@ class RimeEngine final : public InputMethodEngineV2 {
  public:
      RimeEngine(Instance *instance);
      ~RimeEngine();
@@ -848,7 +852,7 @@ index 459e727..ccce5ab 100644
      Instance *instance() { return instance_; }
      void activate(const InputMethodEntry &entry,
                    InputContextEvent &event) override;
-@@ -135,11 +159,7 @@ public:
+@@ -135,11 +163,7 @@ public:
      auto &factory() { return factory_; }
 
      const Configuration *getConfig() const override { return &config_; }
@@ -861,7 +865,7 @@ index 459e727..ccce5ab 100644
      void setSubConfig(const std::string &path,
                        const RawConfig & /*unused*/) override;
      void updateConfig();
-@@ -150,6 +170,7 @@ public:
+@@ -150,6 +174,7 @@ public:
                                  InputContext & /*unused*/) override;
      std::string subModeLabelImpl(const InputMethodEntry & /*unused*/,
                                   InputContext & /*unused*/) override;
@@ -869,7 +873,7 @@ index 459e727..ccce5ab 100644
      const RimeEngineConfig &config() const { return config_; }
 
      rime_api_t *api() { return api_; }
-@@ -171,6 +192,7 @@ public:
+@@ -171,6 +196,7 @@ public:
      bool isCapsLockOn(InputContext *ic) const;
 
  private:
@@ -877,7 +881,7 @@ index 459e727..ccce5ab 100644
      static void rimeNotificationHandler(void *context, RimeSessionId session,
                                          const char *messageTypee,
                                          const char *messageValue);
-@@ -208,8 +230,12 @@ private:
+@@ -208,8 +234,12 @@ private:
      SimpleAction separatorAction_;
      SimpleAction deployAction_;
      SimpleAction syncAction_;
@@ -890,7 +894,7 @@ index 459e727..ccce5ab 100644
      std::unordered_map<std::string, std::unordered_map<std::string, bool>>
          appOptions_;
 
-@@ -229,7 +255,9 @@ private:
+@@ -229,7 +259,9 @@ private:
      RimeSessionPool sessionPool_;
      std::thread::id mainThreadId_ = std::this_thread::get_id();
      RimeState *currentKeyEventState_ = nullptr;

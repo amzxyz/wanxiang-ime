@@ -82,6 +82,7 @@ final class SquirrelTheme {
   private(set) var inlinePreedit = false
   private(set) var inlineCandidate = false
   private(set) var showPaging = false
+  private(set) var showEmojiButton = true
   private(set) var hoverType = "semi_hilite"
   private(set) var scrollBehavior = "page"
   var hoverHighlight: Bool { hoverType != "none" }
@@ -279,7 +280,6 @@ final class SquirrelTheme {
     self.linear = linear
     vertical = false
     inlinePreedit = inline
-    showPaging = false
   }
 
   @MainActor func load(config: SquirrelConfig, dark: Bool) {
@@ -306,6 +306,7 @@ final class SquirrelTheme {
     mutualExclusive ?= read("style/mutual_exclusive", config.getBool)
     memorizeSize ?= read("style/memorize_size", config.getBool)
     showPaging ?= read("style/show_paging", config.getBool)
+    showEmojiButton ?= read("style/show_emoji_button", config.getBool)
     hoverType = config.hoverType
     scrollBehavior = config.scrollBehavior
     if let percent = read("style/vertical_width_percent", config.getDouble), percent.isFinite {

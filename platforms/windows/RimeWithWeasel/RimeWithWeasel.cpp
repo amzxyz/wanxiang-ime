@@ -1669,6 +1669,8 @@ void LoadWeaselUIStyle(RimeConfig* config,
   if (rime_api->config_get_double(config, "style/vertical_width_percent", &width_percent) &&
       width_percent >= 100 && width_percent <= 200)
     style.vertical_width_percent = static_cast<int>(width_percent + 0.5);
+  _RimeGetBool(config, "style/show_paging", false, style.show_paging);
+  _RimeGetBool(config, "style/show_emoji_button", false, style.show_emoji_button);
   _RimeGetBool(config, "style/panel_shortcuts", false, style.panel_shortcuts);
   if (const auto* alignment = rime_api->config_get_cstring(config, "style/auxiliary_alignment"))
     style.auxiliary_end = std::string(alignment) == "end";

@@ -75,7 +75,8 @@ struct WanxiangPanel::Controller : std::enable_shared_from_this<Controller> {
         const auto &cfg = engine.config();
         model = wp::Model::copy(s, {int(*cfg.panelTheme), *cfg.panelFontSize, *cfg.panelVertical,
                                     *cfg.auxiliaryAlignment == AuxiliaryAlignment::End,
-                                    *cfg.panelFont, engine.panelAppearance()});
+                                    *cfg.panelFont, engine.panelAppearance(),
+                                    *cfg.showPaging, *cfg.showEmojiButton});
         if (*cfg.panelMode == PanelMode::Compact && !model.focused) model.aux.clear();
         auto &panel = ic.inputPanel();
         if (!model.emoji) {

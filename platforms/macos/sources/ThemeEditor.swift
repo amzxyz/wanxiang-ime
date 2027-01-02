@@ -245,8 +245,9 @@ private final class SampleCanvas: NSView {
     let top: CGFloat = inline ? max(26, info) : max(34, max(info, edit) + 10)
     let gap: CGFloat = inline ? 4 : 0
     let h = max(36, ceil(rect.height + theme.edgeInset.height * 2))
-    let stacked = !theme.linear && !theme.vertical && h >= 104
-    let tools = stacked ? PanelAccessory.railWidth : PanelAccessory.toolsWidth
+    let toolsWidth = PanelAccessory.toolsWidth(panel, theme: theme)
+    let stacked = !theme.linear && !theme.vertical && h >= toolsWidth
+    let tools = stacked ? PanelAccessory.railWidth : toolsWidth
     let encoding = PanelEncoding(text: code, theme: theme, selection: .empty, caret: code.utf16.count)
     let accessory = PanelAccessory.measuredWidth(panel, theme: theme, encoding: encoding)
     marked.attributedStringValue = NSAttributedString(string: "ub", attributes: [
@@ -254,7 +255,7 @@ private final class SampleCanvas: NSView {
       .underlineStyle: NSUnderlineStyle.single.rawValue])
     marked.sizeToFit()
     let indent = inline ? marked.frame.width + 8 : 0
-    let w = max(theme.minimumListWidth, ceil(rect.width + theme.edgeInset.width * 2 + theme.pagingOffset),
+    let w = max(theme.minimumListWidth, ceil(rect.width + theme.edgeInset.width * 2),
                 accessory + indent - tools)
     let body = NSSize(width: w + tools, height: h + top + gap)
     let size = theme.vertical ? NSSize(width: body.height, height: body.width) : body
@@ -280,10 +281,7 @@ private final class SampleCanvas: NSView {
     controls.controls(panel, theme: theme, stacked: stacked, controller: nil)
     sample.frame = NSRect(x: 0, y: 0, width: w, height: h)
     backdrop.frame = sample.frame
-    var frame = sample.frame
-    frame.origin.x += theme.pagingOffset
-    frame.size.width = max(1, frame.width - theme.pagingOffset)
-    sample.textView.frame = frame
+    sample.textView.frame = sample.frame
     sample.textView.setBoundsOrigin(.zero)
   }
 }

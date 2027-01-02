@@ -37,6 +37,9 @@ int main() {
     style.auxiliary_text_color = 0x10203040;
     style.auxiliary_mark_color = -1;
 
+    Check(!style.show_paging && style.show_emoji_button, "Wrong default buttons");
+    style.show_paging = true;
+    style.show_emoji_button = false;
     const auto body = weasel::EncodeStyle(style);
     const auto split = body.find(L'\n');
     const std::wstring prefix = L"style=";
@@ -45,8 +48,11 @@ int main() {
     Check(body.compare(split + 1, extra.size(), extra) == 0, "Missing color line");
     Check(body.back() == L'\n', "Missing line end");
     const auto archive = body.substr(prefix.size(), split - prefix.size());
-    auto colors = body.substr(split + 1 + extra.size());
-    colors.pop_back();
+    const auto colorStart = split + 1 + extra.size();
+    const auto colorEnd = body.find(L'\n', colorStart);
+    const auto colors = body.substr(colorStart, colorEnd - colorStart);
+    const std::wstring buttons = L"config.panel_buttons=";
+    Check(body.substr(colorEnd + 1) == buttons + L"10\n", "Missing panel buttons");
 
     OldClientStyle old;
     Read(archive, old);
@@ -57,13 +63,21 @@ int main() {
     Read(archive, current);
     Check(current != style, "Colors should not be in the archive");
     Check(weasel::DecodeAuxiliaryColors(colors, current), "Cannot decode colors");
+    Check(current != style, "Buttons should not be in the archive");
+    Check(weasel::DecodePanelButtons(body.substr(colorEnd + 1 + buttons.size(), 2), current),
+          "Cannot decode panel buttons");
     Check(!(current != style), "Style changed after a round trip");
+    for (const auto* bad : {L"", L"1", L"100", L"0x"})
+      Check(!weasel::DecodePanelButtons(bad, current) && !(current != style),
+            "Malformed buttons were accepted");
 
     for (const auto* bad : {L"", L"1,2", L"1;2;3", L"1,2,3,4", L"1,2,x", L"1,2,99999999999"})
       Check(!weasel::DecodeAuxiliaryColors(bad, current) && !(current != style),
             "Malformed colors were accepted");
 
     // Servers from v0.1.39 and v0.1.40 send version 1.
+    style.show_paging = false;
+    style.show_emoji_button = true;
     std::wostringstream stream;
     {
       boost::archive::text_woarchive output(stream);

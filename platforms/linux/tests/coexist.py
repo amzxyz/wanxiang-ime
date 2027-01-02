@@ -109,8 +109,10 @@ def panel_fonts(bus, controller, process):
     uri = "fcitx://config/addon/wanxiang-ime"
     saved = controller.GetConfig(uri)[0]
     assert saved["panel_font_size"] == "22" and saved["panel_theme"] == "mist", saved
-    for family, size in (("DejaVu Sans", "24"), (saved["panel_font"], saved["panel_font_size"])):
-        values = {"panel_font": family, "panel_font_size": size}
+    assert saved["show_paging"] == "False" and saved["show_emoji_button"] == "True", saved
+    changed = {"panel_font": "DejaVu Sans", "panel_font_size": "24",
+               "show_paging": "True", "show_emoji_button": "False"}
+    for values in (changed, {key: saved[key] for key in changed}):
         controller.SetConfig(uri, dbus.Dictionary(values, signature="sv", variant_level=1))
         # SetConfig restarts Rime. Wait before restoring the font or sending keys.
         prepare_schema(service, "wanxiang-ime", "wanxiang", process)

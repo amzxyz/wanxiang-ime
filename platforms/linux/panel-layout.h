@@ -36,6 +36,8 @@ struct Style {
     bool tail = false;
     std::string family;
     Appearance appearance{};
+    bool showPaging = false;
+    bool showEmojiButton = true;
 };
 
 // Resolve the deployed theme once when preferences change, never per keystroke.

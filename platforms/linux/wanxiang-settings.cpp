@@ -1405,6 +1405,10 @@ private:
                 system = value == "system";
             } else if (id == "panel_vertical") {
                 style.vertical = value == "true";
+            } else if (id == "show_paging") {
+                style.showPaging = value == "true";
+            } else if (id == "show_emoji_button") {
+                style.showEmojiButton = value == "true";
             } else if (id == "panel_theme" && c.select) {
                 style.theme = c.select->currentIndex();
             } else if (id == "panel_font") {
@@ -1419,6 +1423,7 @@ private:
         for (const auto &entry : generalControls_) {
             const auto &id = entry.control.setting.id;
             if (id == "panel_theme" || id == "panel_vertical" || id == "auxiliary_alignment" ||
+                id == "show_paging" || id == "show_emoji_button" ||
                 id == "panel_font" || id == "panel_font_size")
                 entry.control.field->setEnabled(!system);
         }
@@ -1532,6 +1537,8 @@ private:
             {QStringLiteral("panel_font_size"), tr("主候选字号")},
             {QStringLiteral("panel_vertical"), tr("竖排候选")},
             {QStringLiteral("auxiliary_alignment"), tr("辅助候选栏")},
+            {QStringLiteral("show_paging"), tr("显示翻页按钮")},
+            {QStringLiteral("show_emoji_button"), tr("显示表情按钮")},
             {QStringLiteral("panel_shortcuts"), tr("左 Alt 选词、展开与方向键切换")},
         });
         if (panel && options.contains("panel_mode")) {

@@ -51,7 +51,7 @@ struct FrontendSettings: Equatable {
   static let verticalWidthKey = "style/vertical_width_percent"
   static let layoutKeys = [
     verticalWidthKey,
-    "style/layout_type", "style/show_paging", "style/memorize_size",
+    "style/layout_type", "style/show_paging", "style/show_emoji_button", "style/memorize_size",
     "style/vertical_text_left_to_right", "style/vertical_text_with_wrap",
     "style/preedit_type", "style/vertical_auto_reverse", "style/layout/align_type", "style/candidate_format", maxLength.id,
   ]
@@ -75,6 +75,7 @@ struct FrontendSettings: Equatable {
       "style/inline_preedit": .flag(true),
       "style/inline_candidate": .flag(false),
       "style/show_paging": .flag(false),
+      "style/show_emoji_button": .flag(true),
       "style/memorize_size": .flag(true),
       "style/translucency": .flag(false),
       "style/mutual_exclusive": .flag(false),

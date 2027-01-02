@@ -236,6 +236,8 @@ struct UIStyle {
 
   bool inline_preedit;
   bool panel_shortcuts = true;
+  bool show_paging = false;
+  bool show_emoji_button = true;
   bool auxiliary_end = true;
   bool display_tray_icon;
   bool ascii_tip_follow_cursor;
@@ -311,6 +313,10 @@ struct UIStyle {
   int client_caps;
   int baseline;
   int linespacing;
+
+  PanelButtons panel_buttons(const PanelData& panel) const {
+    return {show_paging, show_emoji_button || panel.emoji, panel.expanded};
+  }
 
   UIStyle()
       : font_face(),
@@ -398,6 +404,7 @@ struct UIStyle {
         comment_font_point != st.comment_font_point ||
         candidate_abbreviate_length != st.candidate_abbreviate_length ||
         panel_shortcuts != st.panel_shortcuts || auxiliary_end != st.auxiliary_end ||
+        show_paging != st.show_paging || show_emoji_button != st.show_emoji_button ||
         inline_preedit != st.inline_preedit || mark_text != st.mark_text ||
         display_tray_icon != st.display_tray_icon ||
         ascii_tip_follow_cursor != st.ascii_tip_follow_cursor ||

@@ -29,6 +29,7 @@ void serialize(Archive& ar, weasel::StyleArchiveV0& s, const unsigned int) {
 }  // namespace boost
 
 namespace weasel {
+inline constexpr wchar_t kPanelButtonsKey[] = L"panel_buttons";
 inline constexpr wchar_t kAuxiliaryColorsKey[] = L"auxiliary_colors";
 
 // The colors must follow the archive: reading version 0 resets them.
@@ -41,7 +42,16 @@ inline std::wstring EncodeStyle(const UIStyle& style) {
   return L"style=" + stream.str() + L"\nconfig." + kAuxiliaryColorsKey + L"=" +
          std::to_wstring(style.auxiliary_back_color) + L"," +
          std::to_wstring(style.auxiliary_text_color) + L"," +
-         std::to_wstring(style.auxiliary_mark_color) + L"\n";
+         std::to_wstring(style.auxiliary_mark_color) + L"\nconfig." + kPanelButtonsKey +
+         L"=" + (style.show_paging ? L"1" : L"0") + (style.show_emoji_button ? L"1" : L"0") + L"\n";
+}
+
+inline bool DecodePanelButtons(const std::wstring& value, UIStyle& style) {
+  if (value.size() != 2 || value.find_first_not_of(L"01") != std::wstring::npos)
+    return false;
+  style.show_paging = value[0] == L'1';
+  style.show_emoji_button = value[1] == L'1';
+  return true;
 }
 
 inline bool DecodeAuxiliaryColors(const std::wstring& value, UIStyle& style) {

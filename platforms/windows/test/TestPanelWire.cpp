@@ -46,6 +46,21 @@ int main() {
   TestCapsuleColors();
 #endif
   using namespace weasel;
+  for (bool paging : {false, true}) {
+    for (bool emoji : {false, true}) {
+      for (bool expanded : {false, true}) {
+        const PanelButtons buttons(paging, emoji, expanded);
+        int n = 0;
+        if (paging) {
+          assert(buttons.actions[n++] == PanelCommand::Previous);
+          assert(buttons.actions[n++] == PanelCommand::Next);
+        }
+        if (emoji) assert(buttons.actions[n++] == PanelCommand::Emoji);
+        assert(buttons.actions[n++] == (expanded ? PanelCommand::Collapse : PanelCommand::Expand));
+        assert(n == buttons.count);
+      }
+    }
+  }
   static_assert(panel::AuxiliaryPoints(18) == 12);
   static_assert(panel::AuxiliaryPoints(22) == 15);
   static_assert(panel::AuxiliaryPoints(6) <= 6);

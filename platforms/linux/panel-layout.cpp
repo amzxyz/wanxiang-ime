@@ -404,8 +404,21 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     const int row = std::max({font, labelSize, commentSize}) + 21, band = small + 15;
     f.bandHeight = band;
     const bool vertical = m.style.vertical && !m.emoji;
-    const int n = m.main.size(), controls = m.emoji ? 3 : 4;
-    const int buttons = controls * 31 + 8;
+    const int n = m.main.size();
+    // Measure and hit-test the same buttons. The library always has a way back.
+    struct Button { RimePanelAction action; bool enabled; };
+    Button controls[4];
+    int controlCount = 0;
+    if (m.style.showPaging) {
+        controls[controlCount++] = {RIME_PANEL_PREVIOUS, m.previous};
+        controls[controlCount++] = {RIME_PANEL_NEXT, m.next};
+    }
+    if (m.style.showEmojiButton || m.emoji)
+        controls[controlCount++] = {RIME_PANEL_EMOJI, true};
+    if (!m.emoji)
+        controls[controlCount++] = {m.expanded ? RIME_PANEL_COLLAPSE : RIME_PANEL_EXPAND,
+                                    m.expanded || m.expandable};
+    const int buttons = controlCount * 31 + 8;
     const int slots = std::clamp<int>(m.columns, 1, 64);
     const int cols = vertical ? (n + slots - 1) / slots :
                      m.emoji ? slots : std::min(n, slots);
@@ -603,18 +616,14 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             f.targets.push_back({g, {RIME_PANEL_EMOJI_GROUP, i}});
             gx += g.w;
         }
-        auto button = [&](RimePanelAction action, bool enabled) {
+        for (int i = 0; i < controlCount; ++i) {
+            const auto [action, enabled] = controls[i];
             Rect a{x, y, 31, h};
             icon(c, action, a, action == RIME_PANEL_EMOJI && m.emoji ? p.accent() : p.ink,
                  enabled, m.emoji);
             if (enabled) f.targets.push_back({a, {action}});
             x += a.w;
-        };
-        button(RIME_PANEL_PREVIOUS, m.previous);
-        button(RIME_PANEL_NEXT, m.next);
-        button(RIME_PANEL_EMOJI, true);
-        if (!m.emoji)
-            button(m.expanded ? RIME_PANEL_COLLAPSE : RIME_PANEL_EXPAND, m.expanded || m.expandable);
+        }
     }
     const bool ok = cairo_status(c) == CAIRO_STATUS_SUCCESS;
     cairo_destroy(c);

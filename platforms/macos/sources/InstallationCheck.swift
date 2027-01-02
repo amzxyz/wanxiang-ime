@@ -189,10 +189,31 @@ enum InstallationCheck {
                 grid.cells[2].minY - grid.cells[0].minY == grid.cells[4].minY - grid.cells[2].minY &&
                 !grid.cells[0].intersects(grid.cells[1]), "expanded column widths, pitch and hit regions")
     let tools = PanelAccessory(frame: NSRect(x: 0, y: 0, width: PanelAccessory.railWidth, height: 164))
-    tools.controls(secondRow, theme: SquirrelTheme(), stacked: true, controller: nil)
-    try require(tools.subviews.count == 4 && tools.subviews.allSatisfy { tools.bounds.contains($0.frame) } &&
-                tools.subviews[0].frame.height == 36 && tools.subviews[3].frame.maxY == 154,
-                "centered tools share the full hit area")
+    tools.controls(normal, theme: SquirrelTheme(), stacked: true, controller: nil)
+    try require(tools.subviews.compactMap { $0.toolTip } == ["表情库", "展开"], "default panel buttons")
+    for paging in [false, true] {
+      for emoji in [false, true] {
+        let theme = SquirrelTheme()
+        theme.load(config: SquirrelConfig(overrides: [
+          "personal_style/show_paging": .flag(paging),
+          "personal_style/show_emoji_button": .flag(emoji),
+        ]), dark: false)
+        let names = (paging ? ["上一页", "下一页"] : []) + (emoji ? ["表情库"] : []) + ["展开"]
+        let width = PanelAccessory.toolsWidth(normal, theme: theme)
+        try require(width == CGFloat(names.count) * 26, "only visible panel buttons reserve width")
+        tools.frame = NSRect(x: 0, y: 0, width: width, height: 36)
+        tools.controls(normal, theme: theme, stacked: false, controller: nil)
+        try require(tools.subviews.compactMap { $0.toolTip } == names &&
+                    tools.subviews.allSatisfy { $0.frame.width == 26 && tools.bounds.contains($0.frame) },
+                    "visible horizontal controls and hit areas")
+        tools.frame = NSRect(x: 0, y: 0, width: PanelAccessory.railWidth, height: 164)
+        tools.controls(secondRow, theme: theme, stacked: true, controller: nil)
+        let count = paging ? 4 : 2
+        try require(tools.subviews.count == count && tools.subviews.allSatisfy { tools.bounds.contains($0.frame) } &&
+                    tools.subviews[0].frame.height == 36 && tools.subviews[count - 1].frame.maxY == 82 + CGFloat(count) * 18 &&
+                    tools.subviews[count - 2].toolTip == "退出表情库", "centered library controls and exit")
+      }
+    }
     let wanted = secondRow.items[secondRow.columns + 1].text
     var commit = RimeCommit.rimeStructInit()
     try require(rime.process_key(session, XK_2, 0) && rime.get_commit(session, &commit),
@@ -410,6 +431,8 @@ enum InstallationCheck {
   private static func checkAppearance() throws {
     let defaults = SquirrelConfig()
     try require(defaults.openBaseConfig(), "open default presets")
+    try require(defaults.getBool("style/show_paging") == false && defaults.getBool("style/show_emoji_button") == true,
+                "default buttons in deployed settings")
     let ids = defaults.colorSchemes().map(\.id)
     try require(defaults.getString("style/color_scheme") == "win11_light" &&
                 defaults.getString("style/color_scheme_dark") == "win11_dark" &&
@@ -444,6 +467,7 @@ enum InstallationCheck {
       ("style/layout_type", .text("horizontal")),
       ("style/inline_candidate", .flag(true)),
       ("style/show_paging", .flag(true)),
+      ("style/show_emoji_button", .flag(false)),
       ("style/hover_type", .text("none")),
       ("style/scroll_behavior", .text("none")),
       ("style/status_message_duration", .number(1.75)),
@@ -464,7 +488,7 @@ enum InstallationCheck {
     try require(changes.allSatisfy { loaded.values[$0.0] == $0.1 }, "round trip all edited front-end settings")
     let theme = SquirrelTheme()
     theme.load(config: style, dark: false)
-    try require(theme.linear && !theme.vertical && theme.inlineCandidate && theme.showPaging &&
+    try require(theme.linear && !theme.vertical && theme.inlineCandidate && theme.showPaging && !theme.showEmojiButton &&
                 !theme.hoverHighlight && !theme.pagingOnScroll && theme.statusDuration == 1.75,
                 "candidate renderer consumes the saved layout and interaction settings")
     try require(theme.font.pointSize == 20 && theme.labelFont.pointSize == 14 &&

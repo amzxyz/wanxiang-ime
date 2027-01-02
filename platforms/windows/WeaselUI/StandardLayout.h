@@ -10,7 +10,8 @@ class StandardLayout : public Layout {
                  const Status& status,
                  an<D2D>& pD2D)
       : Layout(style, context, status, pD2D) {
-    _pageEnabled = (_style.prevpage_color & 0xff000000) &&
+    _pageEnabled = !context.panel.revision && _style.show_paging &&
+                   (_style.prevpage_color & 0xff000000) &&
                    (_style.nextpage_color & 0xff000000);
     RecalculateSizes();
   }

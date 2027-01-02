@@ -364,13 +364,14 @@ private extension SquirrelPanel {
     var naturalPanelSize = NSSize.zero
     if vertical {
       naturalPanelSize.width = contentRect.height + theme.edgeInset.height * 2
-      naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+      naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
     } else {
-      naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+      naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
       naturalPanelSize.height = contentRect.height + theme.edgeInset.height * 2
     }
 
     let frameData = candidatesVisible ? snapshot : nil
+    let toolsWidth = frameData.map { PanelAccessory.toolsWidth($0, theme: theme) } ?? 0
     let libraryOpen = frameData?.showsLibrary == true
     var groupHeight: CGFloat = 0
     if let data = frameData, libraryOpen {
@@ -386,7 +387,7 @@ private extension SquirrelPanel {
     if gridOpen, let data = frameData, let text = view.textContentStorage.attributedString {
       let lines = view.candidateRanges.map { text.attributedSubstring(from: $0) }
       naturalPanelSize = grid.prepare(lines, columns: data.columns, highlighted: data.focused ? -1 : cursorIndex,
-                                      theme: theme, limit: maxAllowedWidth - PanelAccessory.toolsWidth)
+                                      theme: theme, limit: maxAllowedWidth - toolsWidth)
     }
 
     let requiresFullScreen = (candidatesVisible && theme.fullscreen && naturalPanelSize.width > 0 && naturalPanelSize.height > 0)
@@ -415,16 +416,16 @@ private extension SquirrelPanel {
 
         if vertical {
           naturalPanelSize.width = contentRect.height + theme.edgeInset.height * 2
-          naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+          naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
         } else {
-          naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+          naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
           naturalPanelSize.height = contentRect.height + theme.edgeInset.height * 2
         }
       }
     }
 
-    let stackControls = libraryOpen || (!linear && !vertical && frameData?.expanded != true && naturalPanelSize.height >= 104)
-    let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? PanelAccessory.railWidth : PanelAccessory.toolsWidth) : 0
+    let stackControls = libraryOpen || (!linear && !vertical && frameData?.expanded != true && naturalPanelSize.height >= toolsWidth)
+    let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? PanelAccessory.railWidth : toolsWidth) : 0
     let infoHeight = hasAccessory ? ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4 : 0
     let editHeight = preedit.isEmpty ? 0 : ceil(theme.headerFont.ascender - theme.headerFont.descender)
     let headerHeight: CGFloat = frameData != nil && (!preedit.isEmpty || hasAccessory)
@@ -477,9 +478,9 @@ private extension SquirrelPanel {
         } else {
           contentRect.size.width = maxHeight
           if vertical {
-            naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+            naturalPanelSize.height = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
           } else {
-            naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset
+            naturalPanelSize.width = contentRect.width + theme.edgeInset.width * 2 + view.pagingOffset
           }
         }
       }
@@ -489,7 +490,7 @@ private extension SquirrelPanel {
       if vertical {
         // Anchor vertical panels on one side of the cursor to avoid jumping while typing.
         if position.midY >= screenRect.midY {
-          panelRect.origin.y = position.minY - SquirrelTheme.offsetHeight - panelRect.height + theme.pagingOffset
+          panelRect.origin.y = position.minY - SquirrelTheme.offsetHeight - panelRect.height + view.pagingOffset
         } else {
           panelRect.origin.y = position.maxY + SquirrelTheme.offsetHeight
         }
@@ -499,7 +500,7 @@ private extension SquirrelPanel {
           panelRect.origin.x += preeditRect.height + theme.edgeInset.width
         }
       } else {
-        let inset = frameData != nil && preedit.isEmpty ? 0 : theme.pagingOffset
+        let inset = frameData != nil && preedit.isEmpty ? 0 : view.pagingOffset
         panelRect.origin = NSPoint(x: position.minX - inset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
       }
 
@@ -606,14 +607,14 @@ private extension SquirrelPanel {
     view.frame = subviewFrame
 
     var textFrame = subviewFrame
-    textFrame.size.width -= theme.pagingOffset
-    textFrame.origin.x += theme.pagingOffset
+    textFrame.size.width -= view.pagingOffset
+    textFrame.origin.x += view.pagingOffset
     textFrame.size.width = max(0, textFrame.width)
     view.textView.frame = textFrame
 
     if theme.translucency && !libraryOpen && !gridOpen {
       var backFrame = subviewFrame
-      backFrame.size.width += theme.pagingOffset
+      backFrame.size.width += view.pagingOffset
       back.frame = backFrame
       back.appearance = NSApp.effectiveAppearance
       back.isHidden = false

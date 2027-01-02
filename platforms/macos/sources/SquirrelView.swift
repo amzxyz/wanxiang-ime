@@ -29,6 +29,8 @@ final class SquirrelView: NSView {
   var candidateRanges: [NSRange] = []
   var hilightedIndex = 0
   var panelHighlight = false
+  // EVO owns the trailing controls. Only the legacy arrows use a leading gutter.
+  var pagingOffset: CGFloat { panelHighlight ? 0 : currentTheme.pagingOffset }
   var preeditRange: NSRange = .empty
   var canPageUp: Bool = false
   var canPageDown: Bool = false
@@ -137,7 +139,7 @@ final class SquirrelView: NSView {
     let theme = currentTheme
 
     var containingRect = self.bounds
-    containingRect.size.width -= theme.pagingOffset
+    containingRect.size.width -= pagingOffset
     let backgroundRect = containingRect
 
     var preeditRect = NSRect.zero
@@ -296,7 +298,7 @@ final class SquirrelView: NSView {
         }
       }
     }
-    panelLayer.setAffineTransform(CGAffineTransform(translationX: theme.pagingOffset, y: 0))
+    panelLayer.setAffineTransform(CGAffineTransform(translationX: pagingOffset, y: 0))
     let panelPath = CGMutablePath()
     panelPath.addPath(backgroundPath!, transform: panelLayer.affineTransform().scaledBy(x: 1, y: -1).translatedBy(x: 0, y: -self.bounds.height))
 
@@ -328,7 +330,7 @@ final class SquirrelView: NSView {
       return (nil, nil, true)
     }
     if let path = shape.path, path.contains(clickPoint) {
-      var point = NSPoint(x: clickPoint.x - textView.textContainerInset.width - currentTheme.pagingOffset,
+      var point = NSPoint(x: clickPoint.x - textView.textContainerInset.width - pagingOffset,
                           y: clickPoint.y - textView.textContainerInset.height)
       let fragment = textLayoutManager.textLayoutFragment(for: point)
       if let fragment = fragment {
@@ -739,12 +741,12 @@ private extension SquirrelView {
 
   func pagingLayer(theme: SquirrelTheme, preeditRect: CGRect) -> (CAShapeLayer, CGPath?, CGPath?) {
     let layer = CAShapeLayer()
-    guard theme.showPaging && (canPageUp || canPageDown) else { return (layer, nil, nil) }
+    guard pagingOffset > 0 && (canPageUp || canPageDown) else { return (layer, nil, nil) }
     guard let firstCandidate = candidateRanges.first, let range = convert(range: firstCandidate) else { return (layer, nil, nil) }
     var height = contentRect(range: range).height
     let preeditHeight = max(0, preeditRect.height + theme.preeditLinespace / 2 + theme.hilitedCornerRadius / 2 - theme.edgeInset.height) + theme.edgeInset.height - theme.linespace / 2
     height += theme.linespace
-    let radius = min(0.5 * theme.pagingOffset, 2 * height / 9)
+    let radius = min(0.5 * pagingOffset, 2 * height / 9)
     let effectiveRadius = min(theme.cornerRadius, 0.6 * radius)
     guard let trianglePath = drawSmoothLines(
       triangle(center: .zero, radius: radius),
@@ -755,14 +757,14 @@ private extension SquirrelView {
     var downPath: CGPath?
     var upPath: CGPath?
     if canPageDown {
-      var downTransform = CGAffineTransform(translationX: 0.5 * theme.pagingOffset, y: 2 * height / 3 + preeditHeight)
+      var downTransform = CGAffineTransform(translationX: 0.5 * pagingOffset, y: 2 * height / 3 + preeditHeight)
       let downLayer = shapeFromPath(path: trianglePath.copy(using: &downTransform))
       downLayer.fillColor = theme.backgroundColor.cgColor
       downPath = trianglePath.copy(using: &downTransform)
       layer.addSublayer(downLayer)
     }
     if canPageUp {
-      var upTransform = CGAffineTransform(rotationAngle: .pi).translatedBy(x: -0.5 * theme.pagingOffset, y: -height / 3 - preeditHeight)
+      var upTransform = CGAffineTransform(rotationAngle: .pi).translatedBy(x: -0.5 * pagingOffset, y: -height / 3 - preeditHeight)
       let upLayer = shapeFromPath(path: trianglePath.copy(using: &upTransform))
       upLayer.fillColor = theme.backgroundColor.cgColor
       upPath = trianglePath.copy(using: &upTransform)

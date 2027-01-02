@@ -507,7 +507,8 @@ struct PreferencesView: View {
         toggle("竖排窗口移到光标上方时，首选靠近光标", "style/vertical_auto_reverse")
           .disabled(!stacked)
         toggle("保持候选窗口尺寸", "style/memorize_size")
-        toggle("显示翻页箭头", "style/show_paging")
+        toggle("显示翻页按钮", "style/show_paging")
+        toggle("显示表情按钮", "style/show_emoji_button")
         Picker("非行内预编辑", selection: string("style/preedit_type")) {
           Text("编码").tag("composition")
           Text("预览当前候选").tag("preview")

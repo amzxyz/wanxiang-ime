@@ -91,7 +91,8 @@ class Gallery {
     const float markWidth = marked && !s.mark_text.empty()
         ? std::ceil(measure(s.mark_text, s.font_face, em).widthIncludingTrailingWhitespace) : 0.f;
     const float capsule = 8.6f * aux;
-    const float tools = vertical ? 42.f : (large ? 140.f : 108.f);
+    const PanelButtons buttons(s.show_paging, s.show_emoji_button);
+    const float tools = vertical ? 42.f : (large ? 35.f : 27.f) * buttons.count;
     const float readingWidth = large || vertical ? comment * 3.f : 0.f;
     const float number = label * 1.4f;
     const float space = static_cast<float>(s.hilite_spacing);
@@ -205,19 +206,19 @@ class Gallery {
         text(readings[i], right - readingWidth - px, top, readingWidth, row,
              s.comment_font_face, comment, i ? s.comment_text_color : s.hilited_comment_text_color);
     }
-    const float toolStep = vertical ? (std::min)(36.f, (h-y)/4) : tools/4;
+    const float toolStep = vertical ? (std::min)(36.f, (h-y)/buttons.count) : tools/buttons.count;
+    const float halfRail = toolStep * (buttons.count * .5f - .24f);
     const float cy = (y+h)/2;
     const float rail = w-tools;
-    line(rail, vertical ? cy-toolStep*1.4f : y+9, rail,
-         vertical ? cy+toolStep*1.4f : h-9, (s.candidate_text_color & 0xffffffu) | 0x26000000u);
-    constexpr PanelCommand actions[] = {PanelCommand::Previous, PanelCommand::Next,
-                                        PanelCommand::Emoji, PanelCommand::Expand};
-    for (int i=0; i<4; ++i) {
+    line(rail, vertical ? cy-halfRail : y+9, rail,
+         vertical ? cy+halfRail : h-9, (s.candidate_text_color & 0xffffffu) | 0x26000000u);
+    for (int i=0; i<buttons.count; ++i) {
+      const auto action = buttons.actions[i];
       const float x = rail + (vertical ? tools*.5f : (i+.5f)*toolStep);
-      const float z = cy + (vertical ? (i-1.5f)*toolStep : 0);
-      const auto color = i ? static_cast<uint32_t>(s.text_color) :
-                            (s.text_color & 0xffffffu) | 0x63000000u;
-      panel::DrawControlGlyph(rt, paint(color), D2D1::Point2F(x, z), actions[i], 1.f);
+      const float z = cy + (vertical ? (i+.5f-buttons.count*.5f)*toolStep : 0);
+      const auto color = action == PanelCommand::Previous
+          ? (s.text_color & 0xffffffu) | 0x63000000u : static_cast<uint32_t>(s.text_color);
+      panel::DrawControlGlyph(rt, paint(color), D2D1::Point2F(x, z), action, 1.f);
     }
     if (SUCCEEDED(rt->EndDraw())) return true;
     target_.Reset();

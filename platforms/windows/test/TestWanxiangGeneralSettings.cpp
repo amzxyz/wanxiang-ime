@@ -15,6 +15,7 @@ struct Style {
   enum Align { ALIGN_BOTTOM, ALIGN_CENTER, ALIGN_TOP };
   enum Antialias { DEFAULT, CLEARTYPE, GRAYSCALE, ALIASED };
   bool panel_shortcuts = true, auxiliary_end = true;
+  bool show_paging = false, show_emoji_button = true;
   bool inline_preedit = false, ascii_tip_follow_cursor = false,
        paging_on_scroll = false, enhanced_position = false,
        display_tray_icon = true, click_to_capture = false;
@@ -62,6 +63,8 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   after.overrides["inline_preedit"] = "true";
   after.overrides["vertical_min_width"] = "125%";
   after.overrides["panel_shortcuts"] = "false";
+  after.overrides["show_paging"] = "true";
+  after.overrides["show_emoji_button"] = "false";
   after.overrides["auxiliary_alignment"] = "end";
   after.overrides["paging_on_scroll"] = "true";
   after.overrides["candidate_abbreviate_length"] = "0";
@@ -82,6 +85,7 @@ patch:
   assert(values["vertical_min_width"].as<std::string>() == "125%");
   assert(behavior::VerticalMinWidth(general::Read(patch).overrides, 18) == 270);
   assert(!values["panel_shortcuts"].as<bool>());
+  assert(values["show_paging"].as<bool>() && !values["show_emoji_button"].as<bool>());
   assert(values["auxiliary_alignment"].as<std::string>() == "end");
   assert(values["paging_on_scroll"].as<bool>());
   assert(values["candidate_abbreviate_length"].as<int>() == 0);
@@ -124,6 +128,8 @@ patch:
   behavior::Apply(after.overrides, light, decode);
   behavior::Apply(after.overrides, dark, decode);
   assert(light.inline_preedit && dark.inline_preedit);
+  assert(behavior::Get(light, "show_paging", encode) == "true");
+  assert(behavior::Get(dark, "show_emoji_button", encode) == "false");
   assert(light.paging_on_scroll && dark.paging_on_scroll);
   assert(!light.candidate_abbreviate_length && !dark.candidate_abbreviate_length);
   assert(light.hover_type == Style::NONE && dark.hover_type == Style::HILITE);

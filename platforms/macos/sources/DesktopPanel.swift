@@ -227,7 +227,24 @@ final class PanelAccessory: NSView {
   private var headerBelow = false
   private var separatorInk = NSColor.separatorColor
   static let railWidth: CGFloat = 40
-  static let toolsWidth: CGFloat = 104
+  private static func controlSpecs(_ panel: DesktopPanel, theme: SquirrelTheme) -> [(String, DesktopPanel.Action, Bool)] {
+    var specs: [(String, DesktopPanel.Action, Bool)] = []
+    if theme.showPaging {
+      specs.append(("上一页", .previous, panel.first > 0 || panel.emojiGroup > 0))
+      specs.append(("下一页", .next, panel.hasNext))
+    }
+    if theme.showEmojiButton || panel.emoji {
+      specs.append((panel.emoji ? "退出表情库" : "表情库", .emoji, true))
+    }
+    specs.append((panel.expanded ? "收起" : "展开", panel.expanded ? .collapse : .expand,
+                  panel.canExpand || panel.expanded))
+    return specs
+  }
+
+  static func toolsWidth(_ panel: DesktopPanel, theme: SquirrelTheme) -> CGFloat {
+    CGFloat(controlSpecs(panel, theme: theme).count) * 26
+  }
+
   private var callbacks: [() -> Void] = []
   private var overflow = NSMenu()
 
@@ -267,18 +284,13 @@ final class PanelAccessory: NSView {
     toolbarStacked = stacked
     separatorInk = (theme.attrs[.foregroundColor] as? NSColor ?? .labelColor).withAlphaComponent(0.13)
     base = theme.backgroundColor.withAlphaComponent(1)
-    let specs: [(String, DesktopPanel.Action, Bool)] = [
-      ("上一页", .previous, panel.first > 0 || panel.emojiGroup > 0),
-      ("下一页", .next, panel.hasNext),
-      ("表情库", .emoji, true),
-      (panel.expanded ? "收起" : "展开",
-       panel.expanded ? .collapse : .expand, panel.canExpand || panel.expanded)
-    ]
+    let specs = Self.controlSpecs(panel, theme: theme)
+    let count = CGFloat(specs.count)
+    let pitch = stacked ? min(36, floor(bounds.height / count)) : bounds.width / count
     for (i, spec) in specs.enumerated() {
-      let pitch = stacked ? min(36, floor(bounds.height / 4)) : bounds.width / 4
       let offset = CGFloat(i) * pitch
       let frame = stacked
-        ? NSRect(x: 4, y: (bounds.height - 4 * pitch) / 2 + offset, width: bounds.width - 4, height: pitch)
+        ? NSRect(x: 4, y: (bounds.height - count * pitch) / 2 + offset, width: bounds.width - 4, height: pitch)
         : NSRect(x: offset, y: panel.expanded ? 0 : max(0, (bounds.height - 36) / 2),
                  width: pitch, height: min(bounds.height, 36))
       let b = button(spec.0, frame: frame, enabled: spec.2) { [weak controller] in

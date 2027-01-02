@@ -3531,6 +3531,8 @@ class SettingsCenter {
     BehaviorChoice("auxiliary_alignment", L"渐变胶囊",
         {{"end", L"尾部紧凑"}, {"follow", L"跟随编码"}}, width, y,
         L"胶囊内显示提示和辅助候选。选择「尾部紧凑」靠右排列，选择「跟随编码」紧接输入位置。");
+    BehaviorChoice("show_paging", L"显示翻页按钮", on_off, width, y);
+    BehaviorChoice("show_emoji_button", L"显示表情按钮", on_off, width, y);
     BehaviorChoice("panel_shortcuts", L"左 Alt 辅助选词与展开", on_off, width, y);
     BehaviorChoice("paging_on_scroll", L"鼠标滚轮行为",
         {{"true", L"翻页"}, {"false", L"逐项选择"}}, width, y);

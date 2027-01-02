@@ -15,6 +15,8 @@ inline DesktopValues desktopValues(const RimeEngineConfig &cfg) {
             {"style/font_point", std::to_string(*cfg.panelFontSize * .75)},
             {"style/layout_type", *cfg.panelVertical ? "vertical" : "horizontal"},
             {"style/auxiliary_alignment", *cfg.auxiliaryAlignment == AuxiliaryAlignment::End ? "end" : "follow"},
+            {"style/show_paging", *cfg.showPaging ? "true" : "false"},
+            {"style/show_emoji_button", *cfg.showEmojiButton ? "true" : "false"},
             {"style/panel_shortcuts", *cfg.panelShortcuts ? "true" : "false"},
             {"style/inline_preedit", *cfg.preeditMode == PreeditMode::No ? "false" : "true"},
             {"style/preedit_type", *cfg.preeditMode == PreeditMode::CommitPreview ? "preview" : "composition"}};
@@ -22,7 +24,7 @@ inline DesktopValues desktopValues(const RimeEngineConfig &cfg) {
 
 inline constexpr const char *desktopKeys[] = {
     "panel_theme", "panel_font", "panel_font_size", "panel_vertical",
-    "auxiliary_alignment", "panel_shortcuts", "PreeditMode"
+    "auxiliary_alignment", "show_paging", "show_emoji_button", "panel_shortcuts", "PreeditMode"
 };
 
 inline void saveDesktop(const DesktopValues &before, const DesktopValues &after,
@@ -107,6 +109,10 @@ inline void readDesktop(rime_api_t *api, RimeConfig *config, RimeEngineConfig &c
         cfg.auxiliaryAlignment.setValue(std::string_view(align) == "end" ?
                                        AuxiliaryAlignment::End : AuxiliaryAlignment::Follow);
     Bool value{};
+    if (api->config_get_bool(config, style("show_paging").c_str(), &value))
+        cfg.showPaging.setValue(value != 0);
+    if (api->config_get_bool(config, style("show_emoji_button").c_str(), &value))
+        cfg.showEmojiButton.setValue(value != 0);
     if (api->config_get_bool(config, style("panel_shortcuts").c_str(), &value))
         cfg.panelShortcuts.setValue(value != 0);
     if (api->config_get_bool(config, style("inline_preedit").c_str(), &value)) {

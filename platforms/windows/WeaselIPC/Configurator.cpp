@@ -17,6 +17,11 @@ void Configurator::Store(Deserializer::KeyType const& key,
                          std::wstring const& value) {
   if (key.size() < 2)
     return;
+  if (key[1] == kPanelButtonsKey) {
+    if (m_pTarget->p_style)
+      DecodePanelButtons(value, *m_pTarget->p_style);
+    return;
+  }
   if (key[1] == kAuxiliaryColorsKey) {
     if (m_pTarget->p_style)
       DecodeAuxiliaryColors(value, *m_pTarget->p_style);

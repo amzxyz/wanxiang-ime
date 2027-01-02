@@ -12,6 +12,21 @@ enum class PanelCommand : unsigned {
   Select, Highlight, Auxiliary, Previous, Next, Emoji, Expand, Collapse, EmojiGroup
 };
 
+// The preview and runtime share the order and size of the visible toolbar.
+struct PanelButtons {
+  PanelCommand actions[4]{};
+  int count = 0;
+
+  PanelButtons(bool paging, bool emoji, bool expanded = false) {
+    if (paging) {
+      actions[count++] = PanelCommand::Previous;
+      actions[count++] = PanelCommand::Next;
+    }
+    if (emoji) actions[count++] = PanelCommand::Emoji;
+    actions[count++] = expanded ? PanelCommand::Collapse : PanelCommand::Expand;
+  }
+};
+
 struct PanelRequest {
   uint64_t revision = 0;
   PanelCommand command = PanelCommand::Select;

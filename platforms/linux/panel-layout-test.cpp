@@ -185,7 +185,38 @@ void checkFonts() {
 }
 } // namespace
 
+static void checkControls() {
+    auto m = preview({});
+    m.previous = true;
+    const auto defaults = render(m, 840, 1);
+    check(!count(defaults, RIME_PANEL_PREVIOUS) && !count(defaults, RIME_PANEL_NEXT) &&
+          count(defaults, RIME_PANEL_EMOJI) && count(defaults, RIME_PANEL_EXPAND), "default controls");
+    for (bool paging : {false, true}) {
+        for (bool emoji : {false, true}) {
+            m.style.showPaging = paging;
+            m.style.showEmojiButton = emoji;
+            for (bool vertical : {false, true}) {
+                m.style.vertical = vertical;
+                auto frame = render(m, 840, 1.25);
+                checkFrame(frame);
+                check(count(frame, RIME_PANEL_PREVIOUS) == paging && count(frame, RIME_PANEL_NEXT) == paging &&
+                      count(frame, RIME_PANEL_EMOJI) == emoji && count(frame, RIME_PANEL_EXPAND) == 1,
+                      "button visibility and hit regions");
+                if (!vertical)
+                    check(frame.body.w == defaults.body.w + (paging ? 62 : 0) - (emoji ? 0 : 31),
+                          "hidden buttons must not reserve width");
+            }
+        }
+    }
+    m.style.showPaging = m.style.showEmojiButton = false;
+    m.expanded = true;
+    check(count(render(m, 840, 1), RIME_PANEL_COLLAPSE), "collapse missing");
+    m.emoji = true;
+    check(count(render(m, 840, 1), RIME_PANEL_EMOJI), "library exit missing");
+}
+
 int main() {
+    checkControls();
     checkFonts();
     checkThemeDetails();
     checkPanelPreedit();
@@ -193,6 +224,7 @@ int main() {
     for (int theme = 0; theme < 6; ++theme) {
         for (int scale : {1, 2}) {
             auto m = preview({theme});
+            m.style.showPaging = true;
             m.code.clear();
             auto f = render(m, 840, scale, 35);
             checkFrame(f);
@@ -243,6 +275,7 @@ int main() {
     snapshot.num_tips = 1;
     snapshot.tips = &tip;
     auto model = Model::copy(snapshot, {});
+    model.style.showPaging = true;
     auto f = render(model, 480, 1.25);
     checkFrame(f);
     check(!f.hit(23, 9) && count(f, RIME_PANEL_PREVIOUS), "tip or first page routing");
