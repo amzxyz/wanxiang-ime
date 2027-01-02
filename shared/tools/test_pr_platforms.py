@@ -38,7 +38,7 @@ class PrPlatformTest(unittest.TestCase):
 
     def test_desktop_dependencies(self):
         desktop = {"linux", "macos"}
-        self.assertEqual(platforms(["shared/desktop/schedule.cpp"]), desktop)
+        self.assertEqual(platforms(["shared/desktop/schedule.cpp"]), desktop | {"windows"})
         self.assertEqual(platforms(["shared/tools/desktop_scheme.py"]), desktop)
         self.assertEqual(platforms(["shared/desktop/backspace.h"]), desktop | {"windows"})
         self.assertEqual(platforms(["shared/brand/settings-palette.h"]), {"windows", "macos"})
