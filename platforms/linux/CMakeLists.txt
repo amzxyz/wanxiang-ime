@@ -125,6 +125,10 @@ target_include_directories(wanxiang-settings PRIVATE "${CMAKE_CURRENT_BINARY_DIR
 target_link_libraries(wanxiang-settings PRIVATE wanxiang-theme-gallery PkgConfig::WX_CURL PkgConfig::WX_SECRET
     LibXml2::LibXml2 yaml-cpp)
 target_compile_features(wanxiang-settings PRIVATE cxx_std_20)
+# CMake builds executables with -fPIE, which copies Qt's staticMetaObject into the
+# program. Qt builds that bind it locally (the KDE Flatpak runtime) then compare
+# against a different address and crash, so use -fPIC like Qt's own build does.
+target_compile_options(wanxiang-settings PRIVATE -fPIC)
 target_link_libraries(wanxiang-settings PRIVATE Qt6::Widgets Qt6::DBus Qt6::Svg Qt6::Concurrent)
 set_source_files_properties("${WANXIANG_ICON}" PROPERTIES QT_RESOURCE_ALIAS wanxiang.svg)
 qt_add_resources(wanxiang-settings settings_theme PREFIX "/settings"
