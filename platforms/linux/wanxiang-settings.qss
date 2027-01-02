@@ -184,3 +184,26 @@ QListWidget#themeGrid {
     outline: 0;
     font-size: 14px;
 }
+
+QWidget#settingsPane QToolButton[resourceHeading] {
+    background: transparent;
+    color: @ink@;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    min-height: 22px;
+    font-size: 14px;
+}
+QWidget#settingsPane QToolButton[resourceHeading="true"] {
+    font-size: 15px;
+    font-weight: 600;
+}
+QWidget#settingsPane QToolButton[resourceHeading="false"]:checked {
+    background: @canvas@;
+}
+QWidget#settingsPane QToolButton[resourceHeading]:hover {
+    background: @hover@;
+}
+QWidget#settingsPane QToolButton[resourceHeading]:focus {
+    border-color: @focus@;
+}

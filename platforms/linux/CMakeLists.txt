@@ -111,7 +111,13 @@ add_executable(wanxiang-theme-gallery-test theme-gallery-test.cpp)
 target_include_directories(wanxiang-theme-gallery-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(wanxiang-theme-gallery-test PRIVATE wanxiang-theme-gallery)
 add_test(NAME wanxiang-theme-gallery COMMAND wanxiang-theme-gallery-test)
-set_tests_properties(wanxiang-theme-gallery PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(wanxiang-resource-page-test resource-page-test.cpp)
+target_compile_features(wanxiang-resource-page-test PRIVATE cxx_std_20)
+target_link_libraries(wanxiang-resource-page-test PRIVATE Qt6::Widgets)
+add_test(NAME wanxiang-resource-page COMMAND wanxiang-resource-page-test)
+set_tests_properties(wanxiang-theme-gallery wanxiang-resource-page
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_executable(wanxiang-settings wanxiang-settings.cpp wanxiang-secrets.cpp
     "${desktop}/webdav.cpp" "${desktop}/schedule.cpp" "${desktop}/model_download.cpp")

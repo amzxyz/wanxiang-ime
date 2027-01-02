@@ -1,5 +1,6 @@
 #include "wanxiang-scheme-import.h"
 #include "wanxiang-data-pages.h"
+#include "resource-page.h"
 #include <QPointer>
 #include "theme-gallery.h"
 #include <QTextStream>

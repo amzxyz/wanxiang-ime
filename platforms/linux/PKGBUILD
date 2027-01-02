@@ -41,6 +41,8 @@ source=("${linux_sources[@]}"
     'wanxiang-management.cpp'
     'wanxiang-secrets.cpp'
     'wanxiang-data-pages.h'
+    'resource-page.h'
+    'resource-page-test.cpp'
     'wanxiang-scheme-import.h'
     'wanxiang-runtime-settings.cpp'
     'wanxiang-settings.cpp'
@@ -48,9 +50,9 @@ source=("${linux_sources[@]}"
     'org.wanxiang.IME.Settings.desktop'
 )
 sha256sums=("${linux_source_sha256[@]}"
-    'aae191d0d1256cce7268e8d7bdb01e9ee5289002de7478834f59fe7b1bd91576'
+    '3d5df1aaa9107e9ec6a66e28bd7a53cf5f2442e2b6878f092759d73cbebe1efc'
     'b1ef6c99cdacd21a9bdbc4bae6f1926bd05ec076a6a30944eb1fb77dfeb27e95'
-    'fa45888a97ecf433626913f9fa1f1025e4102aaaee894dc612bdadf85d81386d'
+    '1c81ee46fdfeba8a6010ead7ca9a9103f3dd046bb3b2e5f9248dfbef2e4f8e41'
     'e743a4c7583d3cdf66df5e77b48473adf76d07ccf002477916ca754fc8f7b8d0'
     'e1e2819824ac5cc82ff08c5eea209a374191dad154bea5b06dd2762064aeac78'
     'b7b308fe5bd62713d527cbf0184ac1cab278ce6b49bf0764d03618a7ccea620d'
@@ -76,11 +78,13 @@ sha256sums=("${linux_source_sha256[@]}"
     '4ef6789833ad123c6af4c548f1f99a8801269cf5e6f5c45cf8787788c7fc6cb3'
     '2f0147ce017a1fa73758694eef1ed447ff8363e8dbc6e07394ea2bd999421337'
     '4812cbdd380757ea5ec5f32cb782c5973df07e7ac1599e5407d6ab4f6de19cd2'
-    '22615e8439d33d3bccfa9b1df18eaf6014eff95b87a7c64f440847e8f88e3f4f'
+    '3d1bc94eb82d1422924fdf757bb353a35595443d9961305a4c6a7cc8e4f71648'
+    '8fd7ea67c801c7c0fb88f00f7280f0c918b9ba3fd41c92afd0b72c692c0a55d2'
+    'db1f6a33d4982dc007a5418c0e32d94e15a251a3aba15552f16ab30fc411fd06'
     '99b0440ea1aa501f6699323a35c4109a4866a119c5b6c8eac0528271bcedbd04'
     '402391b417bbf19316a6ddc12a71ff99064f94b31b519eafd572b1752ce5a949'
-    '6327798197824d1f0966f52f3d30d851d60c07ddd86684b0b093c29dde2d5fa1'
-    '14453dfc01e285f3df1fa03710a5ce777a058f29e2005cd20246971160240d41'
+    '409eb9ecb9d53efd322e84938e7042d8671206065b6cbef8441a12fa366c9338'
+    '2e4143411f67236059aea5263c38fb693b222bc481af41390884901e31286bc2'
     '80baf94e284410d74a3bf7d1f0077266d25ce37c4779e05c9ceb2f958d2b4266'
 )
 
