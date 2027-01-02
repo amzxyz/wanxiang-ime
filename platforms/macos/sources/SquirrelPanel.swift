@@ -426,13 +426,13 @@ private extension SquirrelPanel {
 
     let stackControls = libraryOpen || (!linear && !vertical && frameData?.expanded != true && naturalPanelSize.height >= toolsWidth)
     let toolbarWidth: CGFloat = frameData != nil && !candidates.isEmpty ? (stackControls ? PanelAccessory.railWidth : toolsWidth) : 0
-    let infoHeight = hasAccessory ? ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4 : 0
+    let infoHeight = ceil(theme.auxiliaryFont.ascender - theme.auxiliaryFont.descender) + 4
     let editHeight = preedit.isEmpty ? 0 : ceil(theme.headerFont.ascender - theme.headerFont.descender)
     let headerHeight: CGFloat = frameData != nil && (!preedit.isEmpty || hasAccessory)
       ? (preedit.isEmpty ? max(26, infoHeight) : max(34, max(infoHeight, editHeight) + 10)) : 0
     let separate = headerHeight > 0 && preedit.isEmpty && hasAccessory && !vertical &&
                    !requiresFullScreen && !libraryOpen && frameData?.expanded != true
-    let gap: CGFloat = separate && !candidates.isEmpty ? 4 : 0
+    let gap: CGFloat = separate && !candidates.isEmpty ? 2 : 0
     var listWidth: CGFloat = 0
     let inlineRow = headerHeight > 0 && hasAccessory && preedit.isEmpty &&
                     auxiliaryOffset > 0 && !vertical && !requiresFullScreen
@@ -511,7 +511,9 @@ private extension SquirrelPanel {
       if inlineRow && separate {
         let left = position.minX + auxiliaryOffset + 8 - panelRect.minX
         let tail = panelRect.width - naturalHeader
-        let topEdge = position.minY + headerHeight
+        // Keep the same list origin as a frame without a strip.
+        let offset = candidates.isEmpty ? 0 : SquirrelTheme.offsetHeight
+        let topEdge = position.minY - offset + headerHeight + gap
         if left >= 0, left <= tail, topEdge <= screenRect.maxY,
            topEdge - panelRect.height >= screenRect.minY {
           attachedStart = theme.auxiliaryAlignment == "end" && !candidates.isEmpty ? tail : left
@@ -541,8 +543,11 @@ private extension SquirrelPanel {
       let width = min(panelRect.width, naturalHeader)
       let tail = theme.auxiliaryAlignment == "end"
       let left = attachedStart ?? (tail ? panelRect.width - width : 0)
-      stripRect = NSRect(x: panelRect.minX + left, y: panelRect.maxY - headerHeight,
-                         width: width, height: headerHeight)
+      // Without a safe inline position, keep the list nearest the editor.
+      let belowList = attachedStart == nil && !aboveCaret
+      let stripY = belowList ? panelRect.minY : panelRect.maxY - headerHeight
+      stripRect = NSRect(x: panelRect.minX + left, y: stripY, width: width, height: headerHeight)
+      if belowList { panelRect.origin.y += headerHeight + gap }
       panelRect.size.height -= headerHeight + gap
       if !tail || linear { panelRect.size.width = min(panelRect.width, max(60, listWidth)) }
       naturalPanelSize = panelRect.size

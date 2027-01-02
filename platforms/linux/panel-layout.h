@@ -88,6 +88,11 @@ struct Target {
 
 // Absolute desktop coordinates are device pixels, including on scaled X11.
 struct Bounds { int left, top, right, bottom; };
+struct PopupAnchor {
+    Bounds work, caret;
+    std::optional<int> start;
+    bool atEnd;
+};
 
 // Geometry and pointer positions are logical pixels. Only the backing image
 // uses device pixels. Empty margins between the two surfaces pass through.
@@ -98,11 +103,13 @@ struct Frame {
     Rect code{}, strip{}, body{};
     std::vector<Target> targets;
     std::optional<Command> hit(int x, int y) const;
-    Rect place(const Bounds &work, const Bounds &caret, std::optional<int> inlineStart,
-               bool atEnd) const;
+    Rect window{}; // Device pixels, only for explicitly positioned popups.
 };
 
 Frame render(const Model &, int maxWidth, double scale, int inlineAdvance = 0);
+// Without a global anchor the compositor places the popup at the cursor.
+Frame renderPopup(const Model &, int maxWidth, double scale,
+                  std::optional<PopupAnchor> anchor = std::nullopt);
 Model preview(Style style);
 
 } // namespace wanxiang::panel

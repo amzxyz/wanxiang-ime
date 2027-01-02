@@ -40,7 +40,7 @@ int StripGap(const UIStyle& style, const PanelData& panel, int count, float scal
   const bool list = style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
                     style.layout_type == UIStyle::LAYOUT_VERTICAL;
   return count && list && !panel.expanded && !panel.emoji
-             ? (std::max)(1, static_cast<int>(4 * scale)) : 0;
+             ? (std::max)(1, static_cast<int>(2 * scale)) : 0;
 }
 
 // Reserve exactly the same hit width before wrapping and during placement.
@@ -263,9 +263,11 @@ void WeaselPanel::MoveTo(const RECT& rc, const RECT& editor) {
       return;
     }
     const bool was_reversed = m_istorepos;
+    const bool wasBelow = m_stripBelow;
     const bool was_detached = m_shelf.IsRectEmpty() != FALSE;
     _Reposition();
-    if (was_reversed != m_istorepos || was_detached != (m_shelf.IsRectEmpty() != FALSE) ||
+    if (was_reversed != m_istorepos || wasBelow != m_stripBelow ||
+        was_detached != (m_shelf.IsRectEmpty() != FALSE) ||
         !m_ctx.aux.empty() || show_icon)
       RedrawWindow();
   }
@@ -276,6 +278,8 @@ void WeaselPanel::_LayoutPanel(int available) {
   m_panelItems.clear();
   m_panelInfo.SetRectEmpty();
   m_inlineIndent = 0;
+  m_stripGap = 0;
+  m_stripBelow = false;
   m_headerHeight = 0;
   m_verticalControls = false;
   const auto& p = m_ctx.panel;
@@ -311,10 +315,10 @@ void WeaselPanel::_LayoutPanel(int available) {
   int top = encoding ? preedit.top : bg.top + gap;
   const bool shelf = inlineMode && info && m_ctx.aux.empty() &&
                      !m_preview_mode && m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
-  const int stripGap = shelf ? StripGap(m_style, p, m_candidateCount,
-                                        m_pD2D->m_dpiScaleLayout) : 0;
-  if (shelf)
+  if (shelf) {
+    m_stripGap = StripGap(m_style, p, m_candidateCount, m_pD2D->m_dpiScaleLayout);
     top = bg.top;
+  }
   if (encoding) {
     x = preedit.right + gap;
   } else if (shelf && p.inline_offset > 0) {
@@ -407,15 +411,9 @@ void WeaselPanel::_LayoutPanel(int available) {
     const int shift = compact
         ? bg.top + m_headerHeight + panel::CandidateMargin(
               m_layout->real_margin_y, DPI_SCALE(m_style.hilite_padding_y), DPI_SCALE(3)) - original
-        : shelf && m_candidateCount ? h + stripGap : MAX(0, rowBottom - original);
+        : shelf && m_candidateCount ? h + m_stripGap : MAX(0, rowBottom - original);
     if (shift) {
-      for (int i = 0; i < m_candidateCount; ++i) {
-        m_layout->GetCandidateRect(i).OffsetRect(0, shift);
-        m_layout->GetCandidateLabelRect(i).OffsetRect(0, shift);
-        m_layout->GetCandidateTextRect(i).OffsetRect(0, shift);
-        m_layout->GetCandidateCommentRect(i).OffsetRect(0, shift);
-      }
-      m_layout->GetHighlightRect().OffsetRect(0, shift);
+      _ShiftCandidates(shift);
       bg.bottom += shift;
       size.cy += shift;
     }
@@ -444,9 +442,9 @@ void WeaselPanel::_LayoutPanel(int available) {
   // In compact vertical mode the strip and list share their trailing edge.
   // Grow the rows before positioning controls, just as VerticalLayout does
   // for min_width. Keep the text origin fixed and comments right-aligned.
-  const bool matchTail = stripGap && p.align_end &&
+  const bool matchTail = m_stripGap && p.align_end &&
                          m_style.layout_type == UIStyle::LAYOUT_VERTICAL;
-  bg.right = stripGap && !matchTail ? listRight : need;
+  bg.right = m_stripGap && !matchTail ? listRight : need;
   if (matchTail && need > listRight) {
     const int extra = need - listRight;
     for (int i = 0; i < m_candidateCount; ++i) {
@@ -464,7 +462,7 @@ void WeaselPanel::_LayoutPanel(int available) {
     if (compact)
       m_panelInfo.right += dx;
     else
-      m_panelInfo.right = stripGap ? m_panelInfo.right + dx + inset : bg.right;
+      m_panelInfo.right = m_stripGap ? m_panelInfo.right + dx + inset : bg.right;
     if (!m_candidateCount && shelf) {
       size.cy += m_panelInfo.bottom - bg.bottom;
       bg.bottom = m_panelInfo.bottom;
@@ -546,7 +544,7 @@ void WeaselPanel::_DrawPanel() {
     if (m_istorepos)
       r.OffsetRect(0, m_offsety_panel);
     const bool attached = !m_shelf.IsRectEmpty();
-    const bool separate = attached && m_body.top > r.bottom;
+    const bool separate = attached && m_stripGap > 0;
     const bool joined = attached && m_candidateCount && !separate;
     if (separate) {
       _HighlightRect(m_body, static_cast<float>(m_bodyRadius),
@@ -1518,6 +1516,31 @@ void WeaselPanel::_HighlightRect(const RECT& rect,
   }
 }
 
+void WeaselPanel::_ShiftCandidates(int dy) {
+  for (int i = 0; i < m_candidateCount; ++i) {
+    m_layout->GetCandidateRect(i).OffsetRect(0, dy);
+    m_layout->GetCandidateLabelRect(i).OffsetRect(0, dy);
+    m_layout->GetCandidateTextRect(i).OffsetRect(0, dy);
+    m_layout->GetCandidateCommentRect(i).OffsetRect(0, dy);
+  }
+  m_layout->GetHighlightRect().OffsetRect(0, dy);
+}
+
+// If TSF cannot locate the marked range, keep the candidates next to the
+// editor. Move the separate strip and its hit targets to the far side.
+void WeaselPanel::_PlaceStripBelow(bool below) {
+  if (below == m_stripBelow)
+    return;
+  const int direction = below ? 1 : -1;
+  const int stripDy = direction * (m_layout->GetContentRect().Height() - m_panelInfo.Height());
+  const int bodyDy = -direction * (m_panelInfo.Height() + m_stripGap);
+  m_panelInfo.OffsetRect(0, stripDy);
+  _ShiftCandidates(bodyDy);
+  for (auto& part : m_panelItems)
+    part.rect.OffsetRect(0, part.command == PanelCommand::Auxiliary ? stripDy : bodyDy);
+  m_stripBelow = below;
+}
+
 // DirectComposition makes unpainted pixels transparent, but the HWND would
 // still intercept clicks in the editor. Give it the same outline as the paint
 // geometry. Windows owns an HRGN only after SetWindowRgn succeeds.
@@ -1530,8 +1553,10 @@ bool WeaselPanel::_SetInlineShape(bool attach) {
     return false;
   }
   CRect body = m_layout->GetContentRect();
-  body.top = m_panelInfo.bottom + StripGap(m_style, m_ctx.panel,
-                                            m_candidateCount, m_pD2D->m_dpiScaleLayout);
+  if (m_stripBelow)
+    body.bottom = m_panelInfo.top - m_stripGap;
+  else
+    body.top = m_panelInfo.bottom + m_stripGap;
   const int limit = MAX(0, MIN(body.Width(), body.Height()) / 2);
   const int radius = std::clamp(DPI_SCALE(m_style.round_corner_ex), 0, limit);
   if (m_shelf == m_panelInfo && m_body == body && m_bodyRadius == radius)
@@ -1601,7 +1626,8 @@ void WeaselPanel::_Reposition() {
       x += m_layout->offsetX;
   }
   // Keep row margins and highlight padding inside the visible window.
-  const bool inlineText = m_layout->IsInlinePreedit() && m_ctx.panel.revision &&
+  const bool inlineText = m_layout->IsInlinePreedit() &&
+                          (m_ctx.panel.revision || m_candidateCount) &&
                           m_style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT;
   if (inlineText && !m_candidateCount && m_inlineIndent > 0)
     x = anchor.left - (m_panelInfo.left - m_inlineIndent);
@@ -1609,7 +1635,7 @@ void WeaselPanel::_Reposition() {
   if (inlineText && m_candidateCount && m_ctx.aux.empty())
     below = panel::InlineTop(anchor.bottom, contentTop, 0);
   const int sharedY =
-      panel::InlineTop(anchor.bottom, contentTop, m_panelInfo.Height());
+      panel::InlineTop(anchor.bottom, contentTop, m_panelInfo.Height(), m_stripGap);
   const LONG desiredX = x;
   const auto placeLeft = [&](const RECT& area) -> LONG {
     if (inlineText && m_candidateCount) {
@@ -1640,16 +1666,13 @@ void WeaselPanel::_Reposition() {
       }
     }
   }
-  // The cutout belongs to the layout, including when a monitor edge forces
-  // the popup below the line. Never share the line if clipping failed.
-  // Even without a usable TSF extent, clip the header rather than
-  // filling the entire top row. Only shareLine can move it over the editor.
-  const bool shaped = _SetInlineShape(inlineText && m_ctx.aux.empty() &&
-                                      !m_panelInfo.IsRectEmpty());
+  const auto fallback = panel::PlaceVertically(info.rcWork, view, window.Height(),
+                                               below, above, m_sticky);
+  const bool shape = inlineText && m_ctx.aux.empty() && !m_panelInfo.IsRectEmpty();
+  _PlaceStripBelow(shape && m_stripGap && !shareLine && !fallback.above);
+  const bool shaped = _SetInlineShape(shape);
   const auto placement = shareLine && shaped
-      ? panel::Placement{sharedY, false}
-      : panel::PlaceVertically(info.rcWork, view, window.Height(), below,
-                               above, m_sticky);
+      ? panel::Placement{sharedY, false} : fallback;
   m_sticky = placement.above;
   m_istorepos = m_sticky && !shaped && !m_ctx.panel.expanded && m_style.vertical_auto_reverse &&
                 m_style.layout_type == UIStyle::LAYOUT_VERTICAL;

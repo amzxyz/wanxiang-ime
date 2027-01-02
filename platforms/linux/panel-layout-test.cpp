@@ -48,38 +48,58 @@ void checkInlinePlacement() {
     const Bounds work{0, 0, 1920, 1080};
     const Bounds caret{150, 200, 151, 218};
     const int start = 100;
-    for (double scale : {1., 1.25, 1.5, 2.}) {
-        const int advance = std::ceil((caret.left - start) / scale);
+    for (double scale : {1., 1.25, 1.5, 1.75, 2.}) {
+        const auto popup = [&](const Model &m, Bounds r, std::optional<int> left, bool atEnd) {
+            auto frame = renderPopup(m, 900, scale, PopupAnchor{work, r, left, atEnd});
+            checkFrame(frame);
+            return frame;
+        };
         Model tip;
         tip.tips = "无效日期";
-        auto f = render(tip, 900, scale, advance);
-        checkFrame(f);
-        const auto pos = f.place(work, caret, start, true);
+        auto f = popup(tip, caret, start, true);
+        const auto pos = f.window;
         check(!f.body.h && f.targets.empty() && pos.y + pos.h / 2 == 209 &&
               pos.x + f.strip.x * scale > caret.right, "standalone tip not beside N2999");
-        check(f.place(work, caret, start, false).y > caret.bottom &&
-              f.place(work, caret, std::nullopt, true).y > caret.bottom,
+        check(popup(tip, caret, start, false).window.y > caret.bottom &&
+              popup(tip, caret, std::nullopt, true).window.y > caret.bottom,
               "unsafe attachment without a confirmed end");
         const Bounds edge{1890, 200, 1891, 218};
-        auto clamped = f.place(work, edge, 1840, true);
+        auto clamped = popup(tip, edge, 1840, true).window;
         check(clamped.y > edge.bottom && clamped.x + clamped.w <= work.right,
               "clamped tip covers the preedit");
         const Bounds bottom{150, 1060, 151, 1078};
-        auto above = f.place(work, bottom, start, true);
+        auto above = popup(tip, bottom, start, true).window;
         check(above.y + above.h <= bottom.top, "tip clipped at bottom");
 
         auto words = preview({});
         words.code.clear();
-        auto joined = render(words, 900, scale, advance);
-        checkFrame(joined);
-        const auto posWith = joined.place(work, caret, start, true);
-        words.aux.clear();
-        auto plain = render(words, 900, scale, advance);
-        checkFrame(plain);
-        const auto posWithout = plain.place(work, caret, start, true);
-        check(posWith.y < caret.bottom && posWith.x == start &&
-              posWith.y + std::ceil(joined.body.y * scale) == posWithout.y &&
-              posWithout.y >= caret.bottom, "candidate row jumped on a short line");
+        for (bool vertical : {false, true}) {
+            words.style.vertical = vertical;
+            auto plain = words;
+            plain.aux.clear();
+            const auto bottomOfList = [scale](const Frame &frame) {
+                return frame.window.y + int(std::ceil((frame.body.y + frame.body.h) * scale));
+            };
+            const auto ref = popup(plain, caret, start, true);
+            const auto joined = popup(words, caret, start, true);
+            check(joined.window.y < caret.bottom && joined.window.x == start &&
+                  bottomOfList(joined) == bottomOfList(ref) && ref.window.y >= caret.bottom,
+                  "candidate row jumped on a short line");
+            for (const auto &frame : {popup(words, caret, std::nullopt, true),
+                                      popup(words, caret, caret.left, true),
+                                      popup(words, caret, start, false),
+                                      popup(words, edge, 1840, true)}) {
+                check(bottomOfList(frame) == bottomOfList(ref) && frame.body.y == 0 &&
+                      frame.strip.y >= frame.body.h, "unsafe strip moved the list");
+            }
+            const auto above = popup(words, bottom, start, true);
+            check(bottomOfList(above) == bottomOfList(popup(plain, bottom, start, true)),
+                  "strip moved the list above the caret");
+            const auto wl = renderPopup(words, 900, scale);
+            checkFrame(wl);
+            check(wl.body.y == 0 && wl.strip.y >= wl.body.h &&
+                  count(wl, RIME_PANEL_SELECT_AUX) == 3, "compositor popup shifted the list");
+        }
     }
 }
 

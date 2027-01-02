@@ -71,8 +71,9 @@ int InlineAdvance(const Rect& first, const Rect& full) {
 
 // The content rectangle includes neither shadow nor border padding. Anchor
 // the same edge of the candidate body with or without an inline header.
-constexpr int InlineTop(int textBottom, int contentTop, int headerHeight) {
-  return textBottom - contentTop - headerHeight;
+constexpr int InlineTop(int textBottom, int contentTop, int headerHeight,
+                        int stripGap = 0) {
+  return textBottom - contentTop - headerHeight - stripGap;
 }
 
 // GetScreenExt may report a stale view, a single-line field, or a window

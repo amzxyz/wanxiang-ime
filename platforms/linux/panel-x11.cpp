@@ -212,13 +212,11 @@ public:
         const bool sameLine = start.height() > 0 && std::abs(start.top() - r.top()) <= 2 &&
             std::abs(start.bottom() - r.bottom()) <= 2 && start.left() >= work.left &&
             start.left() <= r.left() && !ic.inputPanel().clientPreedit().empty();
-        const int left = sameLine ? start.left() : r.left();
-        const int advance = atEnd ? int(std::ceil((r.left() - left) / scale)) : 0;
-        auto f = render(m, limit, scale, advance);
-        if (!f.image && advance) f = render(m, limit, scale);
+        auto f = renderPopup(m, limit, scale, PopupAnchor{
+            work, {r.left(), r.top(), r.right(), r.bottom()},
+            sameLine ? std::optional(start.left()) : std::nullopt, atEnd});
         if (!f.image) return {};
-        const auto [x, y, w, h] = f.place(work, {r.left(), r.top(), r.right(), r.bottom()},
-            sameLine ? std::optional(left) : std::nullopt, atEnd && m.code.empty());
+        const auto [x, y, w, h] = f.window;
         if (h > work.bottom - work.top || x < INT16_MIN || x > INT16_MAX ||
             y < INT16_MIN || y > INT16_MAX) return {};
         const uint32_t values[] = {uint32_t(x), uint32_t(y), uint32_t(w), uint32_t(h),

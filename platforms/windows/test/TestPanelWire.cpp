@@ -95,9 +95,10 @@ int main() {
     const int header = 27 * dpi / 96;
     for (int padding : {0, 2, 17}) {
       const int plain = panel::InlineTop(250, padding, 0);
-      const int joined = panel::InlineTop(250, padding, header);
-      assert(joined + padding + header == 250);
-      assert(joined + padding + header == plain + padding);
+      for (int gap : {0, 2 * dpi / 96, 4 * dpi / 96, 25}) {
+        const int joined = panel::InlineTop(250, padding, header, gap);
+        assert(joined + padding + header + gap == plain + padding);
+      }
     }
   }
   {
@@ -233,6 +234,12 @@ int main() {
   assert(!PtInRegion(split, 30, 14) && !PtInRegion(split, 78, 30));
   assert(!PtInRegion(split, 300, 60));
   DeleteObject(split);
+  // A fallback strip below the list must keep its own rounded hit region.
+  HRGN below = panel::CreateRegion({60, 56, 330, 84}, {0, 0, 146, 54}, 10);
+  assert(below && PtInRegion(below, 78, 25) && PtInRegion(below, 300, 70));
+  assert(!PtInRegion(below, 78, 55) && !PtInRegion(below, 60, 56));
+  assert(!PtInRegion(below, 300, 25) && !PtInRegion(below, 30, 70));
+  DeleteObject(below);
   // A horizontal list can extend past both ends of the independent strip.
   for (int left : {64, 440}) {
     HRGN row = panel::CreateRegion({left, 0, left + 200, 28}, {0, 32, 640, 86}, 10);

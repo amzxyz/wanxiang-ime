@@ -379,32 +379,32 @@ std::optional<Command> Frame::hit(int x, int y) const {
     return {};
 }
 
-Rect Frame::place(const Bounds &work, const Bounds &caret, std::optional<int> inlineStart,
-                  bool atEnd) const {
+// Decide the side before drawing, so paint and pointer targets use the same
+// origin even when the first cursor update arrives after the candidates.
+static bool place(Frame &f, const PopupAnchor &anchor, double scale, int w, int h) {
     namespace geom = weasel::panel;
-    double sx, sy;
-    cairo_surface_get_device_scale(image.get(), &sx, &sy);
-    const int w = cairo_image_surface_get_width(image.get());
-    const int h = cairo_image_surface_get_height(image.get());
-    const int left = inlineStart.value_or(caret.left);
+    const auto &[work, caret, start, atEnd] = anchor;
+    const int left = start.value_or(caret.left);
     const int x = geom::ClampLeft(work, work, w, left);
     const int center = caret.top + (caret.bottom - caret.top) / 2;
-    // A caret can be shorter than the capsule, or as tall as the entire
-    // entry. Keep the body at a stable height when the strip comes and goes.
     int below = caret.bottom + 2;
-    if (inlineStart) {
-        const int half = int(std::ceil(bandHeight * sy / 2));
-        below = std::clamp(below, center + half, center + std::max(half, int(19 * sy)));
+    if (!f.code.w) {
+        const int half = int(std::ceil(f.bandHeight * scale / 2));
+        below = std::clamp(below, center + half, center + std::max(half, int(19 * scale)));
     }
-    if (inlineStart && atEnd && !code.w && strip.w) {
-        // A standalone tip has no candidate row to align underneath it.
-        const int y = body.h ? below - int(std::ceil(body.y * sy)) : center - h / 2;
-        if (geom::CanAttach(caret.left - left, left, int(std::ceil(5 * sx)), x, y,
-                            h, int(strip.x * sx), work.top, work.bottom))
-            return {x, y, w, h};
+    if (start && atEnd && !f.code.w && f.strip.w) {
+        // Subtract the actual extra pixels, not an independently rounded band.
+        const int extra = h - int(std::ceil(f.body.h * scale));
+        const int y = f.body.h ? below - extra : center - h / 2;
+        if (geom::CanAttach(caret.left - left, left, int(std::ceil(5 * scale)), x, y,
+                            h, int(f.strip.x * scale), work.top, work.bottom)) {
+            f.window = {x, y, w, h};
+            return false;
+        }
     }
     const auto fallback = geom::PlaceVertically(work, work, h, below, caret.top - h - 2, false);
-    return {x, fallback.top, w, h};
+    f.window = {x, fallback.top, w, h};
+    return !fallback.above;
 }
 
 Model preview(Style style) {
@@ -421,7 +421,8 @@ Model preview(Style style) {
 }
 
 // The same rectangles drive drawing, hit testing and the settings preview.
-Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
+static Frame renderFrame(const Model &m, int maxWidth, double scale, int inlineAdvance,
+                         const PopupAnchor *anchor, bool compositor) {
     Frame f;
     if (maxWidth < 180 || scale < .5 || scale > 4 || !std::isfinite(scale)) return f;
     maxWidth = std::min(maxWidth, 2400);
@@ -512,14 +513,15 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     // The application owns inline preedit. For panel preedit reserve a
     // separate text box, aligned to the first label on plain panel paper.
     constexpr int codeLeft = 15, codeGap = 9, rightGap = 10;
-    const bool inlineCode = !ownCode && inlineAdvance > 0;
+    bool inlineCode = !ownCode && inlineAdvance > 0;
     const int arrow = side ? 25 : 0;
     const int codeWidth = ownCode ? std::min(text.measure(m.code, font) + 3,
         haveStrip ? maxWidth / 2 - codeLeft : maxWidth - codeLeft - rightGap) : 0;
+    if (inlineCode && inlineAdvance + 12 + arrow + sum(auxWidths) + 10 > maxWidth)
+        inlineCode = false;
     const int inset = ownCode ? codeLeft + codeWidth + codeGap : inlineCode ? inlineAdvance + 12 : 0;
     const int available = maxWidth - inset - arrow - 10 - (ownCode ? rightGap : 0);
-    if (haveStrip && (available < int(auxWidths.size()) * 22 ||
-        (inlineCode && sum(auxWidths) > available))) return f;
+    if (haveStrip && available < int(auxWidths.size()) * 22) return f;
     fit(auxWidths, available);
     const int bar = haveStrip ? arrow + sum(auxWidths) + 10 : 0;
     int header = 0;
@@ -547,6 +549,13 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     f.height = header + bodyH;
     const int pixels = std::ceil(f.width * scale), lines = std::ceil(f.height * scale);
     if (!pixels || !lines || int64_t(pixels) * lines > 8000000) return {};
+    const bool belowList = anchor ? place(f, *anchor, scale, pixels, lines) : compositor;
+    if (belowList && !ownCode && haveStrip && n) {
+        // No safe space beside the marked text. Keep the list against the
+        // editor and put the strip on the far side, outside all row targets.
+        f.strip = {weasel::panel::TailShift(m.style.tail, bodyW, bar), f.height - band, bar, band};
+        f.body.y = header = 0;
+    }
     f.image.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pixels, lines), cairo_surface_destroy);
     if (cairo_surface_status(f.image.get()) != CAIRO_STATUS_SUCCESS) return {};
     cairo_surface_set_device_scale(f.image.get(), scale, scale);
@@ -630,7 +639,7 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
                 text.draw(c, {left, y, x + w - left - 6, row}, a.comment, commentSize, muted);
         }
         int x = bodyW - buttons;
-        const int y = footer ? f.height - 36 : header + 5;
+        const int y = footer ? header + bodyH - 36 : header + 5;
         const int h = footer ? 32 : row;
         color(c, p.muted, .19);
         if (!footer) line(c, x - 2, y + 5, x - 2, y + h - 5, 1);
@@ -661,4 +670,15 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
     if (!ok) return {};
     return f;
 }
+Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
+    return renderFrame(m, maxWidth, scale, inlineAdvance, nullptr, false);
+}
+
+Frame renderPopup(const Model &m, int maxWidth, double scale, std::optional<PopupAnchor> anchor) {
+    int advance = 0;
+    if (anchor && anchor->atEnd && anchor->start && scale >= .5 && scale <= 4)
+        advance = int(std::ceil((anchor->caret.left - *anchor->start) / scale));
+    return renderFrame(m, maxWidth, scale, advance, anchor ? &*anchor : nullptr, !anchor);
+}
+
 } // namespace wanxiang::panel

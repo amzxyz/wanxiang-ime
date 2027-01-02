@@ -224,7 +224,7 @@ public:
             owner = im;
         }
         const int ratio = preferredScale ? preferredScale : int(std::ceil(std::clamp(scale, 1., 4.)));
-        auto f = render(m, 840, ratio);
+        auto f = renderPopup(m, 840, ratio);
         if (!f.image) return {};
         auto *buffer = copyBuffer(shm, f.image.get());
         if (!buffer) return {};

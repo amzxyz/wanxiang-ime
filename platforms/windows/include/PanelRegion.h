@@ -88,7 +88,7 @@ inline HRGN CreateRegion(const RECT& shelf, const RECT& body, int radius) {
     return result;
   };
   const int cap = (std::min)(shelf.right - shelf.left, shelf.bottom - shelf.top);
-  const bool separate = body.top > shelf.bottom;
+  const bool separate = body.top > shelf.bottom || shelf.top > body.bottom;
   HRGN shape = round(shelf, cap, !separate && body.bottom > body.top);
   if (!shape || body.bottom <= body.top)
     return shape;
