@@ -5,9 +5,13 @@
 #include <rime_api_stdbool.h>
 #include <rime_api.h>
 #include "ime_config.h"
+#include "ime_migration.h"
 
 extern "C" bool WXOpenDesktopConfig(RimeConfig *config) {
     return wanxiang::ime::openView(rime_get_api_stdbool(), config, "macos");
+}
+extern "C" bool WXMigrateDesktopConfig(const char *path) {
+    return path && wanxiang::ime::migrate(path, "macos");
 }
 
 extern "C" char *WXThemeColors(const char *yaml) {

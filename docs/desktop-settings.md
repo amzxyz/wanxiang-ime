@@ -53,3 +53,7 @@ patch:
 ## 升级
 
 Linux 直接使用统一配置，不导入原 Fcitx 插件中的面板选项。
+
+升级后首次部署时，Windows 导入用户目录下的 `weasel.custom.yaml`，macOS 导入 `squirrel.custom.yaml`。原文件和输入方案的 `wanxiang.custom.yaml` 保持不变。已有 `wanxiang_ime.custom.yaml` 时保留新文件，不自动合并。不同电脑上的旧配置可分别迁移后按平台手动合并。
+
+成功处理后，用户目录中的 `.wanxiang-ime-migrated-<平台>-v1` 标记可防止恢复默认或清空 build 后再次导入。旧文件解析失败时继续部署，不写标记。修正旧文件后重新部署即可重试，前提是尚未创建新配置。

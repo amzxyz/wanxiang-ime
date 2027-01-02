@@ -1965,6 +1965,11 @@ patch:
         if ($window -eq [IntPtr]::Zero) { throw 'Settings window did not open' }
         [void](Wait-GuideControl $settings $window 'Static' '配色')
         [void](Wait-GuideControl $settings $window 'Button' '输入方案')
+        $legacyPath = Join-Path (Split-Path $build -Parent) 'weasel.custom.yaml'
+        $unifiedPath = Join-Path (Split-Path $build -Parent) 'wanxiang_ime.custom.yaml'
+        if ((Test-Path $legacyPath) -or (Test-Path $unifiedPath)) { throw 'Unexpected existing desktop customization' }
+        $legacyText = "patch:`n  app_options/legacy.exe/ascii_mode: false`n  style/layout/corner_radius: 0`n"
+        [IO.File]::WriteAllText($legacyPath, $legacyText)
         Write-Host 'Upgrade using the registered custom install root with settings window open'
         Run-Silent $Installer
         if (-not $settings.WaitForExit(5000)) { throw 'Upgrade left the settings process running' }
@@ -1989,6 +1994,14 @@ patch:
     if ([WanxiangPathCheck]::FindSettingsWindow() -ne [IntPtr]::Zero) {
         throw 'Upgrade unexpectedly opened the optional wizard'
     }
+    $migrated = [IO.File]::ReadAllText($unifiedPath)
+    if ([IO.File]::ReadAllText($legacyPath) -cne $legacyText -or
+        -not $migrated.Contains('app_options/windows/legacy.exe/ascii_mode') -or
+        -not $migrated.Contains('platform/windows/style/layout/corner_radius') -or
+        -not [IO.File]::ReadAllText((Join-Path $build 'wanxiang_ime.yaml')).Contains('legacy.exe')) {
+        throw 'Upgrade did not preserve and deploy the old desktop customization'
+    }
+    Remove-Item -LiteralPath $unifiedPath
     Check-IncompleteGuide $updatedService
     if ((Get-Content -LiteralPath $ourFile -Raw).Trim() -ne $token) { throw 'Upgrade removed user data' }
     # The old error 30 was reproduced by a missing or failing optional
@@ -2010,6 +2023,7 @@ patch:
         if ((Get-Content -LiteralPath $ourFile -Raw).Trim() -ne $token) {
             throw 'Repair removed user data'
         }
+        if (Test-Path $unifiedPath) { throw 'Repair imported legacy settings again after reset' }
         Write-Host 'Verified repair over missing script and TSF DLLs without uninstall.'
         # Reproduce the same fault again, this time require successful
         # uninstallation even though neither x86 DLL is available to regsvr32.
