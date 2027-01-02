@@ -300,7 +300,7 @@ final class SquirrelTheme {
     showPaging ?= read("style/show_paging", config.getBool)
     hoverType = config.hoverType
     scrollBehavior = config.scrollBehavior
-    if let percent = config.getDouble("style/vertical_width_percent"), percent.isFinite {
+    if let percent = read("style/vertical_width_percent", config.getDouble), percent.isFinite {
       verticalWidthPercent = min(200, max(100, percent))
     }
     auxiliaryAlignment ?= config.getString("style/auxiliary_alignment")

@@ -260,6 +260,8 @@ struct UIStyle {
   bool vertical_text_with_wrap;
   bool vertical_right_to_left;
   // layout, with key name like style/layout/...
+  // Resolved on the server before serialization. The wire carries min_width.
+  int vertical_width_percent = 100;
   int min_width;
   int max_width;
   int min_height;

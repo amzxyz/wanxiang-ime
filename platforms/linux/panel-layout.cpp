@@ -265,6 +265,8 @@ Appearance loadAppearance(const std::string &directory, int index, bool preview)
                 if (std::isfinite(pt) && pt >= 0)
                     px = pt == 0 ? 0 : int(std::round(std::clamp(pt * 4 / 3, 8., 40.)));
             };
+            const auto percent = style["vertical_width_percent"].as<double>(0);
+            if (percent >= 100 && percent <= 200) result.verticalWidthPercent = int(std::round(percent));
             size("label_font_point", result.label);
             size("comment_font_point", result.comment);
             const auto layout = style["layout"];
@@ -401,6 +403,10 @@ Frame render(const Model &m, int maxWidth, double scale, int inlineAdvance) {
             (a.comment.empty() ? 0 : text.measure(a.comment, commentSize) + 6);
         auto &w = widths[column(i)];
         w = std::max(w, length);
+    }
+    if (vertical && cols == 1) {
+        const int minimum = (std::max(144, font * 9) * appearance.verticalWidthPercent + 99) / 100;
+        widths.front() = std::max(widths.front(), minimum - 10);
     }
     fit(widths, maxWidth - gutter - 10);
     int bodyW = n ? std::max(buttons + 10, sum(widths) + gutter + 10) : 0;

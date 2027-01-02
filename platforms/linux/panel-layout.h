@@ -23,6 +23,7 @@ struct Appearance {
     std::optional<Palette> palette;
     int label = 0, comment = 0;
     int radius = 11, highlightRadius = 7;
+    int verticalWidthPercent = 100;
 };
 
 struct Style {

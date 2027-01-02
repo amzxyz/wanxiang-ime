@@ -399,7 +399,7 @@ struct PreferencesView: View {
         Spacer()
         Text("\(Int(percent.wrappedValue))% · \(String(format: "%.0f", ceil(baseline * percent.wrappedValue / 100))) pt")
           .monospacedDigit()
-        Button("自动") { percent.wrappedValue = 100 }.disabled(percent.wrappedValue == 100)
+        Button("跟随主题") { model.frontend.reset([key]) }.disabled(!model.frontend.hasOverride([key]))
       }
       Slider(value: percent, in: 100...200, step: 1) { Text("竖排最小宽度") }.labelsHidden()
       Text("自动宽度随候选字号放大，滑块只能加宽。").font(.caption).foregroundStyle(.secondary)

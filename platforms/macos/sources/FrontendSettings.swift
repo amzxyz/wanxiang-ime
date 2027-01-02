@@ -58,7 +58,6 @@ struct FrontendSettings: Equatable {
   static let windowKeys = geometry.map(\.id) + ["style/translucency", "style/mutual_exclusive"]
   static let candidateKeys = layoutKeys + windowKeys + fonts.flatMap(\.keys)
   private static let personalKeys = Set(candidateKeys + ["style/inline_preedit", "style/inline_candidate"])
-    .subtracting([verticalWidthKey])
 
   // A theme may set a font or layout. Explicit edits must survive a theme switch.
   static func personalKey(_ path: String) -> String {
@@ -219,14 +218,11 @@ struct FrontendSettings: Equatable {
 
   func hasOverride(_ keys: [String]) -> Bool {
     keys.contains { key in
-      if key == Self.verticalWidthKey { return values[key] != Self.defaults[key] }
       return Self.personalKeys.contains(key) && values[Self.personalKey(key)] != nil
     }
   }
 
   mutating func reset(_ keys: [String]) {
-    // Width is a global scale. Its automatic value is stored under style, never personal_style.
-    if keys.contains(Self.verticalWidthKey) { values[Self.verticalWidthKey] = Self.defaults[Self.verticalWidthKey] }
     for key in keys where Self.personalKeys.contains(key) { values.removeValue(forKey: Self.personalKey(key)) }
   }
 

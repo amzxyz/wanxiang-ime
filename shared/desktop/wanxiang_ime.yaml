@@ -131,6 +131,7 @@ style:
 
   fullscreen: false  # 候选窗口全屏显示：true；false
   layout_type: horizontal
+  vertical_width_percent: 100  # 竖排最小宽度按字号缩放，范围 100–200
   auxiliary_alignment: end
   panel_shortcuts: true
   vertical_text: false  # 竖排文本：true；false

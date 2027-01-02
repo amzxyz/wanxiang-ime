@@ -52,4 +52,4 @@ patch:
 
 ## 升级
 
-首次部署时，Windows 从 `weasel.custom.yaml`、macOS 从 `squirrel.custom.yaml` 迁移自定义补丁。Linux 从原 Fcitx 插件配置读取已有的面板选项。旧源文件保留，已有 `wanxiang_ime.custom.yaml` 时跳过导入。旧配置若分散在不同电脑，应先在各自设备完成迁移，再按平台合并需要保留的字段。不要用一个设备的文件直接覆盖另一个设备上的个性设置。
+Linux 直接使用统一配置，不导入原 Fcitx 插件中的面板选项。

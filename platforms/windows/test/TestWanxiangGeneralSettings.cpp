@@ -45,6 +45,8 @@ wanxiang_behavior_override: {inline_preedit: false, hover_type: semi_hilite, fut
   assert(before.options.count("ascii_mode") && before.options.count("full_shape"));
   assert(before.overrides.at("inline_preedit") == "false");
   assert(behavior::VerticalMinWidth({}) == 144);
+  assert(behavior::VerticalMinWidth({}, 16, 150) == 288);
+  assert(behavior::VerticalMinWidth({{"vertical_min_width", "125%"}}, 16, 150) == 240);
   // Legacy "follow theme" and narrow presets now use the automatic floor.
   assert(behavior::VerticalMinWidth({{"vertical_min_width", "0"}}) == 144);
   assert(behavior::VerticalMinWidth({{"vertical_min_width", "0"}}, 18) == 216);

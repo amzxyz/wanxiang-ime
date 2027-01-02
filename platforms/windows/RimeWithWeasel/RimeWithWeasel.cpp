@@ -83,7 +83,7 @@ static void ApplyBehaviorOverrides(const weasel::behavior::Values& values, UISty
   weasel::behavior::Apply(values, style, [](const std::string& text) { return u8tow(text); });
   weasel::behavior::NormalizeLayout(style);
   if (style.layout_type == UIStyle::LAYOUT_VERTICAL)
-    style.min_width = weasel::behavior::VerticalMinWidth(values, style.font_point);
+    style.min_width = weasel::behavior::VerticalMinWidth(values, style.font_point, style.vertical_width_percent);
 }
 
 
@@ -1697,6 +1697,10 @@ void LoadWeaselUIStyle(RimeConfig* config,
        {"vertical+fullscreen", UIStyle::LAYOUT_VERTICAL_FULLSCREEN},
        {"horizontal+fullscreen", UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN},
        {"vertical_text+fullscreen", UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN}}};
+  double width_percent = 0;
+  if (rime_api->config_get_double(config, "style/vertical_width_percent", &width_percent) &&
+      width_percent >= 100 && width_percent <= 200)
+    style.vertical_width_percent = static_cast<int>(width_percent + 0.5);
   _RimeGetBool(config, "style/panel_shortcuts", false, style.panel_shortcuts);
   if (const auto* alignment = rime_api->config_get_cstring(config, "style/auxiliary_alignment"))
     style.auxiliary_end = std::string(alignment) == "end";

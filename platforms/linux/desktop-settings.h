@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-#include <fcitx-config/iniparser.h>
 #include "files.h"
 #include "ime_config.h"
 #include <chrono>
@@ -21,15 +20,13 @@ inline DesktopValues desktopValues(const RimeEngineConfig &cfg) {
             {"preedit_mode", *cfg.preeditMode == PreeditMode::CommitPreview ? "preview" : "composition"}};
 }
 
-inline constexpr std::pair<const char *, const char *> desktopKeys[] = {
-    {"panel_theme", "style/color_scheme"}, {"panel_font", "style/font_face"},
-    {"panel_font_size", "style/font_point"}, {"panel_vertical", "style/layout_type"},
-    {"auxiliary_alignment", "style/auxiliary_alignment"}, {"panel_shortcuts", "style/panel_shortcuts"},
-    {"PreeditMode", "style/inline_preedit"}, {"PreeditMode", "preedit_mode"}
+inline constexpr const char *desktopKeys[] = {
+    "panel_theme", "panel_font", "panel_font_size", "panel_vertical",
+    "auxiliary_alignment", "panel_shortcuts", "PreeditMode"
 };
 
 inline void saveDesktop(const DesktopValues &before, const DesktopValues &after,
-                        rime_api_t *api = nullptr) {
+                        rime_api_t *api) {
     if (before == after) return;
     const auto dir = wanxiangUserDataDir();
     wanxiang::Lock lock(dir / ".wanxiang-ime.lock");
@@ -48,11 +45,10 @@ inline void saveDesktop(const DesktopValues &before, const DesktopValues &after,
     if (exists != wanxiang::regular(file) || (exists && old != wanxiang::read(file)))
         throw std::runtime_error("Desktop settings changed externally");
     const auto compiled = dir / "build/wanxiang_ime.yaml";
-    const bool built = api && wanxiang::regular(compiled);
+    const bool built = wanxiang::regular(compiled);
     const auto prior = built ? wanxiang::read(compiled) : std::string();
     const auto next = YAML::Dump(doc) + "\n";
     wanxiang::write(file, next);
-    if (!api) return; // first-run migration precedes engine initialization
     try {
         // EVO may skip the second deployment when two edits share a timestamp.
         for (int attempt = 0; attempt < 3; ++attempt) {
@@ -82,22 +78,13 @@ inline void saveDesktop(const DesktopValues &before, const DesktopValues &after,
     }
 }
 
-inline void importLegacyDesktop(const RimeEngineConfig &cfg) {
-    const auto dir = wanxiangUserDataDir();
-    if (wanxiang::regular(dir / "wanxiang_ime.custom.yaml")) return;
-    RawConfig old;
-    readAsIni(old, kAddonConfigPath);
-    const auto values = desktopValues(cfg);
-    DesktopValues edits;
-    for (const auto &[field, key] : desktopKeys)
-        if (old.get(field)) edits[key] = values.at(key);
-    saveDesktop({}, edits);
-}
-
 inline void readDesktop(rime_api_t *api, RimeConfig *config, RimeEngineConfig &cfg) {
     const auto get = [&](const std::string &path) {
         return api->config_get_cstring(config, path.c_str());
     };
+    // Reset optional fields when the selected theme no longer supplies them.
+    cfg.panelFont.setValue(std::string{});
+    cfg.panelTheme.setValue(PanelTheme::Theme0);
     const auto selected = get("style/color_scheme");
     const std::string id = selected ? selected : "";
     for (size_t i = 0; i < std::size(desktopThemeIds); ++i)

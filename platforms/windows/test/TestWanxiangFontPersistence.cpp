@@ -5,7 +5,6 @@
 #include "../WeaselDeployer/FontOrder.h"
 #include <cassert>
 #include "../../../shared/desktop/ime_config.h"
-#include "../../../shared/desktop/ime_migration.h"
 #include <iostream>
 
 namespace fs = std::filesystem;
@@ -157,12 +156,6 @@ patch:
   // clean-install rollback test cannot accidentally compare against a
   // stale personalized build after multiple saves in the same second.
   assert(!fs::exists(custom));
-  const auto legacyFile = user / "weasel.custom.yaml";
-  assert(theme::SaveThemeFile(legacyFile, theme::Parse("patch: {app_options/x.exe/ascii_mode: false}")));
-  assert(wanxiang::ime::migrate(user, "windows"));
-  assert(fs::exists(legacyFile));
-  assert(!theme::Parse(theme::ReadThemeFile(custom))["patch"]["app_options/windows/x.exe/ascii_mode"].as<bool>());
-  assert(fs::remove(custom) && fs::remove(legacyFile));
   assert(api->deploy_config_file("wanxiang_ime.yaml", "config_version"));
   const auto clean_compiled = theme::Parse(theme::ReadThemeFile(compiled));
   assert(theme::SaveThemeFile(custom, initial_custom));

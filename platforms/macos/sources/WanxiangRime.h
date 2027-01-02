@@ -7,7 +7,6 @@
 #include <rime_levers_api.h>
 #include <rime/key_table.h>
 bool WXOpenDesktopConfig(RimeConfig *config);
-bool WXMigrateDesktopConfig(const char *path);
 #include "../../../shared/desktop/backspace.h"
 #include "../../../shared/brand/settings-palette.h"
 

@@ -123,17 +123,17 @@ inline bool Valid(const std::string& key, const std::string& value) {
   return key == "candidate_abbreviate_length" && ParseNumber(value, 4096, number);
 }
 
-inline int VerticalWidthScale(const Values& values) {
+inline int VerticalWidthScale(const Values& values, int inherited = 100) {
   const auto it = values.find("vertical_min_width");
   const int percent = it == values.end() ? 0 : VerticalWidthPercent(it->second);
-  return percent ? percent : 100;
+  return percent ? percent : inherited;
 }
 
 // Nine full-width characters at 96 DPI, with a 144 DIP floor.
 // Layout applies the monitor DPI once, after the font overrides are resolved.
-inline int VerticalMinWidth(const Values& values, int font_point = 12) {
+inline int VerticalMinWidth(const Values& values, int font_point = 12, int inherited = 100) {
   const int point = font_point < 12 ? 12 : (font_point > 200 ? 200 : font_point);
-  return (point * 12 * VerticalWidthScale(values) + 50) / 100;
+  return (point * 12 * VerticalWidthScale(values, inherited) + 50) / 100;
 }
 
 template<class Style, class Decode>

@@ -2776,7 +2776,7 @@ class SettingsCenter {
       weasel::behavior::NormalizeLayout(style);
       // Gallery reads this only for vertical samples, including a temporary
       // vertical preview when the user's active layout is horizontal.
-      style.min_width = weasel::behavior::VerticalMinWidth(behavior, style.font_point);
+      style.min_width = weasel::behavior::VerticalMinWidth(behavior, style.font_point, style.vertical_width_percent);
       themes_.push_back({std::move(info), std::move(style)});
     }
   }
@@ -3297,8 +3297,8 @@ class SettingsCenter {
   void UpdateWidthSummary() {
     if (!width_summary_) return;
     const auto& values = general_draft_.overrides;
-    const int percent = weasel::behavior::VerticalWidthScale(values);
-    const int minimum = weasel::behavior::VerticalMinWidth(values, ResolvedStyle().font_point);
+    const int percent = weasel::behavior::VerticalWidthScale(values, general_base_style_.vertical_width_percent);
+    const int minimum = weasel::behavior::VerticalMinWidth(values, ResolvedStyle().font_point, general_base_style_.vertical_width_percent);
     const auto summary = (percent == 100 ? L"自动 100%" : std::to_wstring(percent) + L"%") +
         std::wstring(L"  ·  ") + std::to_wstring(minimum) + L" 逻辑像素";
     SetWindowTextW(width_summary_, summary.c_str());
@@ -3306,8 +3306,8 @@ class SettingsCenter {
   void OnWidthScroll() {
     const int percent = static_cast<int>(SendMessageW(width_slider_, TBM_GETPOS, 0, 0));
     auto& values = general_draft_.overrides;
-    if (percent == weasel::behavior::VerticalWidthScale(values)) return;
-    if (percent == 100)
+    if (percent == weasel::behavior::VerticalWidthScale(values, general_base_style_.vertical_width_percent)) return;
+    if (percent == general_base_style_.vertical_width_percent)
       values.erase("vertical_min_width");
     else
       values["vertical_min_width"] = std::to_string(percent) + "%";
@@ -3326,11 +3326,11 @@ class SettingsCenter {
     SendMessageW(width_slider_, TBM_SETRANGE, FALSE, MAKELONG(100, 200));
     SendMessageW(width_slider_, TBM_SETPAGESIZE, 0, 10);
     SendMessageW(width_slider_, TBM_SETPOS, TRUE,
-                 weasel::behavior::VerticalWidthScale(general_draft_.overrides));
+                 weasel::behavior::VerticalWidthScale(general_draft_.overrides, general_base_style_.vertical_width_percent));
     Add(width_slider_, kMargin, y, width - reset - 8, 32);
     const auto button = IconButton(Glyph::Refresh, L"", kMargin + width - reset, y, reset, 32,
         [this] { ResetBehavior("vertical_min_width"); });
-    SetTip(button, L"恢复自动宽度（100%）");
+    SetTip(button, L"恢复配置中的竖排宽度");
     y += 34;
     Label(L"随候选字号自动调整，只能在自动宽度的基础上加宽。", kMargin, y,
           width, 26, false, true);

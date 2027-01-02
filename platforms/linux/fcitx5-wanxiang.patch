@@ -302,7 +302,7 @@ index f3bc112..f3accc6 100644
      bool hasNext_ = false;
      CandidateLayoutHint layout_ = CandidateLayoutHint::NotSet;
 diff --git a/src/rimeengine.cpp b/src/rimeengine.cpp
-index c762aa1..82c9332 100644
+index c762aa1..085a48f 100644
 --- a/src/rimeengine.cpp
 +++ b/src/rimeengine.cpp
 @@ -5,6 +5,7 @@
@@ -501,7 +501,7 @@ index c762aa1..82c9332 100644
      factory_.unregister();
      try {
          api_->finalize();
-@@ -287,22 +328,27 @@ RimeEngine::~RimeEngine() {
+@@ -287,22 +328,21 @@ RimeEngine::~RimeEngine() {
  void RimeEngine::rimeStart(bool fullcheck) {
      RIME_DEBUG() << "Rime Start (fullcheck: " << fullcheck << ")";
 
@@ -519,12 +519,6 @@ index c762aa1..82c9332 100644
 +    if (error) {
 +        RIME_ERROR() << "Failed to create user directory " << userDir << ": "
 +                     << error.message();
-+    }
-+
-+    try {
-+        importLegacyDesktop(config_);
-+    } catch (const std::exception &ex) {
-+        RIME_ERROR() << ex.what();
      }
 
      RIME_STRUCT(RimeTraits, fcitx_rime_traits);
@@ -539,7 +533,7 @@ index c762aa1..82c9332 100644
      fcitx_rime_traits.distribution_version = FCITX_RIME_VERSION;
      // make librime only log to stderr
      // https://github.com/rime/librime/commit/6d1b9b65de4e7784a68a17d10a3e5c900e4fd511
-@@ -335,6 +381,7 @@ void RimeEngine::rimeStart(bool fullcheck) {
+@@ -335,6 +375,7 @@ void RimeEngine::rimeStart(bool fullcheck) {
      api_->initialize(&fcitx_rime_traits);
      api_->set_notification_handler(&rimeNotificationHandler, this);
      api_->start_maintenance(fullcheck);
@@ -547,7 +541,7 @@ index c762aa1..82c9332 100644
 
      if (!api_->is_maintenance_mode()) {
          updateAppOptions();
-@@ -350,12 +397,41 @@ void RimeEngine::updateAppOptions() {
+@@ -350,12 +391,44 @@ void RimeEngine::updateAppOptions() {
          appOptions_ = parseAppOptions(api_, &config);
          api_->config_close(&config);
      }
@@ -579,18 +573,21 @@ index c762aa1..82c9332 100644
 +    }
 +    RawConfig native;
 +    config_.save(native);
-+    for (const auto &entry : desktopKeys) native.remove(entry.first);
++    for (const auto *key : desktopKeys) native.remove(key);
 +    if (!safeSaveAsIni(native, kAddonConfigPath)) RIME_ERROR() << "Cannot save addon settings";
 +    updateConfig();
 +}
 +
  void RimeEngine::reloadConfig() {
 -    readAsIni(config_, "conf/rime.conf");
-+    readAsIni(config_, kAddonConfigPath);
++    RawConfig native;
++    readAsIni(native, kAddonConfigPath);
++    for (const auto *key : desktopKeys) native.remove(key);
++    config_.load(native);
      updateConfig();
  }
 
-@@ -380,7 +456,7 @@ void RimeEngine::updateConfig() {
+@@ -380,7 +453,7 @@ void RimeEngine::updateConfig() {
      }
 
      rimeStart(false);
@@ -599,7 +596,7 @@ index c762aa1..82c9332 100644
      updateSchemaMenu();
      refreshSessionPoolPolicy();
 
-@@ -395,12 +471,13 @@ void RimeEngine::updateConfig() {
+@@ -395,12 +468,13 @@ void RimeEngine::updateConfig() {
  void RimeEngine::refreshStatusArea(InputContext &ic) {
      // prevent modifying status area owned by other ime
      // e.g. keyboard-us when typing password
@@ -614,7 +611,7 @@ index c762aa1..82c9332 100644
 
      auto *rimeState = state(&ic);
      std::string currentSchema;
-@@ -438,7 +515,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
+@@ -438,7 +512,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
  void RimeEngine::updateStatusArea(RimeSessionId session) {
      instance_->inputContextManager().foreachFocused(
          [this, session](InputContext *ic) {
@@ -623,7 +620,7 @@ index c762aa1..82c9332 100644
                  return true;
              }
              if (auto *state = this->state(ic)) {
-@@ -463,6 +540,7 @@ void RimeEngine::activate(const InputMethodEntry & /*entry*/,
+@@ -463,6 +537,7 @@ void RimeEngine::activate(const InputMethodEntry & /*entry*/,
 
  void RimeEngine::deactivate(const InputMethodEntry &entry,
                              InputContextEvent &event) {
@@ -631,7 +628,7 @@ index c762aa1..82c9332 100644
      if (event.type() == EventType::InputContextSwitchInputMethod) {
          auto *inputContext = event.inputContext();
          auto *state = this->state(inputContext);
-@@ -561,8 +639,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -561,8 +636,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      const int timeout = 3000;
      bool blockMessage = false;
      if (messageType == "deploy") {
@@ -642,7 +639,7 @@ index c762aa1..82c9332 100644
          if (messageValue == "start") {
              message = _("Rime is under maintenance. It may take a few "
                          "seconds. Please wait until it is finished...");
-@@ -589,7 +667,30 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -589,8 +664,31 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      } else if (messageType == "schema") {
          // Schema is changed either via status area or shortcut
          refreshStatusArea(session);
@@ -657,8 +654,8 @@ index c762aa1..82c9332 100644
 +                }
 +                return true;
 +            });
-+    }
-+
+     }
+
 +#ifndef FCITX_RIME_NO_DBUS
 +    if (dbus() &&
 +        (messageType == "setting" ||
@@ -668,12 +665,13 @@ index c762aa1..82c9332 100644
 +            service_.maintenanceFinished(messageValue == "success");
 +        }
 +        service_.settingsChanged();
-     }
++    }
 +#endif
-
++
      auto *notifications = this->notifications();
      const auto current = now(CLOCK_MONOTONIC);
-@@ -631,7 +732,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
+     if (message && notifications && current > silenceNotificationUntil_ &&
+@@ -631,7 +729,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
 
  std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
                                          InputContext &ic) {
@@ -682,7 +680,7 @@ index c762aa1..82c9332 100644
      if (!factory_.registered()) {
          return result;
      }
-@@ -639,14 +740,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
+@@ -639,14 +737,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
      if (state) {
          state->getStatus([this, &ic, &result](const RimeStatus &status) {
              if (status.is_disabled) {
@@ -700,7 +698,7 @@ index c762aa1..82c9332 100644
              }
          });
      }
-@@ -674,6 +771,10 @@ void RimeEngine::deploy() {
+@@ -674,6 +768,10 @@ void RimeEngine::deploy() {
  }
 
  void RimeEngine::sync(bool userTriggered) {
@@ -711,7 +709,7 @@ index c762aa1..82c9332 100644
      RIME_DEBUG() << "Rime Sync user data";
      releaseAllSession(true);
      if (userTriggered) {
-@@ -781,11 +882,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
+@@ -781,11 +879,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
      }
  }
 
