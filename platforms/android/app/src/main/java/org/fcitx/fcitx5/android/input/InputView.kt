@@ -2933,7 +2933,7 @@ class InputView(
         return maxRight
     }
 
-    // Report the same docked composition surface to the app that we hit-test.
+    // Reserve one stable composition line. Hit testing still uses actual view bounds.
     // Transient popups, the floating keyboard and external action tabs are overlays.
     internal fun dockedContentTop(): Int {
         val location = IntArray(2)
@@ -2941,8 +2941,8 @@ class InputView(
         val keyboardTop = location[1]
         val row = preedit.ui.root
         if (!row.isShown || row.height == 0 || !preedit.ui.hasCompositionRow) return keyboardTop
-        row.getLocationInWindow(location)
-        return if (location[1] in 1 until keyboardTop) location[1] else keyboardTop
+        val top = keyboardTop - preedit.ui.dockedRowHeight
+        return if (top > 0) top else keyboardTop
     }
 
     fun getDockedKeyboardRegion(outRegion: Region) {

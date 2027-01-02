@@ -75,8 +75,8 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
             configureDecoration(bkgColor)
-            // Reserve the row before the first engine snapshot, including after a theme change.
-            if (virtualKeyboardEnabled && shouldDisplay) update(panel) else root.visibility = View.INVISIBLE
+            update(panel, reserveEmptyRow = virtualKeyboardEnabled && shouldDisplay)
+            root.visibility = if (shouldDisplay && visible) View.VISIBLE else View.INVISIBLE
         }
     }
 

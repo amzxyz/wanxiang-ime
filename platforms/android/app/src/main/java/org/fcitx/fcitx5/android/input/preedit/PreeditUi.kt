@@ -337,6 +337,10 @@ open class PreeditUi(
         })
     }
 
+    // Extra status lines and tall fallback glyphs may draw above the row, but
+    // must not resize the application on individual keystrokes.
+    val dockedRowHeight: Int get() = content.minimumHeight
+
     var hasCompositionRow = false
         private set
 
@@ -384,17 +388,18 @@ open class PreeditUi(
         val upCursor = inputPanel.preedit.cursor
         val hasStatus = inputPanel.auxUp.isNotEmpty()
         updateTextView(statusView, inputPanel.auxUp.toSpannedString(activeBkg), hasStatus)
-        // Keep the docked inset independent of whether this keystroke matched a tip.
-        val reserveRow = keyboardRow && reserveEmptyRow
+        // Embedded preedit lives in the app. The snapshot still identifies the
+        // active input session even when this keystroke has no matching tips.
+        val reserveRow = keyboardRow && reserveEmptyRow && inputPanel.codeChoiceInputSession != null
         strip.bind(inputPanel.auxiliary)
-        if (keyboardRow) {
-            val height = maxOf(codeHeight, strip.minimumHeight)
-            if (content.minimumHeight != height) content.minimumHeight = height
-        }
         val compact = strip.visibility == View.VISIBLE &&
             (alignment == AuxiliaryAlignment.End || (keyboardRow && upString.isEmpty() && !hasStatus))
         hasCompositionRow = reserveRow || upString.isNotEmpty() || strip.visibility == View.VISIBLE
         val fullRow = keyboardRow && hasCompositionRow
+        if (keyboardRow) {
+            val height = if (fullRow) maxOf(codeHeight, strip.minimumHeight) else 0
+            if (content.minimumHeight != height) content.minimumHeight = height
+        }
         wrapper.setFullRow(fullRow, decorationColor, textColor)
         val desiredWidth = if (fullRow || compact) ViewGroup.LayoutParams.MATCH_PARENT
             else ViewGroup.LayoutParams.WRAP_CONTENT
