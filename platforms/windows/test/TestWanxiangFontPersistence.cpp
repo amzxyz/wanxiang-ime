@@ -162,6 +162,22 @@ patch:
   assert(wanxiang::ime::migrate(user, "windows"));
   assert(fs::exists(legacyFile));
   assert(!theme::Parse(theme::ReadThemeFile(custom))["patch"]["app_options/windows/x.exe/ascii_mode"].as<bool>());
+  assert(fs::remove(custom));
+  const auto legacy = [&](const char* text) {
+    std::ofstream(legacyFile, std::ios::binary | std::ios::trunc) << text;
+    return wanxiang::ime::migrate(user, "windows");
+  };
+  // Rime accepts these files, so they must not fail the whole deployment.
+  for (const char* empty : {"", "# nothing yet\n", "patch:\n  # style/font_point: 14\n",
+                            "patch: {}\n", "customization: {generator: test}\n"})
+    assert(legacy(empty) && !fs::exists(custom));
+  // Unreadable files are reported and kept for a later attempt.
+  for (const char* invalid : {"patch: [oops\n", "patch: [a]\n", "text\n"})
+    assert(!legacy(invalid) && !fs::exists(custom) && fs::exists(legacyFile));
+  fs::create_directory(user / ".wanxiang-ime-migration");
+  assert(legacy("patch:\n  style/font_point: 14\n  style/font_point: 16\n"));
+  assert(theme::Parse(theme::ReadThemeFile(custom))["patch"]["platform/windows/style/font_point"].as<int>() == 16);
+  assert(!fs::exists(user / ".wanxiang-ime-migration"));
   assert(fs::remove(custom) && fs::remove(legacyFile));
   assert(api->deploy_config_file("wanxiang_ime.yaml", "config_version"));
   const auto clean_compiled = theme::Parse(theme::ReadThemeFile(compiled));

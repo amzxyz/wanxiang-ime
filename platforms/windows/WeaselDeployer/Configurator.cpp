@@ -395,8 +395,11 @@ int Configurator::DeployWorkspaceInMaintenance(const DeploymentProgress& progres
     if (deployed) {
       if (progress)
         progress(DeploymentStage::Frontend);
-      deployed = wanxiang::ime::migrate(WeaselUserDataPath(), "windows") &&
-                 rime->deploy_config_file("wanxiang_ime.yaml", "config_version");
+      // An unreadable old file must not disable input. It is kept, and the
+      // next deployment tries again until the new customization exists.
+      if (!wanxiang::ime::migrate(WeaselUserDataPath(), "windows"))
+        LOG(ERROR) << "Cannot migrate weasel.custom.yaml; using defaults.";
+      deployed = rime->deploy_config_file("wanxiang_ime.yaml", "config_version");
       if (deployed && !partial)
         resource_imports::PrepareInactiveDeclarations(compiled);
       if (deployed)
