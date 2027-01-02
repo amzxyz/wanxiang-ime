@@ -60,29 +60,14 @@ final class SquirrelConfig {
     return false
   }
 
-  var hoverType: String {
-    if case .text(let type) = previewOverrides["style/hover_type"] { return type }
-    return getString("platform/macos/style/hover_type") ??
-      (getBool("platform/macos/style/hover_highlight") == false ? "none" : nil) ??
-      getString("style/hover_type") ?? (getBool("style/hover_highlight") == false ? "none" : "semi_hilite")
-  }
+  var hoverType: String { getString("style/hover_type") ?? "semi_hilite" }
 
   var scrollBehavior: String {
     getString("style/scroll_behavior") ?? (getBool("style/paging_on_scroll") == false ? "none" : "page")
   }
 
-  // Keep the AppKit bindings and preview keys in one place.
   func stylePath(_ path: String, scheme: String? = nil) -> String {
-    let key = String(path.dropFirst("style/".count))
-    let aliases = ["corner_radius": "layout/corner_radius", "hilited_corner_radius": "layout/round_corner",
-                   "border_width": "layout/margin_x", "border_height": "layout/margin_y",
-                   "align_type": "layout/align_type", "candidate_list_layout": "layout_type"]
-    let prefix = scheme.map { "preset_color_schemes/\($0)/" } ?? ""
-    let common = prefix + "style/" + (aliases[key] ?? key)
-    let original = scheme == nil ? path : prefix + key
-    if getString("platform/macos/" + path) != nil { return "platform/macos/" + path }
-    if getString(common) != nil { return common }
-    return original
+    scheme.map { "preset_color_schemes/\($0)/" + path } ?? path
   }
 
   func getBool(_ option: String) -> Bool? {
@@ -123,8 +108,7 @@ final class SquirrelConfig {
       return cachedValue
     }
     if isOpen, let value = rimeAPI.config_get_cstring(&config, option) {
-      var text = String(cString: value)
-      if option.hasSuffix("/layout_type") { text = text == "horizontal" ? "linear" : "stacked" }
+      let text = String(cString: value)
       cache[option] = text
       return text
     }

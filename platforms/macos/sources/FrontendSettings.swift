@@ -36,10 +36,10 @@ struct FrontendSettings: Equatable {
   ]
 
   static let geometry = [
-    Number("style/corner_radius", "窗口圆角", 7, 0...60),
-    Number("style/hilited_corner_radius", "高亮圆角", 0, 0...60),
-    Number("style/border_width", "水平边距", -2, -12...40),
-    Number("style/border_height", "垂直边距", -2, -12...40),
+    Number("style/layout/corner_radius", "窗口圆角", 7, 0...60),
+    Number("style/layout/round_corner", "高亮圆角", 0, 0...60),
+    Number("style/layout/margin_x", "水平边距", -2, -12...40),
+    Number("style/layout/margin_y", "垂直边距", -2, -12...40),
     Number("style/line_spacing", "候选行距", 5, 0...40),
     Number("style/spacing", "编码与候选间距", 8, 0...40),
     Number("style/base_offset", "文字基线偏移", 0, -20...20),
@@ -51,9 +51,9 @@ struct FrontendSettings: Equatable {
   static let verticalWidthKey = "style/vertical_width_percent"
   static let layoutKeys = [
     verticalWidthKey,
-    "style/candidate_list_layout", "style/text_orientation", "style/show_paging", "style/memorize_size",
-    "style/fullscreen", "style/vertical_text_left_to_right", "style/vertical_text_with_wrap",
-    "style/preedit_type", "style/vertical_auto_reverse", "style/align_type", "style/candidate_format", maxLength.id,
+    "style/layout_type", "style/show_paging", "style/memorize_size",
+    "style/vertical_text_left_to_right", "style/vertical_text_with_wrap",
+    "style/preedit_type", "style/vertical_auto_reverse", "style/layout/align_type", "style/candidate_format", maxLength.id,
   ]
   static let windowKeys = geometry.map(\.id) + ["style/translucency", "style/mutual_exclusive"]
   static let candidateKeys = layoutKeys + windowKeys + fonts.flatMap(\.keys)
@@ -71,29 +71,25 @@ struct FrontendSettings: Equatable {
     var values: [String: RimePreferences.AppearanceValue] = [
       "style/color_scheme": .text("native"),
       "style/color_scheme_dark": .text(""),
-      "style/candidate_list_layout": .text("stacked"),
-      "style/text_orientation": .text("horizontal"),
+      "style/layout_type": .text("vertical"),
       "style/inline_preedit": .flag(true),
       "style/inline_candidate": .flag(false),
       "style/show_paging": .flag(false),
       "style/memorize_size": .flag(true),
       "style/translucency": .flag(false),
       "style/mutual_exclusive": .flag(false),
-      "style/hover_highlight": .flag(true),
-      "style/paging_on_scroll": .flag(true),
       "style/hover_type": .text("semi_hilite"),
       "style/scroll_behavior": .text("page"),
       verticalWidthKey: .number(100),
       "style/auxiliary_alignment": .text("end"),
       "style/panel_shortcuts": .flag(true),
       "style/inline_candidate_anchor": .text("preedit_start"),
-      "style/fullscreen": .flag(false),
       "style/vertical_text_left_to_right": .flag(false),
       "style/vertical_text_with_wrap": .flag(true),
       "style/preedit_type": .text("composition"),
       "style/ascii_tip_follow_cursor": .flag(false),
       "allow_schema_status_options": .flag(false),
-      "style/align_type": .text("center"),
+      "style/layout/align_type": .text("center"),
       "style/vertical_auto_reverse": .flag(false),
       "status_options": .text(""),
       "style/candidate_format": .text("[label]. [candidate] [comment]"),

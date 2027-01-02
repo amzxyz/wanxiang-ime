@@ -23,7 +23,8 @@ patch:
 
 - 选择配色时先看本平台的 `style/color_scheme`，缺省时使用公共选择。Windows 和 macOS 可以单独选择深色配色。Linux 万象面板使用当前选中的一套配色。
 - 同一字段按公共 `style`、选中主题的 `style`、`platform/<系统>/style`、个人设置依次覆盖。保留 `false` 和 `0`。删除对应覆盖即可恢复继承。如果主题里已经指定字号，只修改公共字号不会改变这个主题。
-- `layout_type` 的通用值是 `horizontal` 和 `vertical`。辅助候选设为 `end` 时靠右，设为 `follow` 时跟随编码。Linux 设置页显示像素，写入时按 96 DPI 换算为磅。
+- 横竖排只用 `style/layout_type`。三端支持 `horizontal`（横排）和 `vertical`（竖排）。Windows 和 macOS 还支持 `vertical_text`（文字竖排）。三种值均可追加 `+fullscreen`，例如 `horizontal+fullscreen`。Linux 忽略全屏后缀，将文字竖排显示为竖排列表。
+- `style/vertical_width_percent` 控制竖排列表最小宽度，范围 100–200。辅助候选设为 `end` 时靠右，设为 `follow` 时跟随编码。Linux 设置页显示像素，写入时按 96 DPI 换算为磅。
 - 应用偏好按平台放在 `app_options` 下。Windows 匹配程序文件名，macOS 匹配 bundle ID，Linux 匹配 Fcitx 提供的程序标识。
 
 ## 共享主题
@@ -53,7 +54,3 @@ patch:
 ## 升级
 
 Linux 直接使用统一配置，不导入原 Fcitx 插件中的面板选项。
-
-升级后首次部署时，Windows 导入用户目录下的 `weasel.custom.yaml`，macOS 导入 `squirrel.custom.yaml`。原文件和输入方案的 `wanxiang.custom.yaml` 保持不变。已有 `wanxiang_ime.custom.yaml` 时保留新文件，不自动合并。不同电脑上的旧配置可分别迁移后按平台手动合并。
-
-成功处理后，用户目录中的 `.wanxiang-ime-migrated-<平台>-v1` 标记可防止恢复默认或清空 build 后再次导入。旧文件解析失败时继续部署，不写标记。修正旧文件后重新部署即可重试，前提是尚未创建新配置。

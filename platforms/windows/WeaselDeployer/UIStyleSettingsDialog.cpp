@@ -663,7 +663,7 @@ void UIStyleSettingsDialog::UpdatePreview() {
   preview_ui_->style() = style;
   preview_ui_->Update(preview_context_, preview_status_);
   preview_ui_->Refresh();
-  // Layout-affecting keys (layout/type, margins, spacing, min/max size, ...)
+  // Layout-affecting keys (layout_type, margins, spacing, min/max size, ...)
   // change the preview's content size, so re-center it above the dialog.
   preview_ui_->RepositionPreview();
   preview_ui_->Show();

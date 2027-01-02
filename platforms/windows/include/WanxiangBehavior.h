@@ -45,7 +45,7 @@ inline bool IsKey(const std::string& key) {
   return false;
 }
 inline bool IsThemeBehavior(const std::string& path) {
-  return path == "style/layout/type" || path == "style/layout/align_type" ||
+  return path == "style/layout/align_type" ||
       (path.rfind("style/", 0) == 0 && IsKey(path.substr(6)));
 }
 inline bool ParseNumber(const std::string& value, int maximum, int& output) {

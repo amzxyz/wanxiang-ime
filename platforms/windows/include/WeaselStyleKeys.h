@@ -56,7 +56,7 @@ struct StyleChoice {
 };
 
 struct StyleKeyInfo {
-  const char* key;       // canonical config path, e.g. "style/layout/type"
+  const char* key;       // canonical config path, e.g. "style/layout_type"
   LocalizedLabel label;  // display label
   StyleValueType type;
   const StyleChoice* choices;  // enum choices (Enum type only)
@@ -103,7 +103,7 @@ inline const std::vector<StyleKeyInfo>& GetStyleKeys() {
   };
 
   static const std::vector<StyleKeyInfo> kKeys = {
-      {"style/layout/type",
+      {"style/layout_type",
        {"布局方向", "佈局方向", "Layout direction"},
        StyleValueType::Enum,
        kLayoutTypeChoices,
@@ -193,7 +193,7 @@ inline const std::vector<StyleKeyInfo>& GetStyleKeys() {
        StyleValueType::Str,
        nullptr,
        0},
-      {"style/layout/border",
+      {"style/layout/border_width",
        {"边框宽度", "邊框寬度", "Border width"},
        StyleValueType::Int,
        nullptr,
@@ -233,7 +233,7 @@ inline const std::vector<StyleKeyInfo>& GetStyleKeys() {
        StyleValueType::Int,
        nullptr,
        0},
-      {"style/layout/hilited_corner_radius",
+      {"style/layout/round_corner",
        {"高亮圆角半径", "高亮圓角半徑", "Highlight corner radius"},
        StyleValueType::Int,
        nullptr,

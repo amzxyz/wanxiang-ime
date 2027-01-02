@@ -1,6 +1,6 @@
 # 万象桌面输入法。用户修改写入 wanxiang_ime.custom.yaml 的 patch。
 # 公共 style → 当前配色的 style → platform/<系统>/style → 个人覆盖。
-config_version: "1.0"
+config_version: "1.1"
 
 app_options:
   windows: {}
@@ -57,12 +57,15 @@ app_options:
         inline: true
 
 platform:
-  windows: {}
+  windows:
+    wanxiang_notifications_global: false  # 强制所有方案使用前端通知设置
   linux: {}
   macos:
     keyboard_layout: last
     chord_duration: 0.1
     show_notifications_when: appropriate
+    allow_schema_status_options: false
+    status_options: ""
     status_icon:
       show: true
     style:
@@ -71,7 +74,12 @@ platform:
       mutual_exclusive: false
       translucency: false
       show_paging: false
-      candidate_format: "[label]  [candidate] [comment]"
+      # preedit_font_face、preedit_font_point 留空时跟随候选字体并自动缩放。
+      # 四种字体可分别设置 font_weight、font_italic，前缀与 font_face 相同。
+      # 可选 scroll_behavior 为 page、candidate、none，省略时跟随 paging_on_scroll。
+      inline_candidate_anchor: preedit_start  # auto、preedit_start、caret
+      status_message_type: mix  # mix、short、long
+      status_message_duration: 1.2  # 秒
       line_spacing: 8
       spacing: 6
 
@@ -86,6 +94,11 @@ global_ascii: false  # 切换为 ascii 模式时，是否影响所有窗口：tr
 style:
   color_scheme: win11_light  # 默认配色方案
   color_scheme_dark: win11_dark
+  # macOS 窗口和文字效果，主题可覆盖
+  alpha: 1
+  base_offset: 0
+  shadow_size: 0
+  surrounding_extra_expansion: 0
   # 全局字体
   # 格式：字体1:起始码位:结束码位:字重:字形,字体2……，字体会依次 fallback
   # 详细设定请参考 <https://github.com/rime/weasel/wiki/字體設定>
@@ -129,17 +142,18 @@ style:
   inline_preedit: true  # 行内显示预编辑区：true；false
   preedit_type: composition  # 预编辑区内容：composition（编码）； preview（选中的候选）；preview_all（全部候选）
 
-  fullscreen: false  # 候选窗口全屏显示：true；false
+  # 三端支持 horizontal（横排）、vertical（竖排）。Windows 和 macOS 另支持
+  # vertical_text（文字竖排），以上三种值均可加 +fullscreen。
   layout_type: horizontal
   vertical_width_percent: 100  # 竖排最小宽度按字号缩放，范围 100–200
   auxiliary_alignment: end
   panel_shortcuts: true
-  vertical_text: false  # 竖排文本：true；false
-  # text_orientation: horizontal           # 文本排列方向，效果和 `vertical_text` 相同：horizontal；vertical
+  vertical_right_to_left: false  # Windows 竖排列表从右向左布局
   vertical_text_left_to_right: false  # 竖排方向是否从左到右：true；false
   vertical_text_with_wrap: false  # 文本竖排模式下，自动换行：true；false
   vertical_auto_reverse: false  # 文本竖排模式下，候选窗口位于光标上方时倒序排列：true；false
 
+  candidate_format: "[label]  [candidate] [comment]"  # macOS
   label_format: "%s."  # 标签字符：例如 %s. 效果为 1. 2. 3. ....
   mark_text: ""  # 标记字符，显示在选中的候选标签前，需要在配色方案中指定颜色；如该项为空字符串 "" 而配色方案中 hilited_mark_color 非透明色，则显示 Windows 11 输入法风格标记
   ascii_tip_follow_cursor: false  # 切换 ASCII 模式时，提示跟随鼠标，而非输入光标
@@ -147,7 +161,6 @@ style:
   display_tray_icon: false  # 托盘显示独立于语言栏的额外图标：true；false
   antialias_mode: default  # 次像素反锯齿设定：default；force_dword；cleartype；grayscale；aliased
   candidate_abbreviate_length: 30  # 候选项略写，超过此数字则用省略号代替。设置为 0 则不启用此功能
-  # mouse_hover_ms: 0                      # ! 已弃用。鼠标悬停选词响应时间（ms），设置为 0 时禁用该功能
   hover_type: semi_hilite  # 鼠标在候选窗口悬停时：none（无动作）；hilite（选中鼠标下的候选）；semi_hilite（高亮鼠标下的候选）
 
   paging_on_scroll: true  # 在候选窗口上滑动滚轮的行为：true（翻页）；false （选中下一个候选）
@@ -156,25 +169,25 @@ style:
   layout:
     align_type: center  # 标签、候选文字、注解文字之间的相对对齐方式
     max_height: 2800  # 候选框最大高度、宽度。超过设定值会尝试自动折叠，设置为 0 不启用此功能
-    max_width: 1400  # 2800
+    max_width: 1400
     min_height: 0  # 候选框最小高度、宽度
-    min_width: 50  #80
-    #type: horizontal        # 布局类型；功能近似 style 下的窗口控制选项   horizontal; vertical
-    border_width: 1  # 边框宽度，别名 `border`
-    border: 1
+    min_width: 50
+    border_width: 1  # Windows 边框宽度
+    # Windows 自定义行高和基线，单位为字号的百分比。两项均非零时生效。
+    linespacing: 0
+    baseline: 0
     margin_x: 8  # 主体元素和候选框的左右、上下边距，为负值时，不显示候选框
     margin_y: 8
     spacing: 18  # inline_preedit 为 false 时，编码区域和候选区域的间距
     candidate_spacing: 15  # 候选项之间的间距
     hilite_spacing: 6  # 候选项和相应标签的间距，候选项与注解文字之间的距离
-    hilite_padding: 6  # 高亮区域和内部文字的间距，影响高亮区域大小
-    hilite_padding_y: 5  # 高亮区域和内部文字的左右、上下间距，如无特殊指定则依 hilite_padding 设置
-    hilite_padding_x: 5
-    shadow_offset_x: "-8"  # 阴影绘制的偏离距离
-    shadow_offset_y: "8"
+    hilite_padding_y: 5  # 高亮区域垂直内边距
+    hilite_padding_x: 5  # 高亮区域水平内边距
+    shadow_offset_x: -8  # 阴影绘制的偏离距离
+    shadow_offset_y: 8
     shadow_radius: 8  # 阴影区域半径，为 0 不显示阴影；需要同时在配色方案中指定非透明的阴影颜色
     corner_radius: 8  # 候选窗口圆角半径
-    round_corner: 8  # 候选背景色块圆角半径，别名 `hilited_corner_radius`
+    round_corner: 8  # 候选背景色块圆角半径
 # 渐变胶囊系列优先展示，保留当前主题选择。
 wanxiang_preset_order:
   - capsule_morandi
@@ -2056,13 +2069,6 @@ preset_color_schemes:
   clean_white:
     name: 简约白／Clean White
     author: Chongyu Zhu <lembacon@gmail.com>, based on 搜狗「简约白」
-    candidate_list_layout: linear
-    candidate_format: '%c %@'
-    corner_radius: 6
-    border_height: 6
-    border_width: 6
-    font_point: 16
-    label_font_point: 12
     label_color: 0x888888
     text_color: 0x808080
     hilited_text_color: 0x000000
@@ -2072,41 +2078,42 @@ preset_color_schemes:
     hilited_label_color: 0xa0c98915
     hilited_candidate_text_color: 0xc98915
     hilited_candidate_back_color: 0xeeeeee
+    style:
+      layout_type: horizontal
+      candidate_format: '%c %@'
+      font_point: 16
+      label_font_point: 12
+      layout:
+        corner_radius: 6
+        margin_y: 6
+        margin_x: 6
 
   apathy:
     name: 冷漠／Apathy
     author: LIANG Hai
-    candidate_list_layout: linear  # 水平排列
-    inline_preedit: true #单行显示，false双行显示
-    candidate_format: "%c\u2005%@\u2005"  # 编号 %c 和候选词 %@ 前后的空间
-    corner_radius: 5  #候选条圆角
-    border_height: 0
-    border_width: 0
     back_color: 0xFFFFFF  #候选条背景色
-    font_face: "PingFangSC-Regular,HanaMinB"  #候选词字体
-    font_point: 16  #候选字词大小
     text_color: 0x424242  #高亮选中词颜色
-    label_font_face: "STHeitiSC-Light"   #候选词编号字体
-    label_font_point: 12   #候选编号大小
     hilited_candidate_text_color: 0xEE6E00  #候选文字颜色
     hilited_candidate_back_color: 0xFFF0E4  #候选文字背景色
     comment_text_color: 0x999999  #拼音等提示文字颜色
+    style:
+      layout_type: horizontal  # 水平排列
+      inline_preedit: true #单行显示，false双行显示
+      candidate_format: "%c\u2005%@\u2005"  # 编号 %c 和候选词 %@ 前后的空间
+      font_face: "PingFangSC-Regular,HanaMinB"  #候选词字体
+      font_point: 16  #候选字词大小
+      label_font_face: "STHeitiSC-Light"   #候选词编号字体
+      label_font_point: 12   #候选编号大小
+      layout:
+        corner_radius: 5
+        margin_y: 0
+        margin_x: 0
 
   dust:
     name: 浮尘／Dust
     author: Superoutman <asticosmo@gmail.com>
-    candidate_list_layout: linear  # 水平排列
-    inline_preedit: true #单行显示，false双行显示
-    candidate_format: "%c\u2005%@\u2005"  # 用 1/6 em 空格 U+2005 来控制编号 %c 和候选词 %@ 前后的空间。
-    corner_radius: 2  #候选条圆角
-    border_height: 3                                   # 窗口边界高度，大于圆角半径才生效
-    border_width: 8                                    # 窗口边界宽度，大于圆角半径才生效
     back_color: 0xeeffffff  #候选条背景色
     border_color: 0xE0B693                             # 边框色
-    font_face: "HYQiHei-55S Book,HanaMinA Regular"     #候选词字体
-    font_point: 14  #候选字词大小
-    label_font_face: "SimHei"   #候选词编号字体
-    label_font_point: 10   #候选编号大小
     label_color: 0xcbcbcb                              # 预选栏编号颜色
     candidate_text_color: 0x555555                     # 预选项文字颜色
     text_color: 0x424242                               # 拼音行文字颜色，24位色值，16进制，BGR顺序
@@ -2116,20 +2123,22 @@ preset_color_schemes:
     hilited_candidate_back_color: 0xfff0e4             # 第一候选项背景背景色
     hilited_label_color: 0x555555            # 第一候选项编号颜色
     hilited_comment_text_color: 0x9e9e9e               # 注解文字高亮
+    style:
+      layout_type: horizontal  # 水平排列
+      inline_preedit: true #单行显示，false双行显示
+      candidate_format: "%c\u2005%@\u2005"  # 用 1/6 em 空格 U+2005 来控制编号 %c 和候选词 %@ 前后的空间。
+      font_face: "HYQiHei-55S Book,HanaMinA Regular"     #候选词字体
+      font_point: 14  #候选字词大小
+      label_font_face: "SimHei"   #候选词编号字体
+      label_font_point: 10   #候选编号大小
+      layout:
+        corner_radius: 2
+        margin_y: 3
+        margin_x: 8
 
   mojave_dark:
     name: 沙漠夜／Mojave Dark
     author: xiehuc <xiehuc@gmail.com>
-    candidate_list_layout: linear           # 水平排列
-    inline_preedit: true                    # 单行显示，false双行显示
-    candidate_format: "%c\u2005%@"    # 用 1/6 em 空格 U+2005 来控制编号 %c 和候选词 %@ 前后的空间。
-    corner_radius: 5                        # 候选条圆角
-    hilited_corner_radius: 3                # 高亮圆角
-    border_height: 6                        # 窗口边界高度，大于圆角半径才生效
-    border_width: 6                         # 窗口边界宽度，大于圆角半径才生效
-    font_face: "PingFangSC"                 # 候选词字体
-    font_point: 16                          # 候选字词大小
-    label_font_point: 14                    # 候选编号大小
 
     text_color: 0xdedddd                    # 拼音行文字颜色，24位色值，16进制，BGR顺序
     back_color: 0x252320                    # 候选条背景色
@@ -2143,6 +2152,18 @@ preset_color_schemes:
     hilited_label_color: 0xffffff # 第一候选项编号颜色
     comment_text_color: 0xdedddd            # 拼音等提示文字颜色
     #hilited_comment_text_color: 0xdedddd    # 注解文字高亮
+    style:
+      layout_type: horizontal           # 水平排列
+      inline_preedit: true                    # 单行显示，false双行显示
+      candidate_format: "%c\u2005%@"    # 用 1/6 em 空格 U+2005 来控制编号 %c 和候选词 %@ 前后的空间。
+      font_face: "PingFangSC"                 # 候选词字体
+      font_point: 16                          # 候选字词大小
+      label_font_point: 14                    # 候选编号大小
+      layout:
+        corner_radius: 5
+        round_corner: 3
+        margin_y: 6
+        margin_x: 6
 
   solarized_light:
     name: 曬經・日／Solarized Light
@@ -2190,10 +2211,12 @@ preset_color_schemes:
     hilited_candidate_text_color: 0x000000
     hilited_candidate_back_color: 0x00FF00
     hilited_label_color: 0x000000
-    corner_radius: 16
-    border_width: 2
-    border_height: 2
     border_color: 0x00FF00
+    style:
+      layout:
+        corner_radius: 16
+        margin_x: 2
+        margin_y: 2
 
   retro_orange:
     name: 琥珀色熒光屏
@@ -2204,7 +2227,9 @@ preset_color_schemes:
     hilited_candidate_text_color: 0x000000
     hilited_candidate_back_color: 0x0093FF
     hilited_label_color: 0x000000
-    corner_radius: 16
-    border_width: 2
-    border_height: 2
     border_color: 0x0093FF
+    style:
+      layout:
+        corner_radius: 16
+        margin_x: 2
+        margin_y: 2

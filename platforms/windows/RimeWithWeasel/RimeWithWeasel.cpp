@@ -1632,48 +1632,16 @@ void LoadWeaselUIStyle(RimeConfig* config,
                style.display_tray_icon);
   _RimeGetBool(config, "style/ascii_tip_follow_cursor", initialize,
                style.ascii_tip_follow_cursor);
-  _RimeGetBool(config, "style/horizontal", initialize, style.layout_type,
-               UIStyle::LAYOUT_HORIZONTAL, UIStyle::LAYOUT_VERTICAL);
   _RimeGetBool(config, "style/paging_on_scroll", initialize,
                style.paging_on_scroll);
   _RimeGetBool(config, "style/click_to_capture", initialize,
                style.click_to_capture, true, false);
-  bool fullscreen = false;
-  _RimeGetBool(config, "style/fullscreen", false, fullscreen);
-  bool vertical_text = false;
-  _RimeGetBool(config, "style/vertical_text", false, vertical_text);
-  if (vertical_text) {
-    if (fullscreen) {
-      style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN;
-    } else {
-      style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT;
-    }
-  } else {
-    if (fullscreen) {
-      style.layout_type = (style.layout_type == UIStyle::LAYOUT_HORIZONTAL)
-                              ? UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN
-                              : UIStyle::LAYOUT_VERTICAL_FULLSCREEN;
-    }
-  }
   _RimeGetBool(config, "style/vertical_text_left_to_right", false,
                style.vertical_text_left_to_right);
   _RimeGetBool(config, "style/vertical_text_with_wrap", false,
                style.vertical_text_with_wrap);
   _RimeGetBool(config, "style/vertical_right_to_left", initialize,
                style.vertical_right_to_left);
-  static constexpr Array<bool, 2> _text_orientation = {
-      {{"horizontal", false}, {"vertical", true}}};
-  bool _text_orientation_bool = false;
-  _RimeParseStringOptWithFallback(config, "style/text_orientation",
-                                  _text_orientation_bool, _text_orientation,
-                                  _text_orientation_bool);
-  if (_text_orientation_bool) {
-    if (fullscreen) {
-      style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN;
-    } else {
-      style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT;
-    }
-  }
   // An invalid format keeps the value resolved so far.
   std::wstring label_format = style.label_text_format;
   _RimeGetIntStr(config, "style/label_format", label_format);
@@ -1689,7 +1657,7 @@ void LoadWeaselUIStyle(RimeConfig* config,
                  _abs);
   _RimeGetIntStr(config, "style/layout/max_height", style.max_height, 0, 0,
                  _abs);
-  // layout (alternative to style/horizontal)
+  // One layout value controls direction, writing mode and fullscreen.
   static constexpr Array<UIStyle::LayoutType, 6> _layoutArr = {
       {{"vertical", UIStyle::LAYOUT_VERTICAL},
        {"horizontal", UIStyle::LAYOUT_HORIZONTAL},
@@ -1704,27 +1672,15 @@ void LoadWeaselUIStyle(RimeConfig* config,
   _RimeGetBool(config, "style/panel_shortcuts", false, style.panel_shortcuts);
   if (const auto* alignment = rime_api->config_get_cstring(config, "style/auxiliary_alignment"))
     style.auxiliary_end = std::string(alignment) == "end";
-  if (!rime_api->config_get_cstring(config, "style/horizontal"))
-    _RimeParseStringOptWithFallback(config, "style/layout_type",
-                                    style.layout_type, _layoutArr, style.layout_type);
-  _RimeParseStringOptWithFallback(config, "style/layout/type",
-                                  style.layout_type, _layoutArr,
-                                  style.layout_type);
-  // Keep fullscreen vertical-text mode stable even when layout/type is also
-  // set. Otherwise layout/type can override the earlier
-  // fullscreen+vertical_text combination and cause unintended column wrapping
-  // behavior.
-  if (fullscreen && (vertical_text || _text_orientation_bool)) {
-    style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN;
-  }
+  _RimeParseStringOptWithFallback(config, "style/layout_type",
+                                  style.layout_type, _layoutArr, style.layout_type);
   // disable max_width when full screen
   if (style.layout_type == UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN ||
       style.layout_type == UIStyle::LAYOUT_VERTICAL_FULLSCREEN) {
     style.max_width = 0;
     style.inline_preedit = false;
   }
-  _RimeGetIntStr(config, "style/layout/border", style.border,
-                 "style/layout/border_width", 0, _abs);
+  _RimeGetIntStr(config, "style/layout/border_width", style.border, 0, 0, _abs);
   _RimeGetIntStr(config, "style/layout/margin_x", style.margin_x);
   _RimeGetIntStr(config, "style/layout/margin_y", style.margin_y);
   _RimeGetIntStr(config, "style/layout/spacing", style.spacing, 0, 0, _abs);
@@ -1733,21 +1689,17 @@ void LoadWeaselUIStyle(RimeConfig* config,
   _RimeGetIntStr(config, "style/layout/hilite_spacing", style.hilite_spacing, 0,
                  0, _abs);
   _RimeGetIntStr(config, "style/layout/hilite_padding_x",
-                 style.hilite_padding_x, "style/layout/hilite_padding", 0,
+                 style.hilite_padding_x, 0, 0,
                  _abs);
   _RimeGetIntStr(config, "style/layout/hilite_padding_y",
-                 style.hilite_padding_y, "style/layout/hilite_padding", 0,
+                 style.hilite_padding_y, 0, 0,
                  _abs);
   _RimeGetIntStr(config, "style/layout/shadow_radius", style.shadow_radius, 0,
                  0, _abs);
   _RimeGetIntStr(config, "style/layout/shadow_offset_x", style.shadow_offset_x);
   _RimeGetIntStr(config, "style/layout/shadow_offset_y", style.shadow_offset_y);
-  // round_corner as alias of hilited_corner_radius
-  _RimeGetIntStr(config, "style/layout/hilited_corner_radius",
-                 style.round_corner, "style/layout/round_corner", 0, _abs);
-  // corner_radius not set, fallback to round_corner
-  _RimeGetIntStr(config, "style/layout/corner_radius", style.round_corner_ex,
-                 "style/layout/round_corner", 0, _abs);
+  _RimeGetIntStr(config, "style/layout/round_corner", style.round_corner, 0, 0, _abs);
+  _RimeGetIntStr(config, "style/layout/corner_radius", style.round_corner_ex, 0, 0, _abs);
   // fix padding and spacing settings
   if (style.layout_type != UIStyle::LAYOUT_VERTICAL_TEXT) {
     // hilite_padding vs spacing

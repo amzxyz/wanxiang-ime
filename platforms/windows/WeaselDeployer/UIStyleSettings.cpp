@@ -315,8 +315,8 @@ std::string LayoutTypeToString(weasel::UIStyle::LayoutType type) {
 }
 
 // Extract the effective value of a style key from a resolved UIStyle. This
-// keeps the displayed value consistent with the live preview, including alias
-// resolution (e.g. style/horizontal -> layout_type).
+// keeps the displayed value consistent with the live preview, including layout
+// resolution.
 bool GetStyleFieldText(const weasel::UIStyle& style,
                        const std::string& key,
                        std::string* out) {
@@ -391,7 +391,7 @@ bool GetStyleFieldText(const weasel::UIStyle& style,
         *out = "none";
         break;
     }
-  } else if (key == "style/layout/type") {
+  } else if (key == "style/layout_type") {
     *out = LayoutTypeToString(style.layout_type);
   } else if (key == "style/layout/align_type") {
     switch (style.align_type) {
@@ -406,7 +406,7 @@ bool GetStyleFieldText(const weasel::UIStyle& style,
         *out = "bottom";
         break;
     }
-  } else if (key == "style/layout/border") {
+  } else if (key == "style/layout/border_width") {
     *out = std::to_string(style.border);
   } else if (key == "style/layout/margin_x") {
     *out = std::to_string(style.margin_x);
@@ -422,7 +422,7 @@ bool GetStyleFieldText(const weasel::UIStyle& style,
     *out = std::to_string(style.hilite_padding_x);
   } else if (key == "style/layout/hilite_padding_y") {
     *out = std::to_string(style.hilite_padding_y);
-  } else if (key == "style/layout/hilited_corner_radius") {
+  } else if (key == "style/layout/round_corner") {
     *out = std::to_string(style.round_corner);
   } else if (key == "style/layout/corner_radius") {
     *out = std::to_string(style.round_corner_ex);
@@ -517,7 +517,7 @@ bool SetStyleFieldText(weasel::UIStyle& style,
       style.hover_type = weasel::UIStyle::HILITE;
     else
       style.hover_type = weasel::UIStyle::NONE;
-  } else if (key == "style/layout/type") {
+  } else if (key == "style/layout_type") {
     if (value == "horizontal")
       style.layout_type = weasel::UIStyle::LAYOUT_HORIZONTAL;
     else if (value == "vertical_text")
@@ -537,7 +537,7 @@ bool SetStyleFieldText(weasel::UIStyle& style,
       style.align_type = weasel::UIStyle::ALIGN_CENTER;
     else
       style.align_type = weasel::UIStyle::ALIGN_BOTTOM;
-  } else if (key == "style/layout/border")
+  } else if (key == "style/layout/border_width")
     return to_int(&style.border);
   else if (key == "style/layout/margin_x")
     return to_int(&style.margin_x);
@@ -553,7 +553,7 @@ bool SetStyleFieldText(weasel::UIStyle& style,
     return to_int(&style.hilite_padding_x);
   else if (key == "style/layout/hilite_padding_y")
     return to_int(&style.hilite_padding_y);
-  else if (key == "style/layout/hilited_corner_radius")
+  else if (key == "style/layout/round_corner")
     return to_int(&style.round_corner);
   else if (key == "style/layout/corner_radius")
     return to_int(&style.round_corner_ex);
@@ -762,22 +762,6 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
       if (value.IsDefined()) local[key] = validate(value, key, Type::Int, nullptr,
                                                  std::string(key) == "font_point" ? 1 : 0, 200);
     }
-    for (const char* key : {"horizontal", "fullscreen", "vertical_text"}) {
-      const auto value = Member(imported.style, key);
-      if (value.IsDefined()) local[key] = validate(value, key, Type::Boolean, nullptr, 0, 0);
-    }
-    const auto orientation = Member(imported.style, "text_orientation");
-    if (orientation.IsDefined()) {
-      const auto value = validate(orientation, "text_orientation", Type::Str, nullptr, 0, 0);
-      if (!value.empty() && value != "horizontal" && value != "vertical")
-        throw std::runtime_error("Invalid text_orientation");
-      local["text_orientation"] = value;
-    }
-    for (const char* key : {"border_width", "hilite_padding", "round_corner"}) {
-      const auto value = Member(incoming_layout, key);
-      if (value.IsDefined()) layout[key] = validate(value, key, Type::Int, nullptr, 0, 4096);
-    }
-
     // Resolve only after full validation; this uses exactly the same aliases,
     // color fallbacks and geometry normalization as the actual input service.
     auto* rime = rime_get_api();
@@ -812,8 +796,7 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
       } else {
         const auto path = "style/" + key;
         if (weasel::behavior::IsThemeBehavior(path) ||
-            key == "horizontal" || key == "fullscreen" || key == "vertical_text" ||
-            key == "text_orientation" || key == "font_face" || key == "font_point" ||
+            key == "font_face" || key == "font_point" ||
             key == "label_font_face" || key == "label_font_point" ||
             key == "comment_font_face" || key == "comment_font_point")
           remember(path, entry.second);
@@ -874,8 +857,7 @@ std::string UIStyleSettings::ThemeCode(const std::string& id,
       for (const auto& info : weasel::GetStyleKeys())
         if (weasel::behavior::IsThemeBehavior(info.key)) preserve(info.key);
       for (const auto* key : {"font_face", "label_font_face", "comment_font_face", "font_point",
-          "label_font_point", "comment_font_point", "horizontal", "fullscreen",
-          "vertical_text", "text_orientation"}) preserve(std::string("style/") + key);
+          "label_font_point", "comment_font_point"}) preserve(std::string("style/") + key);
     }
   }
   for (const auto& info : weasel::GetAppearanceStyleKeys()) {

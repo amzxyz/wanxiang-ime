@@ -148,7 +148,13 @@ patch:
     for (const auto& entry : layout)
       assert(behavior::Get(*resolved, entry.first, encode) == entry.second);
   }
-  assert(behavior::IsThemeBehavior("style/layout/type"));
+  for (const auto* mode : {"horizontal", "vertical", "vertical_text", "horizontal+fullscreen",
+                           "vertical+fullscreen", "vertical_text+fullscreen"}) {
+    Style candidate;
+    behavior::Apply(behavior::Values{{"layout_type", mode}}, candidate, decode);
+    assert(behavior::Get(candidate, "layout_type", encode) == mode);
+  }
+  assert(behavior::IsThemeBehavior("style/layout_type"));
   assert(behavior::IsThemeBehavior("style/layout/align_type"));
   assert(!behavior::Valid("label_format", "%n"));
   assert(!behavior::Valid("label_format", "%s%s"));

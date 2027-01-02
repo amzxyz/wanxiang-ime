@@ -17,7 +17,7 @@ inline DesktopValues desktopValues(const RimeEngineConfig &cfg) {
             {"style/auxiliary_alignment", *cfg.auxiliaryAlignment == AuxiliaryAlignment::End ? "end" : "follow"},
             {"style/panel_shortcuts", *cfg.panelShortcuts ? "true" : "false"},
             {"style/inline_preedit", *cfg.preeditMode == PreeditMode::No ? "false" : "true"},
-            {"preedit_mode", *cfg.preeditMode == PreeditMode::CommitPreview ? "preview" : "composition"}};
+            {"style/preedit_type", *cfg.preeditMode == PreeditMode::CommitPreview ? "preview" : "composition"}};
 }
 
 inline constexpr const char *desktopKeys[] = {
@@ -110,7 +110,7 @@ inline void readDesktop(rime_api_t *api, RimeConfig *config, RimeEngineConfig &c
     if (api->config_get_bool(config, style("panel_shortcuts").c_str(), &value))
         cfg.panelShortcuts.setValue(value != 0);
     if (api->config_get_bool(config, style("inline_preedit").c_str(), &value)) {
-        auto mode = get("preedit_mode");
+        auto mode = get(style("preedit_type"));
         cfg.preeditMode.setValue(!value ? PreeditMode::No :
             mode && std::string_view(mode) == "preview" ? PreeditMode::CommitPreview : PreeditMode::ComposingText);
     }

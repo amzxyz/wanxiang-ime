@@ -5,7 +5,6 @@
 #include "../WeaselDeployer/FontOrder.h"
 #include <cassert>
 #include "../../../shared/desktop/ime_config.h"
-#include "TestLegacyMigration.h"
 #include <iostream>
 
 namespace fs = std::filesystem;
@@ -102,7 +101,6 @@ int wmain(int argc, wchar_t** argv) {
   const auto user = root / "user";
   fs::create_directories(shared);
   fs::create_directories(user);
-  TestLegacyMigration(root / "legacy");
   const auto custom = user / "wanxiang_ime.custom.yaml";
   const auto compiled = user / "build" / "wanxiang_ime.yaml";
   assert(theme::SaveThemeFile(shared / "wanxiang_ime.yaml", theme::Parse(R"(

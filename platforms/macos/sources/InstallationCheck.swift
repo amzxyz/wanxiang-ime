@@ -22,7 +22,6 @@ enum InstallationCheck {
       try require(rime.find_module(plugin) != nil, "bundled \(plugin) module")
     }
     try require(rime.deploy(), "bundled scheme deployment")
-    try checkLegacyMigration(user, rime)
     try require(rime.deploy_config_file("wanxiang_ime.yaml", "config_version"), "candidate style deployment")
 
     let manager = RimePreferences.schemas()
@@ -416,15 +415,24 @@ enum InstallationCheck {
                 ids.count >= 51 && Set(ids).count == ids.count &&
                 ["win11_light", "win11_dark", "dark_temple", "clean_white", "native"].allSatisfy { ids.contains($0) },
                 "Windows themes and Mac presets coexist")
+    for direction in ["horizontal", "vertical", "vertical_text"] {
+      for full in [false, true] {
+        let layout = direction + (full ? "+fullscreen" : "")
+        let preview = SquirrelConfig(base: defaults, overrides: ["personal_style/layout_type": .text(layout)])
+        let panel = SquirrelTheme()
+        panel.load(config: preview, dark: false)
+        try require(panel.linear == (direction == "horizontal") && panel.vertical == (direction == "vertical_text") &&
+                    panel.fullscreen == full, "candidate layout " + layout)
+      }
+    }
     defaults.close()
     let changes: [(String, RimePreferences.AppearanceValue)] = [
       ("style/color_scheme", .text("native")),
-      ("style/candidate_list_layout", .text("linear")),
-      ("style/text_orientation", .text("horizontal")),
+      ("style/layout_type", .text("horizontal")),
       ("style/inline_candidate", .flag(true)),
       ("style/show_paging", .flag(true)),
-      ("style/hover_highlight", .flag(false)),
-      ("style/paging_on_scroll", .flag(false)),
+      ("style/hover_type", .text("none")),
+      ("style/scroll_behavior", .text("none")),
       ("style/status_message_duration", .number(1.75)),
       ("style/font_point", .number(20)),
       ("style/label_font_point", .number(14)),
@@ -541,7 +549,7 @@ enum InstallationCheck {
     var edited = original
     edited[text: "style/color_scheme"] = "clean_white"
     edited[text: "style/color_scheme_dark"] = "clean_white"
-    edited[text: "style/candidate_list_layout"] = "stacked"
+    edited[text: "style/layout_type"] = "vertical"
     edited[text: "style/candidate_format"] = "[label]. [candidate] [comment]"
     edited[number: "style/font_point"] = 23
     edited[number: "style/vertical_width_percent"] = 150

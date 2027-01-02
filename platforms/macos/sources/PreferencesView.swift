@@ -483,32 +483,29 @@ struct PreferencesView: View {
         restore("全部候选样式跟随主题", FrontendSettings.candidateKeys)
       }
       card("候选布局") {
-        Picker("候选排列", selection: string("style/candidate_list_layout")) {
-          Text("横排").tag("linear")
-          Text("竖排").tag("stacked")
+        let layout = model.frontend[text: "style/layout_type"]
+        let verticalText = layout.hasPrefix("vertical_text")
+        let stacked = layout == "vertical" || layout == "vertical+fullscreen"
+        Picker("候选排列", selection: string("style/layout_type")) {
+          Text("横排").tag("horizontal")
+          Text("竖排").tag("vertical")
+          Text("文字竖排").tag("vertical_text")
+          Text("横排全屏").tag("horizontal+fullscreen")
+          Text("竖排全屏").tag("vertical+fullscreen")
+          Text("文字竖排全屏").tag("vertical_text+fullscreen")
         }
-        if model.frontend[text: "style/candidate_list_layout"] == "stacked" &&
-            model.frontend[text: "style/text_orientation"] != "vertical" {
-          verticalWidthControl
-        }
-        Picker("文字方向", selection: string("style/text_orientation")) {
-          Text("横写").tag("horizontal")
-          Text("竖写").tag("vertical")
-        }
-        if model.frontend[text: "style/text_orientation"] == "vertical" {
+        if stacked { verticalWidthControl }
+        if verticalText {
           toggle("文字竖排时从左向右排列", "style/vertical_text_left_to_right")
-            .disabled(model.frontend[text: "style/candidate_list_layout"] == "linear")
           toggle("竖排自动换行", "style/vertical_text_with_wrap")
         }
-        toggle("居中放大候选窗口", "style/fullscreen")
-        Picker("序号和注释对齐", selection: string("style/align_type")) {
+        Picker("序号和注释对齐", selection: string("style/layout/align_type")) {
           Text("顶部").tag("top")
           Text("居中").tag("center")
           Text("底部").tag("bottom")
-        }.disabled(model.frontend[text: "style/text_orientation"] == "vertical")
+        }.disabled(verticalText)
         toggle("竖排窗口移到光标上方时，首选靠近光标", "style/vertical_auto_reverse")
-          .disabled(model.frontend[text: "style/candidate_list_layout"] != "stacked" ||
-                    model.frontend[text: "style/text_orientation"] == "vertical")
+          .disabled(!stacked)
         toggle("保持候选窗口尺寸", "style/memorize_size")
         toggle("显示翻页箭头", "style/show_paging")
         Picker("非行内预编辑", selection: string("style/preedit_type")) {

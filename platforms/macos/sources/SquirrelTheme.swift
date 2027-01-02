@@ -290,8 +290,11 @@ final class SquirrelTheme {
          let value = get(config.stylePath(path, scheme: scheme)) { return value }
       return get(config.stylePath(path))
     }
-    linear ?= read("style/candidate_list_layout", config.getString).map { $0 == "linear" }
-    vertical ?= read("style/text_orientation", config.getString).map { $0 == "vertical" }
+    if let layout = read("style/layout_type", config.getString) {
+      linear = layout.hasPrefix("horizontal")
+      vertical = layout.hasPrefix("vertical_text")
+      fullscreen = layout.hasSuffix("+fullscreen")
+    }
     inlinePreedit ?= read("style/inline_preedit", config.getBool)
     inlineCandidate ?= read("style/inline_candidate", config.getBool)
     translucency ?= read("style/translucency", config.getBool)
@@ -306,12 +309,11 @@ final class SquirrelTheme {
     auxiliaryAlignment ?= config.getString("style/auxiliary_alignment")
     panelShortcuts ?= config.getBool("style/panel_shortcuts")
     inlineAnchor ?= config.getString("style/inline_candidate_anchor")
-    fullscreen ?= read("style/fullscreen", config.getBool)
     verticalLeftToRight ?= read("style/vertical_text_left_to_right", config.getBool)
     verticalWrap ?= read("style/vertical_text_with_wrap", config.getBool)
     preeditType ?= read("style/preedit_type", config.getString)
     statusAtPointer ?= config.getBool("style/ascii_tip_follow_cursor")
-    alignment ?= read("style/align_type", config.getString)
+    alignment ?= read("style/layout/align_type", config.getString)
     autoReverse ?= read("style/vertical_auto_reverse", config.getBool)
     if let limit = read("style/candidate_abbreviate_length", config.getDouble), limit.isFinite {
       maximumLength = Int(min(100, max(0, limit)))
@@ -325,11 +327,11 @@ final class SquirrelTheme {
        format.contains("[candidate]") || format.contains("%@") { candidateFormat = format }
 
     alpha ?= read("style/alpha", config.getDouble).map { min(1, max(0, $0)) }
-    cornerRadius ?= read("style/corner_radius", config.getDouble)
-    hilitedCornerRadius ?= read("style/hilited_corner_radius", config.getDouble)
+    cornerRadius ?= read("style/layout/corner_radius", config.getDouble)
+    hilitedCornerRadius ?= read("style/layout/round_corner", config.getDouble)
     surroundingExtraExpansion ?= read("style/surrounding_extra_expansion", config.getDouble)
-    borderHeight ?= read("style/border_height", config.getDouble)
-    borderWidth ?= read("style/border_width", config.getDouble)
+    borderHeight ?= read("style/layout/margin_y", config.getDouble)
+    borderWidth ?= read("style/layout/margin_x", config.getDouble)
     linespace ?= read("style/line_spacing", config.getDouble)
     preeditLinespace ?= read("style/spacing", config.getDouble)
     baseOffset ?= read("style/base_offset", config.getDouble)
