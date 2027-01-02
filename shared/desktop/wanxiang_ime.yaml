@@ -91,7 +91,7 @@ global_ascii: false  # 切换为 ascii 模式时，是否影响所有窗口：tr
 # [style]
 # 字体；候选项、候选窗口的行为、布局及样式
 style:
-  color_scheme: win11_light  # 默认配色方案
+  color_scheme: capsule_morandi  # 默认配色方案
   color_scheme_dark: win11_dark
   # macOS 窗口和文字效果，主题可覆盖
   alpha: 1

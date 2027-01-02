@@ -434,7 +434,7 @@ enum InstallationCheck {
     try require(defaults.getBool("style/show_paging") == false && defaults.getBool("style/show_emoji_button") == true,
                 "default buttons in deployed settings")
     let ids = defaults.colorSchemes().map(\.id)
-    try require(defaults.getString("style/color_scheme") == "win11_light" &&
+    try require(defaults.getString("style/color_scheme") == "capsule_morandi" &&
                 defaults.getString("style/color_scheme_dark") == "win11_dark" &&
                 ids.count >= 51 && Set(ids).count == ids.count &&
                 ["win11_light", "win11_dark", "dark_temple", "clean_white", "native"].allSatisfy { ids.contains($0) },
