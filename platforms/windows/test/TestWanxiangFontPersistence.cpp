@@ -162,6 +162,29 @@ patch:
   const auto clean_compiled = theme::Parse(theme::ReadThemeFile(compiled));
   assert(theme::SaveThemeFile(custom, initial_custom));
 
+  // Simulate missing and empty compiled documents. Recovery must use the
+  // installed unified file without touching either user file.
+  {
+    const auto previous = theme::ReadThemeFile(custom);
+    const auto before = theme::ReadThemeFile(compiled);
+    auto missing = *api;
+    missing.config_open = [](const char*, RimeConfig*) -> Bool { return False; };
+    assert(wanxiang::ime::canLoadAppearance(&missing, "windows"));
+    auto empty = *api;
+    empty.config_open = [](const char*, RimeConfig* config) -> Bool {
+      return rime_get_api()->config_load_string(config, "{}");
+    };
+    RimeConfig view{};
+    assert(wanxiang::ime::openView(&empty, &view, "macos"));
+    int size = 0;
+    assert(api->config_get_int(&view, "style/font_point", &size) && size == 21);
+    assert(api->config_close(&view));
+    missing.get_shared_data_dir_s = [](char* dir, size_t) { *dir = 0; };
+    assert(!wanxiang::ime::canLoadAppearance(&missing, "windows"));
+    assert(theme::ReadThemeFile(custom) == previous);
+    assert(theme::ReadThemeFile(compiled) == before);
+  }
+
   assert(theme::SaveAndDeployFontOverride(api, custom, compiled,
       theme::Parse(theme::ReadThemeFile(custom)), Fonts(24)));
   RimeConfig mac{}, other{};

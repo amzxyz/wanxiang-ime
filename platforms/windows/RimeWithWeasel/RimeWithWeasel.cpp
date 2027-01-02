@@ -187,9 +187,12 @@ void RimeWithWeaselHandler::InitializeRuntime(bool check_workspace) {
                    rime_api->get_initial_schema(initial, sizeof(initial)) &&
                    new_partial->ContainsInitial(initial);
       }
+      if (deployed && !rime_api->deploy_config_file("wanxiang_ime.yaml", "config_version")) {
+        LOG(WARNING) << "Desktop config deployment failed; checking usable appearance.";
+        deployed = wanxiang::ime::canLoadAppearance(rime_api, "windows");
+      }
       if (deployed)
-        deployed = rime_api->deploy_config_file("wanxiang_ime.yaml", "config_version") &&
-                   WritePartialDeployment(build, new_partial) &&
+        deployed = WritePartialDeployment(build, new_partial) &&
                    WriteDeploymentStamp(build, WEASEL_PRODUCT_VERSION);
       if (!deployed) {
         reject_workspace();

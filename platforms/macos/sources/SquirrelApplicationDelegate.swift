@@ -367,21 +367,23 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   func loadSettings() {
     panelSchema = nil
     appearanceRevision &+= 1
-    config = SquirrelConfig()
-    if !config!.openBaseConfig() {
+    let next = SquirrelConfig()
+    guard next.openBaseConfig() else {
+      NSLog("Cannot load desktop settings. Keeping the current appearance.")
       return
     }
+    config = next
 
-    notificationPolicy = config!.getString("show_notifications_when") ?? "appropriate"
-    loadStatusOptions(config)
-    let currentGlobalAscii = config!.getBool("global_ascii") ?? false
+    notificationPolicy = next.getString("show_notifications_when") ?? "appropriate"
+    loadStatusOptions(next)
+    let currentGlobalAscii = next.getBool("global_ascii") ?? false
     if globalAscii != currentGlobalAscii { sharedAscii = nil }
     globalAscii = currentGlobalAscii
-    showStatusIcon = config!.getBool("status_icon/show") ?? true
+    showStatusIcon = next.getBool("status_icon/show") ?? true
     refreshStatusItem()
-    if let panel = panel, let config = self.config {
-      panel.load(config: config, forDarkMode: false)
-      panel.load(config: config, forDarkMode: true)
+    if let panel {
+      panel.load(config: next, forDarkMode: false)
+      panel.load(config: next, forDarkMode: true)
     }
   }
 

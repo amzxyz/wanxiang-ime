@@ -1,5 +1,4 @@
 #include <WanxiangThemeDocument.h>
-#include "../../../shared/desktop/ime_migration.h"
 #include <cassert>
 #include <iostream>
 
@@ -94,16 +93,16 @@ example:
 style:
   font_face: Microsoft YaHei
   font_point: 18
-  horizontal: true
+  layout_type: horizontal
   layout:
-    hilite_padding: 5
+    hilite_padding_x: 5
     corner_radius: 9
 )");
   assert(web.id == "example");
   assert(web.theme["name"].as<std::string>() == "Example");
   assert(web.theme["color_format"].as<std::string>() == "argb");
   assert(web.style["font_point"].as<int>() == 18);
-  assert(web.style["layout"]["hilite_padding"].as<int>() == 5);
+  assert(web.style["layout"]["hilite_padding_x"].as<int>() == 5);
   // The native exported code round-trips including private style values.
   const auto roundtrip = theme::Import(theme::Code("new_theme", draft));
   assert(roundtrip.id == "new_theme");
@@ -128,20 +127,20 @@ patch:
   assert(flat.style["layout"]["corner_radius"].as<int>() == 4);
   assert(flat.style["layout"]["margin_x"].as<int>() == 11);
   assert(!theme::Member(flat.style, "app_options").IsDefined());
-  const auto old = theme::Import(R"(
+  const auto paper = theme::Import(R"(
 patch:
   preset_color_schemes/paper/back_color: 0xFFFFFF
   preset_color_schemes/paper/border_color: 0x30000000
   preset_color_schemes/paper/hilited_mark_color: 0x00000000
   preset_color_schemes/paper/style/layout/hilite_padding_y: 3
   style/mark_text: ">"
-  style/horizontal: true
-  style/layout: {border: 1, hilited_corner_radius: 4, hilite_padding: 6}
+  style/layout_type: horizontal
+  style/layout: {border_width: 1, round_corner: 4, hilite_padding_x: 6}
   style/layout/margin_y: 7
 )");
-  assert(old.id == "paper" && old.theme["border_color"].Scalar() == "0x30000000");
-  assert(old.theme["hilited_mark_color"].Scalar() == "0x00000000");
-  const auto style = wanxiang::ime::legacy::normalizedStyle(old.style, false);
+  assert(paper.id == "paper" && paper.theme["border_color"].Scalar() == "0x30000000");
+  assert(paper.theme["hilited_mark_color"].Scalar() == "0x00000000");
+  const auto& style = paper.style;
   assert(style["layout_type"].Scalar() == "horizontal" && style["mark_text"].Scalar() == ">");
   assert(style["layout"]["border_width"].as<int>() == 1);
   assert(style["layout"]["round_corner"].as<int>() == 4);

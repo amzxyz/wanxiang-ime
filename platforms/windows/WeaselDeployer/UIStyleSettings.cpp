@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <WanxiangThemePersistence.h>
 #include "../../../shared/desktop/ime_config.h"
-#include "../../../shared/desktop/ime_migration.h"
 
 UIStyleSettings::UIStyleSettings() {
   api_ = (RimeLeversApi*)rime_get_api()->find_module("levers")->get_api();
@@ -677,8 +676,6 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
   try {
     using weasel::theme::Member;
     auto imported = weasel::theme::Import(code);
-    // Use the same layout aliases as migration from weasel.custom.yaml.
-    imported.style = wanxiang::ime::legacy::normalizedStyle(imported.style, false);
     ColorSchemeInfo metadata;
     metadata.color_scheme_id = imported.id;
     auto metadata_value = [&](const char* key) {
@@ -713,8 +710,7 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
     }
     if (!colors) throw std::runtime_error("No supported color fields");
 
-    // Only the native editor's recognized style keys and legacy layout aliases
-    // can reach the native parser. Never apply arbitrary clipboard config.
+    // Import only the current editor's recognized style keys.
     config["style"] = YAML::Node(YAML::NodeType::Map);
     auto local = config["style"];
     local["layout"] = YAML::Node(YAML::NodeType::Map);
@@ -765,8 +761,7 @@ bool UIStyleSettings::ImportTheme(const std::string& code, bool rgb, ColorScheme
       if (value.IsDefined()) local[key] = validate(value, key, Type::Int, nullptr,
                                                  std::string(key) == "font_point" ? 1 : 0, 200);
     }
-    // Resolve only after full validation; this uses exactly the same aliases,
-    // color fallbacks and geometry normalization as the actual input service.
+    // Resolve validated colors and geometry with the input service parser.
     auto* rime = rime_get_api();
     RimeConfig base = {};
     if (!api_->settings_get_config(settings_, &base))

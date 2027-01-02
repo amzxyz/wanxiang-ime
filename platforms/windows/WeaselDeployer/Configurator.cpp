@@ -18,6 +18,7 @@
 #pragma warning(default : 4005)
 #include <WanxiangDeployment.h>
 #include "../../../shared/desktop/ime_migration.h"
+#include "../../../shared/desktop/ime_config.h"
 #include <WanxiangWebDavBackground.h>
 #include <algorithm>
 #include <atomic>
@@ -396,7 +397,10 @@ int Configurator::DeployWorkspaceInMaintenance(const DeploymentProgress& progres
         progress(DeploymentStage::Frontend);
       if (!wanxiang::ime::migrate(WeaselUserDataPath(), "windows"))
         LOG(ERROR) << "Cannot import weasel.custom.yaml; keeping the original for retry.";
-      deployed = rime->deploy_config_file("wanxiang_ime.yaml", "config_version");
+      if (!rime->deploy_config_file("wanxiang_ime.yaml", "config_version")) {
+        LOG(WARNING) << "Desktop config deployment failed; checking usable appearance.";
+        deployed = wanxiang::ime::canLoadAppearance(rime, "windows");
+      }
       if (deployed && !partial)
         resource_imports::PrepareInactiveDeclarations(compiled);
       if (deployed)

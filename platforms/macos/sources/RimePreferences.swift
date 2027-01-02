@@ -263,7 +263,9 @@ enum RimePreferences {
     if let user = userDirectory, !WXMigrateDesktopConfig(user.path) {
       NSLog("Unable to migrate the previous frontend customization")
     }
-    _ = rime.deploy_config_file("wanxiang_ime.yaml", "config_version")
+    if !rime.deploy_config_file("wanxiang_ime.yaml", "config_version") {
+      NSLog("Desktop deployment failed. Loading the last usable configuration or bundled defaults.")
+    }
   }
 
   static func saveAppearance(_ edits: [(String, AppearanceValue)], theme: ThemeChange? = nil) -> Bool {

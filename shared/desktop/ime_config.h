@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 // Include after the platform's rime_api.h (int and stdbool ABIs).
@@ -37,9 +40,7 @@ bool overlay(Api* api, RimeConfig* source, const std::string& from,
 }
 
 template<class Api>
-bool openView(Api* api, RimeConfig* view, const std::string& os) {
-  RimeConfig source{};
-  if (!api->config_open("wanxiang_ime", &source)) return false;
+bool projectView(Api* api, RimeConfig& source, RimeConfig* view, const std::string& os) {
   const auto platform = "platform/" + os;
   bool ok = api->config_get_item(&source, "", view) &&
             copyItem(api, &source, "app_options/" + os, view, "app_options") &&
@@ -59,8 +60,57 @@ bool openView(Api* api, RimeConfig* view, const std::string& os) {
       api->config_end(&themes);
     }
   }
-  api->config_close(&source);
+  // config_open can return a handle for a missing or empty document.
+  RimeConfigIterator style{};
+  if (ok) {
+    ok = api->config_begin_map(&style, view, "style");
+    if (ok) {
+      ok = api->config_next(&style);
+      api->config_end(&style);
+    }
+  }
   if (!ok && view->ptr) api->config_close(view);
+  return ok;
+}
+
+// A broken appearance patch must not disable input. Keep the compiled view
+// when usable, otherwise read the installed defaults without touching user data.
+template<class Api>
+bool openView(Api* api, RimeConfig* view, const std::string& os) {
+  RimeConfig source{};
+  if (api->config_open("wanxiang_ime", &source)) {
+    const bool ok = projectView(api, source, view, os);
+    api->config_close(&source);
+    if (ok) return true;
+  }
+  char shared[4096]{};
+  api->get_shared_data_dir_s(shared, sizeof(shared));
+  if (!shared[0]) return false;
+  std::string yaml;
+  try {
+    const auto path = std::filesystem::u8path(shared) / "wanxiang_ime.yaml";
+    if (!std::filesystem::is_regular_file(path)) return false;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    yaml.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    if (file.bad() || yaml.empty()) return false;
+  } catch (const std::exception&) {
+    return false;
+  }
+  RimeConfig defaults{};
+  const bool ok = api->config_load_string(&defaults, yaml.c_str()) &&
+                  projectView(api, defaults, view, os);
+  if (defaults.ptr) api->config_close(&defaults);
+  return ok;
+}
+
+// Only for workspace activation. An explicit settings save must still report
+// deployment failures so the editor can roll back the rejected change.
+template<class Api>
+bool canLoadAppearance(Api* api, const std::string& os) {
+  RimeConfig view{};
+  const bool ok = openView(api, &view, os);
+  if (view.ptr) api->config_close(&view);
   return ok;
 }
 }  // namespace wanxiang::ime
