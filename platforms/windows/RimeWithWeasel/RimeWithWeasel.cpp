@@ -1634,6 +1634,19 @@ void LoadWeaselUIStyle(RimeConfig* config,
                style.ascii_tip_follow_cursor);
   _RimeGetBool(config, "style/horizontal", initialize, style.layout_type,
                UIStyle::LAYOUT_HORIZONTAL, UIStyle::LAYOUT_VERTICAL);
+  // layout (alternative to style/horizontal)
+  static constexpr Array<UIStyle::LayoutType, 6> _layoutArr = {
+      {{"vertical", UIStyle::LAYOUT_VERTICAL},
+       {"horizontal", UIStyle::LAYOUT_HORIZONTAL},
+       {"vertical_text", UIStyle::LAYOUT_VERTICAL_TEXT},
+       {"vertical+fullscreen", UIStyle::LAYOUT_VERTICAL_FULLSCREEN},
+       {"horizontal+fullscreen", UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN},
+       {"vertical_text+fullscreen", UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN}}};
+  // layout_type is the shared spelling of style/horizontal and always has a
+  // default, so vertical_text and fullscreen below must still apply to it.
+  if (!rime_api->config_get_cstring(config, "style/horizontal"))
+    _RimeParseStringOptWithFallback(config, "style/layout_type",
+                                    style.layout_type, _layoutArr, style.layout_type);
   _RimeGetBool(config, "style/paging_on_scroll", initialize,
                style.paging_on_scroll);
   _RimeGetBool(config, "style/click_to_capture", initialize,
@@ -1648,12 +1661,13 @@ void LoadWeaselUIStyle(RimeConfig* config,
     } else {
       style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT;
     }
-  } else {
-    if (fullscreen) {
-      style.layout_type = (style.layout_type == UIStyle::LAYOUT_HORIZONTAL)
-                              ? UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN
-                              : UIStyle::LAYOUT_VERTICAL_FULLSCREEN;
-    }
+  } else if (fullscreen) {
+    if (style.layout_type == UIStyle::LAYOUT_HORIZONTAL)
+      style.layout_type = UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN;
+    else if (style.layout_type == UIStyle::LAYOUT_VERTICAL)
+      style.layout_type = UIStyle::LAYOUT_VERTICAL_FULLSCREEN;
+    else if (style.layout_type == UIStyle::LAYOUT_VERTICAL_TEXT)
+      style.layout_type = UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN;
   }
   _RimeGetBool(config, "style/vertical_text_left_to_right", false,
                style.vertical_text_left_to_right);
@@ -1689,20 +1703,9 @@ void LoadWeaselUIStyle(RimeConfig* config,
                  _abs);
   _RimeGetIntStr(config, "style/layout/max_height", style.max_height, 0, 0,
                  _abs);
-  // layout (alternative to style/horizontal)
-  static constexpr Array<UIStyle::LayoutType, 6> _layoutArr = {
-      {{"vertical", UIStyle::LAYOUT_VERTICAL},
-       {"horizontal", UIStyle::LAYOUT_HORIZONTAL},
-       {"vertical_text", UIStyle::LAYOUT_VERTICAL_TEXT},
-       {"vertical+fullscreen", UIStyle::LAYOUT_VERTICAL_FULLSCREEN},
-       {"horizontal+fullscreen", UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN},
-       {"vertical_text+fullscreen", UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN}}};
   _RimeGetBool(config, "style/panel_shortcuts", false, style.panel_shortcuts);
   if (const auto* alignment = rime_api->config_get_cstring(config, "style/auxiliary_alignment"))
     style.auxiliary_end = std::string(alignment) == "end";
-  if (!rime_api->config_get_cstring(config, "style/horizontal"))
-    _RimeParseStringOptWithFallback(config, "style/layout_type",
-                                    style.layout_type, _layoutArr, style.layout_type);
   _RimeParseStringOptWithFallback(config, "style/layout/type",
                                   style.layout_type, _layoutArr,
                                   style.layout_type);
