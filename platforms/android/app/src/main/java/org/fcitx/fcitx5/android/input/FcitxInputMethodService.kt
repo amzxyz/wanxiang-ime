@@ -1726,7 +1726,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
 
         if (inputDeviceManager.isVirtualKeyboard) {
-            val top = inputView?.dockedContentTop() ?: 0
+            // Preedit and auxiliary suggestions are overlays. Their visibility must
+            // never change either inset received by the application.
+            val location = IntArray(2)
+            inputView?.keyboardView?.getLocationInWindow(location)
+            val top = location[1]
             
             // In fixed mode, use TOUCHABLE_INSETS_REGION to explicitly define touchable area
             // to avoid any ambiguity about full screen blocking.

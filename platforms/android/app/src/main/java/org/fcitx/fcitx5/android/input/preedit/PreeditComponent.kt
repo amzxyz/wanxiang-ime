@@ -26,7 +26,6 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
     private val theme by manager.theme()
 
     private var panel = FcitxEvent.InputPanelEvent.Data()
-    private var virtualKeyboardEnabled = true
 
     /**
      * Control whether this PreeditComponent should display preedit text.
@@ -38,12 +37,6 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             field = value
             render()
         }
-
-    fun setVirtualKeyboard(enabled: Boolean) {
-        if (virtualKeyboardEnabled == enabled) return
-        virtualKeyboardEnabled = enabled
-        render()
-    }
 
     var onAuxiliarySelected: (AuxiliaryTarget) -> Unit = {}
     var onStatusHintPresented: (Long, Long) -> Unit = { _, _ -> }
@@ -75,7 +68,8 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
             onStatusHintPresented = { id, frameTime -> onStatusHintPresented(id, frameTime) }
         ).apply {
             configureDecoration(bkgColor)
-            update(panel, reserveEmptyRow = virtualKeyboardEnabled && shouldDisplay)
+            root.alpha = 0.8f
+            update(panel)
             root.visibility = if (shouldDisplay && visible) View.VISIBLE else View.INVISIBLE
         }
     }
@@ -86,12 +80,7 @@ class PreeditComponent : InputUniqueComponent<PreeditComponent>(PreeditComponent
     }
 
     private fun render() {
-        val wasVisible = ui.root.visibility == View.VISIBLE && ui.hasCompositionRow
-        ui.update(panel, reserveEmptyRow = virtualKeyboardEnabled && shouldDisplay)
-        // Only show if shouldDisplay is true
+        ui.update(panel)
         ui.root.visibility = if (shouldDisplay && ui.visible) View.VISIBLE else View.INVISIBLE
-        if (wasVisible != (ui.root.visibility == View.VISIBLE && ui.hasCompositionRow)) {
-            ui.root.requestLayout()
-        }
     }
 }

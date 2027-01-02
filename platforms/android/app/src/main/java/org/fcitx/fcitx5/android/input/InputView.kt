@@ -1764,8 +1764,7 @@ class InputView(
                 outline.setEmpty()
                 return
             }
-            val topRadius = if (!isEffectiveFloating && preedit.ui.hasCompositionRow &&
-                preedit.ui.root.visibility == View.VISIBLE) 0f else cardTopCornerRadiusPx
+            val topRadius = cardTopCornerRadiusPx
             val bottomRadius = if (isEffectiveFloating) floatingCornerRadiusPx.toFloat() else 0f
             if (topRadius <= 0f && bottomRadius <= 0f) {
                 outline.setRect(0, 0, width, height)
@@ -2832,17 +2831,6 @@ class InputView(
 
         keyboardView.getHitRect(rect)
 
-        var preeditRectForRegion: Rect? = null
-        if (preedit.ui.root.visibility == View.VISIBLE) {
-            val preeditRect = Rect()
-            preedit.ui.root.getHitRect(preeditRect)
-            val textWidth = preedit.ui.actualContentWidth
-            if (textWidth > 0 && textWidth < preeditRect.width()) {
-                preeditRect.right = preeditRect.left + textWidth
-            }
-            preeditRectForRegion = preeditRect
-        }
-
         var auxBarRectForRegion: Rect? = null
         if (auxBarScrollView.visibility == View.VISIBLE) {
             val auxRect = Rect()
@@ -2913,9 +2901,7 @@ class InputView(
         // No extra inset needed now as handles provide padding and coverage
 
         outRegion.set(rect)
-        if (preeditRectForRegion != null) {
-            outRegion.op(preeditRectForRegion, Region.Op.UNION)
-        }
+        preedit.ui.addTouchableRegions(outRegion)
         if (auxBarRectForRegion != null) {
             outRegion.op(auxBarRectForRegion, Region.Op.UNION)
         }
@@ -2933,18 +2919,6 @@ class InputView(
         return maxRight
     }
 
-    // Reserve one stable composition line. Hit testing still uses actual view bounds.
-    // Transient popups, the floating keyboard and external action tabs are overlays.
-    internal fun dockedContentTop(): Int {
-        val location = IntArray(2)
-        keyboardView.getLocationInWindow(location)
-        val keyboardTop = location[1]
-        val row = preedit.ui.root
-        if (!row.isShown || row.height == 0 || !preedit.ui.hasCompositionRow) return keyboardTop
-        val top = keyboardTop - preedit.ui.dockedRowHeight
-        return if (top > 0) top else keyboardTop
-    }
-
     fun getDockedKeyboardRegion(outRegion: Region) {
         val keyboardLocation = IntArray(2)
         keyboardSurface.getLocationInWindow(keyboardLocation)
@@ -2954,21 +2928,6 @@ class InputView(
             keyboardLocation[0] + keyboardSurface.width,
             keyboardLocation[1] + keyboardSurface.height
         )
-
-        var preeditRectForRegion: Rect? = null
-        if (preedit.ui.root.visibility == View.VISIBLE) {
-            val preeditLocation = IntArray(2)
-            preedit.ui.root.getLocationInWindow(preeditLocation)
-            val textWidth = preedit.ui.actualContentWidth
-            if (textWidth > 0) {
-                preeditRectForRegion = Rect(
-                    maxOf(preeditLocation[0], rect.left),
-                    preeditLocation[1],
-                    minOf(preeditLocation[0] + textWidth, rect.right),
-                    preeditLocation[1] + preedit.ui.root.height
-                )
-            }
-        }
 
         var auxBarRectForRegion: Rect? = null
         if (auxBarScrollView.visibility == View.VISIBLE) {
@@ -3072,9 +3031,7 @@ class InputView(
                 Region.Op.UNION
             )
         }
-        if (preeditRectForRegion != null) {
-            outRegion.op(preeditRectForRegion, Region.Op.UNION)
-        }
+        preedit.ui.addTouchableRegions(outRegion)
         if (auxBarRectForRegion != null) {
             outRegion.op(auxBarRectForRegion, Region.Op.UNION)
         }
@@ -3388,9 +3345,6 @@ class InputView(
             bottomToTop = preedit.ui.root.id
             bottomMargin = dp(2)
         })
-        preedit.ui.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            keyboardView.invalidateOutline()
-        }
         add(preedit.ui.root, lParams(matchParent, wrapContent) {
             bottomToTop = keyboardView.id
             centerHorizontally()
@@ -3801,7 +3755,6 @@ class InputView(
             isFloating = false
         }
         isPhysicalCandidateBarMode = enabled
-        preedit.setVirtualKeyboard(!enabled)
         syncPhysicalCandidateBarLayout()
         kawaiiBar.updateCandidateBar()
     }

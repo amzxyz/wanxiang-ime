@@ -104,13 +104,12 @@ class CapsuleTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue(root.measuredHeight > touchHeight)
         assertTrue(root.measuredHeight >= label.measuredHeight)
-        ui.update(FcitxEvent.InputPanelEvent.Data(), reserveEmptyRow = false)
-        assertFalse(ui.hasCompositionRow)
+        ui.update(FcitxEvent.InputPanelEvent.Data())
         assertFalse(ui.visible)
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun rowOpensOncePerCompositionAndCollapsesWhenCleared() {
+    @Test fun overlaysOnlyAppearForVisibleCodeOrTipsAndLeaveTheGapTouchable() {
         val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight, keyboardRow = true)
         val root = ui.root as ViewGroup
         val content = (root.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
@@ -126,39 +125,41 @@ class CapsuleTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             root.layout(0, 0, 360, root.measuredHeight)
-            assertEquals(panel != idle, ui.visible)
-            assertEquals(panel != idle, ui.hasCompositionRow)
             return root.height
         }
         assertEquals(0, height(idle))
-        val baseline = height(typing)
-        assertEquals(root.dp(32), baseline)
-        assertEquals(View.GONE, strip.visibility)
-        assertEquals(0, row.childCount)
-        assertEquals(baseline, height(tip))
+        assertEquals(0, height(typing))
+        assertFalse(ui.visible)
+        assertEquals(root.dp(32), height(tip))
         assertEquals(View.VISIBLE, strip.visibility)
-        assertEquals(baseline, height(words))
+        assertNull((root.getChildAt(0) as ViewGroup).background)
+        val regions = android.graphics.Region()
+        ui.addTouchableRegions(regions)
+        assertTrue(regions.contains(strip.right - 1, strip.height / 2))
+        assertFalse(regions.contains(10, strip.height / 2))
+        height(words)
         assertTrue(row.getChildAt(0).isClickable)
-        assertEquals(baseline, height(typing))
+        assertEquals(0, height(typing))
         assertEquals(View.GONE, strip.visibility)
         assertEquals(0, row.childCount)
-        assertEquals(baseline, height(typing.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))))
+        val code = typing.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))
+        assertTrue(height(code) > 0)
+        assertTrue(ui.actualContentWidth < root.width)
+        assertNotNull(root.getChildAt(0).background)
+        height(code.copy(auxiliary = tip.auxiliary))
+        val editor = content.getChildAt(0)
+        assertTrue(editor.right < strip.left)
+        regions.setEmpty()
+        ui.addTouchableRegions(regions)
+        assertTrue(regions.contains(editor.left + 1, 10))
+        assertFalse(regions.contains((editor.right + strip.left) / 2, 10))
+        assertTrue(regions.contains(strip.left + 1, 10))
         assertEquals(0, height(idle))
-        assertEquals(0, row.childCount)
-        val code = idle.copy(preedit = FormattedText(arrayOf("ub"), intArrayOf(0), 2))
-        assertEquals(baseline, height(code))
-        assertEquals(baseline, height(code.copy(auxiliary = tip.auxiliary)))
-        height(code.copy(auxUp = FormattedText(arrayOf("状态"), intArrayOf(0), 2)))
-        assertEquals(baseline, ui.dockedRowHeight)
-        assertEquals(baseline, height(code))
-        assertEquals(0, height(idle))
-        assertEquals(0, ui.dockedRowHeight)
-        ui.update(typing, reserveEmptyRow = false)
         assertFalse(ui.visible)
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun largeAuxiliaryFontReservesItsHeightBeforeTheFirstTip() {
+    @Test fun largeAuxiliaryFontOnlyTakesSpaceWhileShown() {
         val ui = PreeditUi(RuntimeEnvironment.getApplication(), ThemePreset.MaterialLight,
             keyboardRow = true, candidateSizeSp = { 72f })
         fun height(panel: FcitxEvent.InputPanelEvent.Data): Int {
@@ -170,11 +171,10 @@ class CapsuleTest {
         val idle = FcitxEvent.InputPanelEvent.Data()
         val typing = idle.copy(codeChoiceInputSession = 7L)
         assertEquals(0, height(idle))
-        val baseline = height(typing)
-        assertTrue(baseline > ui.root.dp(32))
-        assertEquals(baseline, height(typing.copy(auxiliary =
-            AuxiliaryPanel(listOf(PanelTip("info", "提示")), emptyList()))))
-        assertEquals(baseline, height(typing))
+        assertEquals(0, height(typing))
+        assertTrue(height(typing.copy(auxiliary =
+            AuxiliaryPanel(listOf(PanelTip("info", "提示")), emptyList()))) > ui.root.dp(32))
+        assertEquals(0, height(typing))
         assertEquals(0, height(idle))
     }
 }
