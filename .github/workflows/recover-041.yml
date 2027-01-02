@@ -1,0 +1,204 @@
+name: "万象 0.1.41 · 补齐 macOS 并发布已验证的安装包"
+on:
+  push:
+    branches: [codex/recover-0.1.41]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wanxiang-official-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify draft and original build
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.1.41 --json isDraft -q .isDraft)" = true
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/53216705891 -q .head_sha)" = 8b8987b37ad7b5a8ea0bff133b20d142f9dc598d
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.41 -q .object.sha)" = 8b8987b37ad7b5a8ea0bff133b20d142f9dc598d
+  package:
+    needs: verify
+    if: github.repository == 'amzxyz/wanxiang-ime'
+    name: Universal 安装包
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 048f1d94360c5025a9f5676e8559e5a0bac2b0be
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install PyYAML==6.0.3
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53216705891
+          name: wanxiang-evo-build-snapshot
+          path: ${{ runner.temp }}/evo-snapshot
+      - name: Resolve matching EVO libraries and scheme
+        id: sources
+        run: |
+          set -euo pipefail
+          lock="$RUNNER_TEMP/evo-snapshot/manifest.json"
+          python3 platforms/macos/tools/resolve-sdk.py "$RUNNER_TEMP/macos-sdk" "$lock"
+          sha=$(jq -er '.scheme.commit' "$lock")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'scheme=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: amzxyz/rime-wanxiang
+          ref: ${{ steps.sources.outputs.scheme }}
+          path: .ci/macos-scheme
+          persist-credentials: false
+      - name: Bundle the desktop scheme
+        env:
+          SCHEME_SHA: ${{ steps.sources.outputs.scheme }}
+        run: |
+          python3 shared/tools/bundle-wanxiang-scheme.py --source .ci/macos-scheme \
+            --expected-commit "$SCHEME_SHA" --output "$RUNNER_TEMP/macos-scheme" >/dev/null
+      - name: Build and ad-hoc sign the universal app
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          command -v rsvg-convert >/dev/null || brew install librsvg
+          bash platforms/macos/tools/build-package.sh "$RUNNER_TEMP/macos-sdk" \
+            "$RUNNER_TEMP/macos-scheme" "$RUNNER_TEMP/wanxiang-macos"
+      - name: Install and exercise the package on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          bash platforms/macos/tools/check-package.sh "$RUNNER_TEMP/wanxiang-macos/dist"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wanxiang-ime-macos-universal
+          path: ${{ runner.temp }}/wanxiang-macos/dist/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
+
+  install:
+    name: 安装与输入 · x86_64
+    needs: package
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 048f1d94360c5025a9f5676e8559e5a0bac2b0be
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: wanxiang-ime-macos-universal
+          path: ${{ runner.temp }}/wanxiang-macos
+      - name: Validate installer payload and run EVO using the installed app
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          bash platforms/macos/tools/check-package.sh "$RUNNER_TEMP/wanxiang-macos"
+
+  publish:
+    needs: install
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.1.41
+      SOURCE_SHA: 8b8987b37ad7b5a8ea0bff133b20d142f9dc598d
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 8b8987b37ad7b5a8ea0bff133b20d142f9dc598d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53216705891
+          name: wanxiang-android-official
+          path: .ci/release-input/android
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53216705891
+          name: wanxiang-ime-windows-installer
+          path: .ci/release-input/windows
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53216705891
+          name: wanxiang-evo-build-snapshot
+          path: .ci/release-input/sources
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53216705891
+          pattern: fcitx5-wanxiang-*-x86_64
+          merge-multiple: false
+          path: .ci/release-input/linux
+      - uses: actions/download-artifact@v7
+        with:
+          name: wanxiang-ime-macos-universal
+          path: .ci/release-input/macos
+      - name: Verify packages and prepare unified release
+        env:
+          HAS_LINUX: 'true'
+          HAS_MACOS: 'true'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s shared/tools -p 'test_unified_release.py'
+          desktop_args=()
+          if [[ "$HAS_LINUX" == true ]]; then
+            desktop_args+=(--linux .ci/release-input/linux)
+          fi
+          if [[ "$HAS_MACOS" == true ]]; then
+            desktop_args+=(--macos .ci/release-input/macos)
+          fi
+          python3 shared/tools/prepare-unified-release.py --tag "$TAG" --source "$SOURCE_SHA" \
+            --repository "$GITHUB_REPOSITORY" --snapshot .ci/release-input/sources/manifest.json --android .ci/release-input/android \
+            --windows .ci/release-input/windows --output .ci/release-dist \
+            --notes "$RUNNER_TEMP/release-notes.md" "${desktop_args[@]}"
+          manifest=.ci/release-dist/release-manifest.json
+          jq '.macos.source_commit = "048f1d94360c5025a9f5676e8559e5a0bac2b0be"' "$manifest" > "$manifest.tmp"
+          mv "$manifest.tmp" "$manifest"
+          printf '\nmacOS 安装自检按方案实际开关验证，详见[测试修复](https://github.com/amzxyz/wanxiang-ime/commit/048f1d94360c5025a9f5676e8559e5a0bac2b0be)。\n' >> "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the verified packages
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          dist=.ci/release-dist
+          mapfile -t packages < <(jq -r '.packages | keys[]' "$dist/release-manifest.json")
+          test "${#packages[@]}" -gt 0
+          for i in "${!packages[@]}"; do
+            [[ "${packages[i]}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+~-]*$ ]]
+            packages[i]="$dist/${packages[i]}"
+            test -f "${packages[i]}"
+          done
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG -q .object.sha)" = "$SOURCE_SHA"
+          test "$(gh release view "$TAG" --json assets -q '.assets | length')" = 0
+          gh release upload "$TAG" "${packages[@]}" \
+            "$dist/SHA256SUMS.txt" "$dist/release-manifest.json"
+          gh release edit "$TAG" --title "万象拼音 $TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false --latest
+          gh release view "$TAG" --json url,isDraft,assets --jq '{url,isDraft,files:[.assets[].name]}'
+          test "$(gh release view "$TAG" --json isDraft -q .isDraft)" = false
+          test "$(gh release view "$TAG" --json assets -q '.assets | length')" = "$((${#packages[@]} + 2))"
