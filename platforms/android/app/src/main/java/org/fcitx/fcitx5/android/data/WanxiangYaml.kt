@@ -173,6 +173,9 @@ internal class WanxiangYaml {
     fun key(node: Node) = (node as ScalarNode).value
     fun member(map: MappingNode, name: String): Node? = map.value.firstOrNull { key(it.keyNode) == name }?.valueNode
 
+    /** A `patch:` whose entries are all commented out is null. Rime treats it as no patch at all. */
+    fun patch(root: MappingNode): Node? = member(root, "patch")?.takeUnless { it.tag == Tag.NULL }
+
     fun put(map: MappingNode, name: String, value: Node?) {
         val index = map.value.indexOfFirst { key(it.keyNode) == name }
         if (value == null) { if (index >= 0) map.value.removeAt(index); return }

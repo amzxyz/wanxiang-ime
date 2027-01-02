@@ -34,6 +34,22 @@ class WanxiangAdvancedSettingsTest {
         assertEquals(1, s.edits.size)
     }
 
+    @Test fun aPatchWithEveryEntryCommentedOutCanStillBeEdited() {
+        for (empty in listOf("patch:\n", "patch: # mine\n", "patch:\n  # menu/page_size: 7\n", "patch: null\n", "patch: ~\nother_metadata: keep\n")) {
+            val s = session(snapshot("wanxiang.schema.yaml", source, empty))
+            s.change("wanxiang.schema.yaml", "menu/page_size", y.scalar(8))
+            val saved = s.changes().getValue("wanxiang.custom.yaml")
+            val patch = y.member(y.document(saved), "patch") as MappingNode
+            assertEquals(saved, "8", scalar(y.member(patch, "menu/page_size")))
+            assertEquals("other_metadata" in empty, "other_metadata: keep" in saved)
+            assertEquals("#" in empty, "#" in saved)
+        }
+        // A sequence is a different patch form and is still refused.
+        val s = session(snapshot("wanxiang.schema.yaml", source, "patch: [menu]\n"))
+        s.change("wanxiang.schema.yaml", "menu/page_size", y.scalar(8))
+        assertTrue(runCatching { s.changes() }.isFailure)
+    }
+
     @Test fun generatedPatchUsesPlainKeysAndStringsWhereYamlAllows() {
         val s = session(snapshot("wanxiang.schema.yaml", source))
         s.change("wanxiang.schema.yaml", "menu/page_size", y.scalar(8))
