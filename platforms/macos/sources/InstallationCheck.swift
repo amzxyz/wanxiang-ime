@@ -402,7 +402,10 @@ enum InstallationCheck {
     let target = root.appendingPathComponent("test-target")
     try files.createDirectory(at: source, withIntermediateDirectories: true)
     try files.createDirectory(at: target, withIntermediateDirectories: true)
-    for name in ["sample.schema.yaml", "user.yaml", "default.custom.yaml", "en.userdb.tsv"] {
+    for name in ["sample.schema.yaml", "sample.custom.yaml", "user.yaml", "default.custom.yaml",
+                 "en.userdb.tsv", "WANXIANG_IME.custom.YAML", "wanxiang_ime.yaml", "weasel.yaml",
+                 "weasel.custom.yaml", "squirrel.yaml", "squirrel.custom.yaml", "fcitx5.yaml",
+                 "fcitx5.custom.yaml"] {
       try Data(name.utf8).write(to: source.appendingPathComponent(name))
     }
     try files.createSymbolicLink(at: source.appendingPathComponent("alias.lua"),
@@ -410,7 +413,8 @@ enum InstallationCheck {
     let count = try SchemeImport.copy(from: source, to: target)
     let repeatCount = try SchemeImport.copy(from: source, to: target)
     let copied = try files.contentsOfDirectory(atPath: target.path)
-    try require(count == 1 && repeatCount == 0 && copied == ["sample.schema.yaml"],
+    try require(count == 2 && repeatCount == 0 &&
+                copied.sorted() == ["sample.custom.yaml", "sample.schema.yaml"],
                 "scheme import excludes links, device state and snapshots and preserves existing files")
   }
 

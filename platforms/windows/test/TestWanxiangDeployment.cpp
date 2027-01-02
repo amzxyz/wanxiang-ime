@@ -6,6 +6,14 @@ using namespace weasel;
 namespace fs = std::filesystem;
 
 int main() {
+  for (const auto* name : {L"default.yaml", L"default.custom.yaml", L"user.yaml",
+                           L"installation.yaml", L"wanxiang_ime.yaml", L"WANXIANG_IME.custom.YAML",
+                           L"weasel.yaml", L"Weasel.custom.yaml", L"squirrel.yaml",
+                           L"squirrel.custom.yaml", L"fcitx5.yaml", L"fcitx5.custom.yaml"})
+    assert(IsWorkspaceConfig(name));
+  assert(!IsWorkspaceConfig(L"wanxiang.schema.yaml"));
+  assert(!IsWorkspaceConfig(L"wanxiang.custom.yaml"));
+  assert(!IsWorkspaceConfig(L"wanxiang_ime_extra.custom.yaml"));
   char good[] = "good", bad[] = "bad", conditional[] = "conditional";
   char* all[] = {bad, good, conditional};
   char* succeeded[] = {good, conditional};

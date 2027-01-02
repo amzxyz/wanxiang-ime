@@ -11,6 +11,17 @@
 
 namespace weasel {
 
+// Scheme imports must never supply desktop preferences or seed a migration.
+inline bool IsWorkspaceConfig(const std::wstring& name) {
+  for (const auto* reserved : {
+           L"user.yaml", L"installation.yaml", L"default.yaml", L"default.custom.yaml",
+           L"wanxiang_ime.yaml", L"wanxiang_ime.custom.yaml", L"weasel.yaml",
+           L"weasel.custom.yaml", L"squirrel.yaml", L"squirrel.custom.yaml",
+           L"fcitx5.yaml", L"fcitx5.custom.yaml"})
+    if (_wcsicmp(name.c_str(), reserved) == 0) return true;
+  return false;
+}
+
 // The deployer and input service have different Rime instances. Persist
 // only an authoritative, complete partial batch, never infer success from
 // stale schema files. This file belongs to the compiled workspace.

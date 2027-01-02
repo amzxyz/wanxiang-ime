@@ -673,7 +673,7 @@ bool ImportSchemeFolder(const fs::path& source_dir, const fs::path& user_dir) {
       it.disable_recursion_pending();
       continue;
     }
-    if (!it->is_regular_file() || name == L"user.yaml" || name == L"installation.yaml")
+    if (!it->is_regular_file() || weasel::IsWorkspaceConfig(name))
       continue;
     auto extension = path.extension().wstring();
     std::transform(extension.begin(), extension.end(), extension.begin(),
