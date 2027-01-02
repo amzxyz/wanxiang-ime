@@ -3928,9 +3928,9 @@ class SettingsCenter {
     const auto rank = [](const std::string& id) {
       if (id == "input_types") return 0;
       if (id == "page_size") return 1;
-      if (id == "aux_input") return 2;
+      if (id == "aux_mode") return 2;
       if (id == "aux_types") return 3;
-      if (id == "direct_aux_mode") return 4;
+      if (id == "aux_scope") return 4;
       if (id == "enable_aux_yield") return 5;
       if (id == "fuzzy_types") return 6;
       return 7;

@@ -182,8 +182,8 @@ const auto AddonConfigUri = QStringLiteral("fcitx://config/addon/wanxiang-ime");
 
 constexpr std::array CommonSettings{
     QStringView(u"input_types"), QStringView(u"page_size"),
-    QStringView(u"aux_input"), QStringView(u"aux_types"),
-    QStringView(u"direct_aux_mode"), QStringView(u"enable_aux_yield"),
+    QStringView(u"aux_mode"), QStringView(u"aux_types"),
+    QStringView(u"aux_scope"), QStringView(u"enable_aux_yield"),
     QStringView(u"enable_correction"), QStringView(u"user_dict_mode"),
     QStringView(u"english_user_dict_mode"), QStringView(u"fuzzy_types")
 };

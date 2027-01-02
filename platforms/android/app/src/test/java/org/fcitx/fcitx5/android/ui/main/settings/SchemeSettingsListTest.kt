@@ -88,11 +88,11 @@ class SchemeSettingsListTest {
     }
 
     @Test fun auxiliaryControlsFollowTheirSelectorWhenVisible() {
-        val keys = listOf("aux_input", "aux_types", "direct_aux_mode", "enable_aux_yield")
+        val keys = listOf("aux_mode", "aux_types", "aux_scope", "enable_aux_yield")
         val controls = keys.reversed().map { setting.copy(target = setting.target.copy(group = it)) }
         assertEquals(keys, controls.inSchemeDisplayOrder().map { it.group })
-        val hidden = controls.filterNot { it.group == "direct_aux_mode" }
-        assertEquals(keys - "direct_aux_mode", hidden.inSchemeDisplayOrder().map { it.group })
+        val hidden = controls.filterNot { it.group == "aux_scope" }
+        assertEquals(keys - "aux_scope", hidden.inSchemeDisplayOrder().map { it.group })
     }
 
     @Test fun multipleSelectionPreservesDeclaredOrderAndAllowsEmptyList() {

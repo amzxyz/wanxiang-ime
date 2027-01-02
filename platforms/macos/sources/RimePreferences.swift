@@ -186,7 +186,7 @@ enum RimePreferences {
       }
     guard result.count == groups.size else { return nil }
     let priority = [
-      "input_types", "page_size", "aux_input", "aux_types", "direct_aux_mode",
+      "input_types", "page_size", "aux_mode", "aux_types", "aux_scope",
       "enable_aux_yield", "fuzzy_types"
     ]
     return result.enumerated().sorted { lhs, rhs in

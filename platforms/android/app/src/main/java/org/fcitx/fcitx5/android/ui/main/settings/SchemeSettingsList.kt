@@ -40,9 +40,9 @@ internal fun List<RimeRuntimeSetting>.inSchemeDisplayOrder(): List<RimeRuntimeSe
         when (it.group) {
             "input_types" -> 0
             "page_size" -> 1
-            "aux_input" -> 2
+            "aux_mode" -> 2
             "aux_types" -> 3
-            "direct_aux_mode" -> 4
+            "aux_scope" -> 4
             "enable_aux_yield" -> 5
             "fuzzy_types" -> 6
             else -> 7
