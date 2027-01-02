@@ -156,7 +156,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${WANXIANG_DESKTOP_TOOL}"
     "${english_source}" "${english_desktop}" COMMAND_ERROR_IS_FATAL ANY)
 list(REMOVE_ITEM scheme_configs "${english_source}")
 list(FILTER scheme_configs EXCLUDE REGEX "/wanxiang_ime[.]yaml$")
-install(FILES "${desktop}/wanxiang_ime.yaml" "${english_desktop}" ${scheme_configs} "${WANXIANG_FCITX_RIME_SOURCE}/data/fcitx5.yaml"
+install(FILES "${desktop}/wanxiang_ime.yaml" "${english_desktop}" ${scheme_configs}
     DESTINATION "${shared_data}")
 install(DIRECTORY
     "${WANXIANG_SCHEME_SOURCE}/data" "${WANXIANG_SCHEME_SOURCE}/dicts"

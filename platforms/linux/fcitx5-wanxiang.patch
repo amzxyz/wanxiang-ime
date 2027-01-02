@@ -302,7 +302,7 @@ index f3bc112..f3accc6 100644
      bool hasNext_ = false;
      CandidateLayoutHint layout_ = CandidateLayoutHint::NotSet;
 diff --git a/src/rimeengine.cpp b/src/rimeengine.cpp
-index c762aa1..085a48f 100644
+index c762aa1..472681e 100644
 --- a/src/rimeengine.cpp
 +++ b/src/rimeengine.cpp
 @@ -5,6 +5,7 @@
@@ -541,20 +541,22 @@ index c762aa1..085a48f 100644
 
      if (!api_->is_maintenance_mode()) {
          updateAppOptions();
-@@ -350,12 +391,44 @@ void RimeEngine::updateAppOptions() {
-         appOptions_ = parseAppOptions(api_, &config);
-         api_->config_close(&config);
-     }
+@@ -345,17 +386,42 @@ void RimeEngine::rimeStart(bool fullcheck) {
+
+ void RimeEngine::updateAppOptions() {
+     appOptions_.clear();
+-    RimeConfig config = {nullptr};
+-    if (api_->config_open("fcitx5", &config)) {
+-        appOptions_ = parseAppOptions(api_, &config);
+-        api_->config_close(&config);
 +    RimeConfig view{};
 +    if (api_->deploy_config_file("wanxiang_ime.yaml", "config_version") &&
 +        wanxiang::ime::openView(api_, &view, "linux")) {
-+        for (const auto &[app, options] : parseAppOptions(api_, &view))
-+            for (const auto &[name, enabled] : options)
-+                appOptions_[app][name] = enabled;
++        appOptions_ = parseAppOptions(api_, &view);
 +        readDesktop(api_, &view, config_);
 +        appearance_ = wanxiang::panel::loadAppearance(wanxiangUserDataDir().string(), int(*config_.panelTheme));
 +        api_->config_close(&view);
-+    }
+     }
      RIME_DEBUG() << "App options are " << appOptions_;
      releaseAllSession();
  }
@@ -587,7 +589,7 @@ index c762aa1..085a48f 100644
      updateConfig();
  }
 
-@@ -380,7 +453,7 @@ void RimeEngine::updateConfig() {
+@@ -380,7 +446,7 @@ void RimeEngine::updateConfig() {
      }
 
      rimeStart(false);
@@ -596,7 +598,7 @@ index c762aa1..085a48f 100644
      updateSchemaMenu();
      refreshSessionPoolPolicy();
 
-@@ -395,12 +468,13 @@ void RimeEngine::updateConfig() {
+@@ -395,12 +461,13 @@ void RimeEngine::updateConfig() {
  void RimeEngine::refreshStatusArea(InputContext &ic) {
      // prevent modifying status area owned by other ime
      // e.g. keyboard-us when typing password
@@ -611,7 +613,7 @@ index c762aa1..085a48f 100644
 
      auto *rimeState = state(&ic);
      std::string currentSchema;
-@@ -438,7 +512,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
+@@ -438,7 +505,7 @@ void RimeEngine::refreshStatusArea(RimeSessionId session) {
  void RimeEngine::updateStatusArea(RimeSessionId session) {
      instance_->inputContextManager().foreachFocused(
          [this, session](InputContext *ic) {
@@ -620,7 +622,7 @@ index c762aa1..085a48f 100644
                  return true;
              }
              if (auto *state = this->state(ic)) {
-@@ -463,6 +537,7 @@ void RimeEngine::activate(const InputMethodEntry & /*entry*/,
+@@ -463,6 +530,7 @@ void RimeEngine::activate(const InputMethodEntry & /*entry*/,
 
  void RimeEngine::deactivate(const InputMethodEntry &entry,
                              InputContextEvent &event) {
@@ -628,7 +630,7 @@ index c762aa1..085a48f 100644
      if (event.type() == EventType::InputContextSwitchInputMethod) {
          auto *inputContext = event.inputContext();
          auto *state = this->state(inputContext);
-@@ -561,8 +636,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -561,8 +629,8 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      const int timeout = 3000;
      bool blockMessage = false;
      if (messageType == "deploy") {
@@ -639,7 +641,15 @@ index c762aa1..085a48f 100644
          if (messageValue == "start") {
              message = _("Rime is under maintenance. It may take a few "
                          "seconds. Please wait until it is finished...");
-@@ -589,8 +664,31 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+@@ -570,7 +638,6 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
+             message = _("Rime is ready.");
+             if (!api_->is_maintenance_mode()) {
+                 if (needRefreshAppOption_) {
+-                    api_->deploy_config_file("fcitx5.yaml", "config_version");
+                     updateAppOptions();
+                     needRefreshAppOption_ = false;
+                 }
+@@ -589,8 +656,31 @@ void RimeEngine::notify(RimeSessionId session, const std::string &messageType,
      } else if (messageType == "schema") {
          // Schema is changed either via status area or shortcut
          refreshStatusArea(session);
@@ -671,7 +681,7 @@ index c762aa1..085a48f 100644
      auto *notifications = this->notifications();
      const auto current = now(CLOCK_MONOTONIC);
      if (message && notifications && current > silenceNotificationUntil_ &&
-@@ -631,7 +729,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
+@@ -631,7 +721,7 @@ std::string RimeEngine::subModeLabelImpl(const InputMethodEntry & /*unused*/,
 
  std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
                                          InputContext &ic) {
@@ -680,7 +690,7 @@ index c762aa1..085a48f 100644
      if (!factory_.registered()) {
          return result;
      }
-@@ -639,14 +737,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
+@@ -639,14 +729,10 @@ std::string RimeEngine::subModeIconImpl(const InputMethodEntry & /*unused*/,
      if (state) {
          state->getStatus([this, &ic, &result](const RimeStatus &status) {
              if (status.is_disabled) {
@@ -698,7 +708,7 @@ index c762aa1..085a48f 100644
              }
          });
      }
-@@ -674,6 +768,10 @@ void RimeEngine::deploy() {
+@@ -674,6 +760,10 @@ void RimeEngine::deploy() {
  }
 
  void RimeEngine::sync(bool userTriggered) {
@@ -709,7 +719,7 @@ index c762aa1..085a48f 100644
      RIME_DEBUG() << "Rime Sync user data";
      releaseAllSession(true);
      if (userTriggered) {
-@@ -781,11 +879,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
+@@ -781,11 +871,13 @@ PropertyPropagatePolicy RimeEngine::getSharedStatePolicy() {
      }
  }
 

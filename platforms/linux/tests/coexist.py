@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import time
 
@@ -382,6 +383,21 @@ def check(prefix, addon_dir, root, log, standalone, panel):
     assert {p.name for p in packaged.glob("*.schema.yaml")} == {
         "wanxiang.schema.yaml", "wanxiang_english.schema.yaml",
     }
+
+    # Compare the installed files with this build's inputs, not hard-coded
+    # scheme versions or candidate content. English is transformed for desktop.
+    project = Path(__file__).resolve().parents[3]
+    desktop = project / "shared/desktop/wanxiang_ime.yaml"
+    assert (packaged / desktop.name).read_bytes() == desktop.read_bytes()
+    for name in ("fcitx5.yaml", "weasel.yaml", "squirrel.yaml"):
+        assert not (packaged / name).exists(), name
+    snapshot = project / ".ci/linux/linux-sources.tar"
+    if snapshot.is_file():
+        with tarfile.open(snapshot) as sources:
+            for name in ("default.yaml", "wanxiang.schema.yaml", "data/tips.txt", "data/emoji.txt"):
+                with sources.extractfile("./scheme/" + name) as source:
+                    assert (packaged / name).read_bytes() == source.read(), name
+        print("Installed desktop config, scheme and tips match build inputs", flush=True)
 
     profile = root / "config/fcitx5/profile"
     profile.parent.mkdir(parents=True)
