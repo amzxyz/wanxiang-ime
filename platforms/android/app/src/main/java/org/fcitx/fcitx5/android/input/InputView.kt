@@ -39,6 +39,7 @@ import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsResponse
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.Keep
@@ -150,6 +151,12 @@ class InputView(
     }
     private val keyBlurMaskView = KeyBlurMaskView().apply {
         visibility = GONE
+    }
+
+    // 单手模式只收窄底色、壁纸和模糊层，换边手柄仍由全宽容器承载。
+    private val keyboardSurface = FrameLayout(context).apply {
+        addView(customBackground, matchParent, matchParent)
+        addView(keyBlurMaskView, matchParent, matchParent)
     }
 
     private inner class KeyBlurMaskView : View(context) {
@@ -303,6 +310,7 @@ class InputView(
                     windowManager.view.right,
                     windowManager.view.bottom
                 )
+                clipRect.offset(-keyboardSurface.left, -keyboardSurface.top)
                 if (clipRect.intersect(0, 0, width, height)) {
                     val saveId = canvas.save()
                     canvas.clipRect(clipRect)
@@ -318,11 +326,10 @@ class InputView(
                     kawaiiBar.view.right.toFloat(),
                     kawaiiBar.view.bottom.toFloat()
                 )
+                toolbarClipRectF.offset(-keyboardSurface.left.toFloat(), -keyboardSurface.top.toFloat())
                 canvasBoundsRectF.set(0f, 0f, width.toFloat(), height.toFloat())
                 if (RectF.intersects(toolbarClipRectF, canvasBoundsRectF)) {
-                    // 工具栏条与键盘卡片共享顶边。裁剪 = 工具栏矩形 ∩ 卡片形状，
-                    // 这样卡片上圆角之外不会露出模糊墨迹，单手模式里被挤到一侧的
-                    // 工具栏也不会在卡片顶边中部凭空多出圆角。
+                    // 在底图坐标系里取工具栏矩形与键盘卡片的交集。
                     val saveId = canvas.save()
                     canvas.clipRect(toolbarClipRectF)
                     ContinuousCornerGeometry.addCardPath(
@@ -2491,12 +2498,12 @@ class InputView(
         }
     }
 
-    // Cover the entire keyboard, including the toolbar space and one-handed margins.
+    // 符号和表情面板覆盖键盘底图，保留单手模式的透明区域。
     private fun updateKeyboardBackground(picker: Boolean) {
         if (picker == (customBackground.visibility == INVISIBLE)) return
         customBackground.visibility = if (picker) INVISIBLE else VISIBLE
         keyBlurMaskView.updateVisibility()
-        keyboardView.background = if (picker) ColorDrawable(theme.pickerBackgroundColor(keyBorder)) else null
+        keyboardSurface.background = if (picker) ColorDrawable(theme.pickerBackgroundColor(keyBorder)) else null
     }
 
     private fun applyDockedKeyboardState() {
@@ -2940,12 +2947,12 @@ class InputView(
 
     fun getDockedKeyboardRegion(outRegion: Region) {
         val keyboardLocation = IntArray(2)
-        keyboardView.getLocationInWindow(keyboardLocation)
+        keyboardSurface.getLocationInWindow(keyboardLocation)
         val rect = Rect(
             keyboardLocation[0],
             keyboardLocation[1],
-            keyboardLocation[0] + keyboardView.width,
-            keyboardLocation[1] + keyboardView.height
+            keyboardLocation[0] + keyboardSurface.width,
+            keyboardLocation[1] + keyboardSurface.height
         )
 
         var preeditRectForRegion: Rect? = null
@@ -2955,9 +2962,9 @@ class InputView(
             val textWidth = preedit.ui.actualContentWidth
             if (textWidth > 0) {
                 preeditRectForRegion = Rect(
-                    preeditLocation[0],
+                    maxOf(preeditLocation[0], rect.left),
                     preeditLocation[1],
-                    preeditLocation[0] + textWidth,
+                    minOf(preeditLocation[0] + textWidth, rect.right),
                     preeditLocation[1] + preedit.ui.root.height
                 )
             }
@@ -2967,27 +2974,16 @@ class InputView(
         if (auxBarScrollView.visibility == View.VISIBLE) {
             val auxLocation = IntArray(2)
             auxBarScrollView.getLocationInWindow(auxLocation)
+            auxLocation[0] += auxBarScrollView.paddingLeft
             val auxWidth = auxBarContentWidth()
             if (auxWidth > 0) {
                 auxBarRectForRegion = Rect(
                     auxLocation[0],
                     auxLocation[1],
-                    auxLocation[0] + auxWidth,
+                    minOf(auxLocation[0] + auxWidth, rect.right),
                     auxLocation[1] + auxBarScrollView.height
                 )
             }
-        }
-
-        if (oneHandHandle.visibility == View.VISIBLE) {
-            val handleLocation = IntArray(2)
-            oneHandHandle.getLocationInWindow(handleLocation)
-            val handleRect = Rect(
-                handleLocation[0],
-                handleLocation[1],
-                handleLocation[0] + oneHandHandle.width,
-                handleLocation[1] + oneHandHandle.height
-            )
-            rect.union(handleRect)
         }
 
         // Include adjusting mode handles if in adjusting mode
@@ -3065,6 +3061,17 @@ class InputView(
         }
 
         outRegion.set(rect)
+        // 矩形外接框会把手柄上下的透明区域也变成键盘触摸区。
+        if (oneHandHandle.visibility == View.VISIBLE) {
+            oneHandHandle.getLocationInWindow(keyboardLocation)
+            outRegion.op(
+                keyboardLocation[0],
+                keyboardLocation[1],
+                keyboardLocation[0] + oneHandHandle.width,
+                keyboardLocation[1] + oneHandHandle.height,
+                Region.Op.UNION
+            )
+        }
         if (preeditRectForRegion != null) {
             outRegion.op(preeditRectForRegion, Region.Op.UNION)
         }
@@ -3311,13 +3318,7 @@ class InputView(
             // although it should be default for apps targeting Honeycomb (3.0, API 11) and higher,
             // but it's not the case on some devices ... just set it here
             isMotionEventSplittingEnabled = true
-            add(customBackground, lParams(0, 0) {
-                topOfParent()
-                bottomOfParent()
-                startOfParent()
-                endOfParent()
-            })
-            add(keyBlurMaskView, lParams(0, 0) {
+            add(keyboardSurface, lParams(0, 0) {
                 topOfParent()
                 bottomOfParent()
                 startOfParent()
@@ -3563,6 +3564,13 @@ class InputView(
         bottomPaddingSpace.updateLayoutParams {
             height = keyboardBottomPaddingPx
         }
+        val surfaceAnchor = if (isDockedOneHandMode) windowManager.view.id else ConstraintLayout.LayoutParams.PARENT_ID
+        if ((keyboardSurface.layoutParams as LayoutParams).startToStart != surfaceAnchor) {
+            keyboardSurface.updateLayoutParams<LayoutParams> {
+                startToStart = surfaceAnchor
+                endToEnd = surfaceAnchor
+            }
+        }
         if (isDockedOneHandMode) {
             val containerWidth = oneHandContainerWidth
             val oneHandWidth = resolveOneHandWidth().coerceAtMost(containerWidth)
@@ -3570,21 +3578,10 @@ class InputView(
 
             leftPaddingSpace.visibility = VISIBLE
             rightPaddingSpace.visibility = VISIBLE
-            if (oneHandOnRight) {
-                leftPaddingSpace.updateLayoutParams {
-                    width = remaining
-                }
-                rightPaddingSpace.updateLayoutParams {
-                    width = 0
-                }
-            } else {
-                leftPaddingSpace.updateLayoutParams {
-                    width = 0
-                }
-                rightPaddingSpace.updateLayoutParams {
-                    width = remaining
-                }
-            }
+            val startInset = if (oneHandOnRight) remaining else 0
+            val endInset = remaining - startInset
+            leftPaddingSpace.updateLayoutParams { width = startInset }
+            rightPaddingSpace.updateLayoutParams { width = endInset }
 
             windowManager.view.updateLayoutParams<LayoutParams> {
                 startToStart = unset
@@ -3599,12 +3596,8 @@ class InputView(
                 startToEndOf(leftPaddingSpace)
                 endToStartOf(rightPaddingSpace)
             }
-            preedit.ui.root.setPadding(
-                if (oneHandOnRight) remaining else 0,
-                0,
-                if (oneHandOnRight) 0 else remaining,
-                0
-            )
+            preedit.ui.root.setPaddingRelative(startInset, 0, endInset, 0)
+            auxBarScrollView.setPaddingRelative(startInset, 0, endInset, 0)
             kawaiiBar.view.setPadding(0, 0, 0, 0)
             kawaiiBar.view.post { kawaiiBar.refreshButtonsLayout() }
             syncOneHandHandleUi()
@@ -3648,6 +3641,7 @@ class InputView(
             }
         }
         preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
+        auxBarScrollView.setPadding(0, 0, 0, 0)
         kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
         kawaiiBar.view.post { kawaiiBar.refreshButtonsLayout() }
         if (isEffectiveFloating) {
