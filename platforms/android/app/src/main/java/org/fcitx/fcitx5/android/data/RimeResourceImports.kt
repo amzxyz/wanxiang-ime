@@ -296,7 +296,7 @@ internal object RimeResourceImports {
     internal fun editPatch(original: String, resource: Resource, before: Set<String>, after: List<String>): String {
         val yaml = WanxiangYaml()
         val root = yaml.document(original)
-        val existing = yaml.member(root, "patch")
+        val existing = yaml.patch(root)
         require(existing == null || existing is MappingNode) { "方案 patch 不是映射，无法安全追加资源" }
         val patch: MappingNode = existing ?: yaml.mapping().also { yaml.put(root, "patch", it) }
         val field = "build/${resource.symbol}/${resource.kind.field}"

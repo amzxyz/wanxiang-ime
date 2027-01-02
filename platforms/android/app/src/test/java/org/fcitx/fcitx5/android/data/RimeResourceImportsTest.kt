@@ -275,6 +275,18 @@ class RimeResourceImportsTest {
         }.isFailure)
     }
 
+    @Test fun resourcesCanBeAddedToAPatchWithEveryEntryCommentedOut() {
+        val resource = Resource("\$arbitrary", "任何用途", Kind.DICTIONARY)
+        val next = "resource_imports/dictionary/new"
+        val empty = "patch:\n  # menu/page_size: 7\n"
+        val patched = RimeResourceImports.editPatch(empty, resource, emptySet(), listOf(next))
+        assertEquals(listOf(next), list(patched, "build/\$arbitrary/packs/+"))
+        assertTrue(patched, patched.contains("# menu/page_size: 7"))
+        assertTrue(runCatching {
+            RimeResourceImports.editPatch("patch: [other]\n", resource, emptySet(), listOf(next))
+        }.isFailure)
+    }
+
     @Test fun rewriteUsesOriginalFilesAndAppendsAPlainTextSource() {
         val user = temp.newFolder()
         val shared = temp.newFolder()

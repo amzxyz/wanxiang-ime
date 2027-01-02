@@ -119,7 +119,7 @@ internal class WanxiangAdvancedSession(val target: WanxiangTarget, val direct: B
         val writeSource = direct || WanxiangAdvancedFiles.patchFile(file) == null
         val result = yaml.clone(if (writeSource) doc.source else doc.custom) as MappingNode
         val patch = if (!writeSource) {
-            val existing = yaml.member(result, "patch")
+            val existing = yaml.patch(result)
             require(existing == null || existing is MappingNode) { "当前补丁使用序列，不能安全合并为字段补丁" }
             (existing as? MappingNode ?: yaml.mapping().also { yaml.put(result, "patch", it) }).also {
                 yaml.preferPlainKey(result, "patch")
